@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart' show CircularProgressIndicator;
 
 import '../core/images/artwork_cache.dart';
 
@@ -147,33 +148,29 @@ class PosterHero extends StatelessWidget {
   ) => (fromHeroContext.widget as Hero).child;
 }
 
-/// A thin pill-shaped progress bar indicating watched fraction (`0.0..1.0`).
-class MediaProgressBar extends StatelessWidget {
-  const MediaProgressBar({required this.value, super.key});
+/// A compact, determinate playback indicator over card artwork.
+class MediaProgressRing extends StatelessWidget {
+  const MediaProgressRing({required this.value, super.key});
 
   final double value;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final fraction = value.clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: SizedBox(
-        height: 3,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: constraints.maxWidth * fraction,
-                child: ColoredBox(color: theme.colors.primary),
-              ),
-              Expanded(child: ColoredBox(color: theme.colors.muted)),
-            ],
-          ),
+  Widget build(BuildContext context) => IgnorePointer(
+    child: SizedBox.square(
+      dimension: 24,
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: CircularProgressIndicator(
+          value: value.clamp(0.0, 1.0),
+          color: context.theme.colors.primary,
+          backgroundColor: const Color(0x55FFFFFF),
+          strokeWidth: 2.5,
+          strokeAlign: CircularProgressIndicator.strokeAlignInside,
+          strokeCap: StrokeCap.round,
+          trackGap: 0,
+          padding: EdgeInsets.zero,
         ),
       ),
-    );
-  }
+    ),
+  );
 }

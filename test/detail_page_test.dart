@@ -1282,7 +1282,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('episode tiles echo watch progress bar for resumed episodes', (
+  testWidgets('episode tiles show a progress ring for resumed episodes', (
     tester,
   ) async {
     const partialEpisode = MediaItem(
@@ -1314,8 +1314,10 @@ void main() {
       ],
     );
 
-    final bar = tester.widget<MediaProgressBar>(find.byType(MediaProgressBar));
-    expect(bar.value, closeTo(0.45, 0.001));
+    final ring = tester.widget<MediaProgressRing>(
+      find.byType(MediaProgressRing),
+    );
+    expect(ring.value, closeTo(0.45, 0.001));
     expect(tester.takeException(), isNull);
   });
 

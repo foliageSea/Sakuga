@@ -69,7 +69,10 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
     final artwork = widget.artwork ?? item.poster;
     final duration = item.runtime;
     final rating = item.communityRating;
+    final showRating =
+        widget.showRating && rating != null && rating.isFinite && rating > 0;
     final progress = item.progressFraction;
+    final posterAction = widget.posterAction;
     final subtitle = widget.subtitle?.trim() ?? '';
     final overview = (widget.overview ?? item.overview)?.trim() ?? '';
     final muted = theme.typography.body.sm.copyWith(
@@ -161,24 +164,56 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
                   child: badge(_clock(duration), key: widget.durationKey),
                 ),
               ),
-            if (widget.showRating &&
-                rating != null &&
-                rating.isFinite &&
-                rating > 0)
+            if (posterAction != null || showRating || progress != null)
               Positioned(
+                left: 6,
                 right: 8,
-                bottom: progress == null ? 8 : 16,
-                child: badge(
-                  rating.toStringAsFixed(1),
-                  color: const Color(0xFFE2BB6A),
+                bottom: 6,
+                child: Row(
+                  textDirection: TextDirection.ltr,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (posterAction != null) ...[
+                      GestureDetector(
+                        // A disabled action must not fall through to the card.
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: () {},
+                        child: posterAction,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (showRating || progress != null)
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            left: posterAction == null ? 2 : 0,
+                            bottom: 2,
+                          ),
+                          child: Row(
+                            textDirection: TextDirection.ltr,
+                            children: [
+                              Expanded(
+                                child: showRating
+                                    ? Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: badge(
+                                          rating.toStringAsFixed(1),
+                                          color: const Color(0xFFE2BB6A),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                              if (showRating && progress != null)
+                                const SizedBox(width: 6),
+                              if (progress != null)
+                                MediaProgressRing(value: progress),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-            if (progress != null)
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: 8,
-                child: MediaProgressBar(value: progress),
               ),
             if (widget.highlighted || _focused)
               IgnorePointer(
@@ -190,19 +225,7 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
                   ),
                 ),
               ),
-            if (widget.posterAction case final action?)
-              Positioned(
-                bottom: progress == null ? 6 : 16,
-                left: 6,
-                child: GestureDetector(
-                  // A disabled badge/action must not fall through to the card.
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onTap: () {},
-                  child: action,
-                ),
-              )
-            else if (item.played)
+            if (posterAction == null && item.played)
               Positioned(
                 top: 8,
                 left: 8,
