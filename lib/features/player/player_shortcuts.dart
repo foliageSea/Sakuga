@@ -27,7 +27,9 @@ const _minSeconds = 1;
 const _maxSeconds = 600;
 
 class PlayerShortcutSettings extends ConsumerStatefulWidget {
-  const PlayerShortcutSettings({super.key});
+  const PlayerShortcutSettings({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   ConsumerState<PlayerShortcutSettings> createState() =>
@@ -73,13 +75,15 @@ class _PlayerShortcutSettingsState
         const SizedBox(height: 20),
         _SeekSecondsStepper(
           key: const ValueKey('seek-backward-seconds'),
+          compact: widget.compact,
           label: l.seekBackwardSeconds,
           value: settings.seekBackwardSeconds,
           onStep: (delta) => _step(forward: false, delta: delta),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: widget.compact ? 12 : 16),
         _SeekSecondsStepper(
           key: const ValueKey('seek-forward-seconds'),
+          compact: widget.compact,
           label: l.seekForwardSeconds,
           value: settings.seekForwardSeconds,
           onStep: (delta) => _step(forward: true, delta: delta),
@@ -99,17 +103,20 @@ class _SeekSecondsStepper extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onStep,
+    required this.compact,
   });
 
   final String label;
   final int value;
   final ValueChanged<int> onStep;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    const buttonSize = 44.0;
+    final buttonSize = compact ? 34.0 : 44.0;
     const labelGap = 16.0;
-    const valuePadding = 8.0;
+    final valuePadding = compact ? 6.0 : 8.0;
+    final iconSize = compact ? 14.0 : 16.0;
     final theme = context.theme;
     final l = context.l10n;
     final border = BorderSide(color: theme.colors.border);
@@ -156,7 +163,7 @@ class _SeekSecondsStepper extends StatelessWidget {
                   variant: .ghost,
                   semanticsLabel: '$label −1',
                   onPress: value > _minSeconds ? () => onStep(-1) : null,
-                  child: const Icon(FLucideIcons.minus, size: 16),
+                  child: Icon(FLucideIcons.minus, size: iconSize),
                 ),
               ),
               Expanded(
@@ -165,9 +172,7 @@ class _SeekSecondsStepper extends StatelessWidget {
                     border: Border(left: border, right: border),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: valuePadding,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: valuePadding),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(l.seekStepperValue(value), style: valueStyle),
@@ -181,7 +186,7 @@ class _SeekSecondsStepper extends StatelessWidget {
                   variant: .ghost,
                   semanticsLabel: '$label +1',
                   onPress: value < _maxSeconds ? () => onStep(1) : null,
-                  child: const Icon(FLucideIcons.plus, size: 16),
+                  child: Icon(FLucideIcons.plus, size: iconSize),
                 ),
               ),
             ],

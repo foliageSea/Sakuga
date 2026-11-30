@@ -1,15 +1,123 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
+import 'package:sakuga/core/settings/settings.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fakes.dart';
 import 'widget_test.dart' show appContainer, settle;
 
 const _showDiagnosticsTabs = bool.fromEnvironment('SHOW_DIAGNOSTICS_TABS');
 
 void main() {
+  test(
+    'cast avatar preference defaults off for legacy and invalid settings',
+    () {
+      expect(AppSettings.fromJson({}).showCastAvatars, isFalse);
+      expect(
+        AppSettings.fromJson({'showCastAvatars': 'true'}).showCastAvatars,
+        isFalse,
+      );
+    },
+  );
+
+  for (final (width, scale, sideBySide) in [
+    (1173.0, 1.0, true),
+    (320.0, 1.0, false),
+    (1173.0, 2.0, false),
+  ]) {
+    testWidgets('General groups settings at width $width, scale $scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 740);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final container = appContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SakugaApp(),
+        ),
+      );
+      container.read(routerProvider).go('/settings');
+      await settle(tester);
+      final general = find.text('General');
+      await tester.ensureVisible(general);
+      await tester.tap(general);
+      await settle(tester);
+
+      final language = tester.getRect(
+        find.byKey(const ValueKey('language-select')),
+      );
+      final avatars = tester.getRect(
+        find.byKey(const ValueKey('show-cast-avatars')),
+      );
+      final buffer = tester.getRect(
+        find.byKey(const ValueKey('playback-buffer-select')),
+      );
+      final shortcuts = tester.getRect(find.text('Playback shortcuts'));
+      expect(language.bottom, lessThan(avatars.top));
+      expect(buffer.bottom, lessThan(shortcuts.top));
+      expect(avatars.width, lessThan(45));
+      final plus = find.descendant(
+        of: find.byKey(const ValueKey('seek-forward-seconds')),
+        matching: find.byIcon(FLucideIcons.plus),
+      );
+      final increment = find.ancestor(of: plus, matching: find.byType(FButton));
+      expect(tester.getSize(increment).width, 34);
+      if (sideBySide) {
+        expect(buffer.top, closeTo(language.top, 1));
+        expect(buffer.left, greaterThan(language.right));
+      } else {
+        expect(buffer.left, closeTo(language.left, 1));
+        expect(buffer.top, greaterThan(avatars.bottom));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('General saves the cast avatars switch in both states', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final repository = MemorySettings();
+    final container = appContainer(settingsRepository: repository);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const SakugaApp()),
+    );
+    container.read(routerProvider).go('/settings');
+    await settle(tester);
+    final toggle = find.byKey(const ValueKey('show-cast-avatars'));
+    await tester.tap(find.text('Appearance'));
+    await settle(tester);
+    expect(toggle.hitTestable(), findsNothing);
+
+    await tester.tap(find.text('General'));
+    await settle(tester);
+    await tester.ensureVisible(toggle);
+    expect(tester.widget<FSwitch>(toggle).value, isFalse);
+    for (final enabled in [true, false]) {
+      await tester.tap(
+        enabled ? toggle : find.text('Show cast and crew avatars'),
+      );
+      await settle(tester);
+      expect(tester.widget<FSwitch>(toggle).value, enabled);
+      final saved = await repository.load();
+      expect(AppSettings.fromJson(saved.toJson()).showCastAvatars, enabled);
+    }
+  });
+
   for (final platform in [
     TargetPlatform.macOS,
     TargetPlatform.windows,

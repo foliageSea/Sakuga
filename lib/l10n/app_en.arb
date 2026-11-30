@@ -82,6 +82,7 @@
   "genresLoadError": "Could not load genres. Try again",
   "synopsis": "Synopsis",
   "cast": "Cast",
+  "showCastAvatars": "Show cast and crew avatars",
   "seasons": "Seasons",
   "season": "Season",
   "specials": "Specials",

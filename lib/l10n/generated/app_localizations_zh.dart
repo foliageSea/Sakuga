@@ -252,6 +252,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cast => '演职员';
 
   @override
+  String get showCastAvatars => '显示演职员头像';
+
+  @override
   String get seasons => '季';
 
   @override

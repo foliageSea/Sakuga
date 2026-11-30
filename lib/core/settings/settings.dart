@@ -18,6 +18,7 @@ class AppSettings {
     this.themeMode = ThemeMode.system,
     this.language = 'system',
     this.compactSidebar = true,
+    this.showCastAvatars = false,
     this.themeColor = AppThemeColor.neutral,
     this.radiusScale = 1,
     this.fontScale = 1,
@@ -39,6 +40,7 @@ class AppSettings {
   final ThemeMode themeMode;
   final String language;
   final bool compactSidebar;
+  final bool showCastAvatars;
   final AppThemeColor themeColor;
   final double radiusScale;
   final double fontScale;
@@ -56,6 +58,7 @@ class AppSettings {
     ThemeMode? themeMode,
     String? language,
     bool? compactSidebar,
+    bool? showCastAvatars,
     AppThemeColor? themeColor,
     double? radiusScale,
     double? fontScale,
@@ -70,6 +73,7 @@ class AppSettings {
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
     compactSidebar: compactSidebar ?? this.compactSidebar,
+    showCastAvatars: showCastAvatars ?? this.showCastAvatars,
     themeColor: themeColor ?? this.themeColor,
     radiusScale: radiusScale ?? this.radiusScale,
     fontScale: fontScale ?? this.fontScale,
@@ -88,6 +92,7 @@ class AppSettings {
     'theme': themeMode.name,
     'language': language,
     'compactSidebar': compactSidebar,
+    'showCastAvatars': showCastAvatars,
     'themeColor': themeColor.name,
     'radiusScale': radiusScale,
     'fontScale': fontScale,
@@ -108,6 +113,7 @@ class AppSettings {
         ? json['language'] as String
         : 'system',
     compactSidebar: json['compactSidebar'] != false,
+    showCastAvatars: json['showCastAvatars'] == true,
     themeColor: AppThemeColor.values.firstWhere(
       (value) => value.name == json['themeColor'],
       orElse: () => AppThemeColor.neutral,

@@ -151,6 +151,137 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     },
   );
 
+  Widget _generalSettings(BuildContext context, AppSettings settings) {
+    final l = context.l10n;
+    final options = languageOptions(context);
+    return Align(
+      alignment: AlignmentDirectional.topStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1000),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth >=
+                760 * MediaQuery.textScalerOf(context).scale(14) / 14;
+            final padding = constraints.maxWidth < 480 ? 16.0 : 24.0;
+            final preferences = Surface(
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FSelect<String>.rich(
+                    key: const ValueKey('language-select'),
+                    label: Text(l.language),
+                    enabled: !_saving,
+                    format: (value) =>
+                        options.firstWhere((option) => option.$1 == value).$2,
+                    control: .lifted(
+                      value: settings.language,
+                      onChange: (value) {
+                        if (value != null && value != settings.language) {
+                          _update((s) => s.copyWith(language: value));
+                        }
+                      },
+                    ),
+                    children: [
+                      for (final (value, label) in options)
+                        FSelectItem(title: Text(label), value: value),
+                    ],
+                  ),
+                  const Divider(height: 28),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _saving
+                        ? null
+                        : () => _update(
+                            (s) =>
+                                s.copyWith(showCastAvatars: !s.showCastAvatars),
+                          ),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              l.showCastAvatars,
+                              style: context.theme.typography.body.sm,
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.75,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FSwitch(
+                            key: const ValueKey('show-cast-avatars'),
+                            semanticsLabel: l.showCastAvatars,
+                            value: settings.showCastAvatars,
+                            enabled: !_saving,
+                            onChange: (value) => _update(
+                              (s) => s.copyWith(showCastAvatars: value),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+            final playback = Surface(
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FSelect<int>.rich(
+                    key: const ValueKey('playback-buffer-select'),
+                    label: Text(l.playbackBuffer),
+                    enabled: !_saving,
+                    format: (mib) => playbackBufferLabel(l, mib),
+                    control: .lifted(
+                      value: settings.playbackBufferMiB,
+                      onChange: (value) {
+                        if (value != null &&
+                            value != settings.playbackBufferMiB) {
+                          _update((s) => s.copyWith(playbackBufferMiB: value));
+                        }
+                      },
+                    ),
+                    children: [
+                      for (final mib in playbackBufferPresetsMiB)
+                        FSelectItem(
+                          key: ValueKey('playback-buffer-$mib'),
+                          title: Text(playbackBufferLabel(l, mib)),
+                          value: mib,
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 32),
+                  const PlayerShortcutSettings(compact: true),
+                ],
+              ),
+            );
+            if (wide) {
+              return Row(
+                spacing: 16,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: preferences),
+                  Expanded(child: playback),
+                ],
+              );
+            }
+            return Column(
+              spacing: 12,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [preferences, playback],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -162,7 +293,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ) *
                 100)
             .round();
-    final options = languageOptions(context);
     Widget tab(Widget child) => SingleChildScrollView(child: child);
     return PageContent(
       fill: true,
@@ -186,63 +316,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
               FTabEntry(
                 label: Text(l.general),
-                child: tab(
-                  Surface(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        FSelect<String>.rich(
-                          key: const ValueKey('language-select'),
-                          label: Text(l.language),
-                          enabled: !_saving,
-                          format: (value) => options
-                              .firstWhere((option) => option.$1 == value)
-                              .$2,
-                          control: .lifted(
-                            value: settings.language,
-                            onChange: (value) {
-                              if (value != null && value != settings.language) {
-                                _update((s) => s.copyWith(language: value));
-                              }
-                            },
-                          ),
-                          children: [
-                            for (final (value, label) in options)
-                              FSelectItem(title: Text(label), value: value),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        FSelect<int>.rich(
-                          key: const ValueKey('playback-buffer-select'),
-                          label: Text(l.playbackBuffer),
-                          enabled: !_saving,
-                          format: (mib) => playbackBufferLabel(l, mib),
-                          control: .lifted(
-                            value: settings.playbackBufferMiB,
-                            onChange: (value) {
-                              if (value != null &&
-                                  value != settings.playbackBufferMiB) {
-                                _update(
-                                  (s) => s.copyWith(playbackBufferMiB: value),
-                                );
-                              }
-                            },
-                          ),
-                          children: [
-                            for (final mib in playbackBufferPresetsMiB)
-                              FSelectItem(
-                                key: ValueKey('playback-buffer-$mib'),
-                                title: Text(playbackBufferLabel(l, mib)),
-                                value: mib,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        const PlayerShortcutSettings(),
-                      ],
-                    ),
-                  ),
-                ),
+                child: tab(_generalSettings(context, settings)),
               ),
               FTabEntry(
                 label: Text(l.appearance),

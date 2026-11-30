@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/app_exception.dart';
+import '../../core/settings/settings.dart';
 import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/media_server_factory.dart';
 import '../../data/media_server/media_models.dart';
@@ -1177,14 +1178,17 @@ class _SectionTitle extends StatelessWidget {
   );
 }
 
-/// A horizontally scrolling strip of cast and crew headshots.
-class _CastRow extends StatelessWidget {
+/// A horizontally scrolling list of cast and crew.
+class _CastRow extends ConsumerWidget {
   const _CastRow({required this.people});
 
   final List<MediaPerson> people;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showAvatars = ref.watch(
+      settingsProvider.select((settings) => settings.showCastAvatars),
+    );
     final width = isMobileLayout(context) ? 84.0 : 104.0;
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context)
@@ -1196,14 +1200,45 @@ class _CastRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final (index, person) in people.take(24).indexed) ...[
-              if (index > 0) const SizedBox(width: 14),
-              SizedBox(
-                width: width,
-                child: _PersonCard(person: person),
-              ),
+              if (index > 0) SizedBox(width: showAvatars ? 14 : 8),
+              if (showAvatars)
+                SizedBox(
+                  width: width,
+                  child: _PersonCard(person: person),
+                )
+              else
+                _PersonTag(person: person),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PersonTag extends StatelessWidget {
+  const _PersonTag({required this.person});
+
+  final MediaPerson person;
+
+  @override
+  Widget build(BuildContext context) {
+    final role = person.role.isNotEmpty ? person.role : person.type;
+    return FBadge(
+      variant: .secondary,
+      child: Text.rich(
+        TextSpan(
+          text: person.name,
+          children: [
+            if (role.isNotEmpty)
+              TextSpan(
+                text: ' · $role',
+                style: TextStyle(color: context.theme.colors.mutedForeground),
+              ),
+          ],
+        ),
+        maxLines: 1,
+        softWrap: false,
       ),
     );
   }

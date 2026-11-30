@@ -38,8 +38,7 @@ const _server = ServerProfile(
 
 const _title = 'A Long Movie Title For The Detail Page';
 
-/// A movie tall enough that the detail page always scrolls, with no image tags
-/// so the test never touches the network or the on-disk image cache.
+/// A movie with no image tags, so tests never touch the network or image cache.
 MediaItem _movie({Duration? position}) => MediaItem(
   id: 'movie-1',
   name: _title,
@@ -153,6 +152,7 @@ Future<GoRouter> pumpDetailPage(
   final container = ProviderContainer(
     retry: (_, _) => null,
     overrides: [
+      settingsRepositoryProvider.overrideWithValue(MemorySettings()),
       if (seasons != null || loadSeasons != null)
         seriesSeasonsProvider.overrideWith(
           (ref, query) => loadSeasons?.call(query) ?? seasons!,
@@ -251,6 +251,52 @@ Future<void> expectBackButtonPinned(
 }
 
 void main() {
+  for (final width in [390.0, 1280.0]) {
+    testWidgets('cast defaults to a single row of tags at $width', (
+      tester,
+    ) async {
+      await pumpDetailPage(tester, item: _movie, size: Size(width, 720));
+      final cast = find.byKey(const ValueKey('detail-cast'));
+      await tester.scrollUntilVisible(cast, 200, scrollable: _pageScrollable);
+      final avatars = find.descendant(
+        of: cast,
+        matching: find.byType(MediaImage),
+      );
+      final tags = find.descendant(of: cast, matching: find.byType(FBadge));
+      Finder credit(int index) => find.text('Person $index · Role $index');
+
+      expect(tags, findsNWidgets(12));
+      expect(tester.widget<Text>(credit(0)).maxLines, 1);
+      expect(tester.getCenter(credit(0)).dy, tester.getCenter(credit(11)).dy);
+      expect(avatars, findsNothing);
+      final tagRowHeight = tester.getSize(cast).height;
+      if (width == 390) {
+        expect(credit(11).hitTestable(), findsNothing);
+        await tester.ensureVisible(credit(11));
+        await tester.pumpAndSettle();
+        expect(credit(11).hitTestable(), findsOneWidget);
+      }
+
+      final settings = ProviderScope.containerOf(tester.element(cast))
+          .read(settingsProvider.notifier);
+      await settings.update(
+        (settings) => settings.copyWith(showCastAvatars: true),
+      );
+      await tester.pumpAndSettle();
+      expect(tags, findsNothing);
+      expect(avatars, findsNWidgets(12));
+      expect(tester.getSize(cast).height, greaterThan(tagRowHeight));
+
+      await settings.update(
+        (settings) => settings.copyWith(showCastAvatars: false),
+      );
+      await tester.pumpAndSettle();
+      expect(tags, findsNWidgets(12));
+      expect(avatars, findsNothing);
+      expect(tester.getSize(cast).height, tagRowHeight);
+    });
+  }
+
   for (final type in MediaServerType.values) {
     testWidgets('${type.name} movie plays from the banner above the credits', (
       tester,
@@ -1055,7 +1101,7 @@ void main() {
         300,
         scrollable: _pageScrollable,
       );
-      expect(find.text('Person 0'), findsOneWidget);
+      expect(find.text('Person 0 · Role 0'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1137,7 +1183,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('detail-about')), findsNothing);
-      expect(find.text('Person 0'), findsNothing);
+      expect(find.byKey(const ValueKey('detail-cast')), findsNothing);
     });
 
     for (final size in [const Size(390, 844), const Size(1280, 1000)]) {
@@ -1207,7 +1253,7 @@ void main() {
   testWidgets('the back button stays pinned while the detail page scrolls', (
     tester,
   ) async {
-    await pumpDetailPage(tester, item: _movie);
+    await pumpDetailPage(tester, item: _movie, size: const Size(1280, 680));
     await expectBackButtonPinned(tester);
     expect(tester.takeException(), isNull);
   });
@@ -1215,7 +1261,7 @@ void main() {
   testWidgets('the back button stays pinned on the mobile layout', (
     tester,
   ) async {
-    await pumpDetailPage(tester, item: _movie, size: const Size(390, 844));
+    await pumpDetailPage(tester, item: _movie, size: const Size(390, 720));
     await expectBackButtonPinned(tester);
     expect(tester.takeException(), isNull);
   });
@@ -1325,7 +1371,7 @@ void main() {
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 560);
+    tester.view.physicalSize = const Size(390, 450);
     tester.view.padding = const FakeViewPadding(top: 24);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);

@@ -560,6 +560,12 @@ abstract class AppLocalizations {
   /// **'Cast'**
   String get cast;
 
+  /// No description provided for @showCastAvatars.
+  ///
+  /// In en, this message translates to:
+  /// **'Show cast and crew avatars'**
+  String get showCastAvatars;
+
   /// No description provided for @seasons.
   ///
   /// In en, this message translates to:

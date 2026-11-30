@@ -277,6 +277,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cast => 'Cast';
 
   @override
+  String get showCastAvatars => 'Show cast and crew avatars';
+
+  @override
   String get seasons => 'Seasons';
 
   @override
