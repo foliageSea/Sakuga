@@ -12,6 +12,66 @@ import 'widget_test.dart' show appContainer, settle;
 
 const _showDiagnosticsTabs = bool.fromEnvironment('SHOW_DIAGNOSTICS_TABS');
 
+const _themeModeLabels = {
+  ThemeMode.system: 'System',
+  ThemeMode.light: 'Light',
+  ThemeMode.dark: 'Dark',
+};
+
+const _themeColorLabels = {
+  AppThemeColor.neutral: 'Neutral',
+  AppThemeColor.blue: 'Blue',
+  AppThemeColor.green: 'Green',
+  AppThemeColor.violet: 'Violet',
+  AppThemeColor.orange: 'Orange',
+  AppThemeColor.rose: 'Rose',
+};
+
+Finder _themeModeOption(ThemeMode mode) =>
+    find.byKey(ValueKey('theme-mode-${mode.name}'));
+
+Finder _themeColorOption(AppThemeColor color) =>
+    find.byKey(ValueKey('theme-color-${color.name}'));
+
+Future<void> _openAppearance(
+  WidgetTester tester,
+  ProviderContainer container,
+  double width,
+) async {
+  tester.view.physicalSize = Size(width, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const SakugaApp()),
+  );
+  container.read(routerProvider).go('/settings');
+  await settle(tester);
+  final appearance = find.text('Appearance');
+  await tester.ensureVisible(appearance);
+  await tester.tap(appearance);
+  await settle(tester);
+}
+
+void _expectSingleSelection<T>(Map<T, String> labels, T selected) {
+  for (final MapEntry(key: value, value: label) in labels.entries) {
+    final node = find.semantics.byLabel(label);
+    expect(node, findsOne);
+    expect(
+      node,
+      isSemantics(
+        label: label,
+        hasSelectedState: true,
+        isSelected: value == selected,
+        isInMutuallyExclusiveGroup: true,
+        hasTapAction: true,
+      ),
+      reason: '$label should expose its role in the single-selection group',
+    );
+  }
+}
+
 void main() {
   test(
     'cast avatar preference defaults off for legacy and invalid settings',
@@ -117,6 +177,95 @@ void main() {
       expect(AppSettings.fromJson(saved.toJson()).showCastAvatars, enabled);
     }
   });
+
+  testWidgets('Appearance choices expose and save single selection', (
+    tester,
+  ) async {
+    final repository = MemorySettings();
+    final container = appContainer(settingsRepository: repository);
+    await _openAppearance(tester, container, 1280);
+
+    var mode = ThemeMode.system;
+    var color = AppThemeColor.neutral;
+    void expectSelections() {
+      _expectSingleSelection(_themeModeLabels, mode);
+      _expectSingleSelection(_themeColorLabels, color);
+    }
+
+    Future<void> expectSavedSelections() async {
+      final saved = await repository.load();
+      expect(saved.themeMode, mode);
+      expect(saved.themeColor, color);
+    }
+
+    expectSelections();
+    for (final (nextMode, nextColor) in [
+      (ThemeMode.light, AppThemeColor.blue),
+      (ThemeMode.dark, AppThemeColor.rose),
+      (ThemeMode.system, AppThemeColor.neutral),
+    ]) {
+      await tester.tap(_themeModeOption(nextMode));
+      await settle(tester);
+      mode = nextMode;
+      expectSelections();
+      await expectSavedSelections();
+
+      await tester.tap(_themeColorOption(nextColor));
+      await settle(tester);
+      color = nextColor;
+      expectSelections();
+      await expectSavedSelections();
+    }
+  });
+
+  for (final (width, columns) in [(1280.0, 6), (390.0, 3)]) {
+    testWidgets(
+      'Appearance at width $width lays out $columns swatches per row',
+      (tester) async {
+        await _openAppearance(tester, appContainer(), width);
+        _expectSingleSelection(_themeColorLabels, AppThemeColor.neutral);
+
+        final segments = [
+          for (final mode in _themeModeLabels.keys)
+            tester.getRect(_themeModeOption(mode).hitTestable()),
+        ];
+        for (var i = 1; i < segments.length; i++) {
+          final previous = segments[i - 1];
+          final current = segments[i];
+          expect(current.center.dy, closeTo(previous.center.dy, 1));
+          expect(current.width, closeTo(previous.width, 1));
+          expect(current.left - previous.right, inInclusiveRange(-1, 6));
+        }
+
+        final swatches = _themeColorLabels.entries.map((entry) {
+          final option = _themeColorOption(entry.key).hitTestable();
+          expect(
+            find.descendant(of: option, matching: find.text(entry.value)),
+            findsOneWidget,
+          );
+          return tester.getRect(option);
+        }).toList();
+        for (var i = 0; i < swatches.length; i++) {
+          final column = i % columns;
+          final current = swatches[i];
+          final rowStart = swatches[i - column];
+          expect(current.center.dy, closeTo(rowStart.center.dy, 1));
+          if (column > 0) {
+            expect(
+              current.left,
+              greaterThanOrEqualTo(swatches[i - 1].right - 1),
+            );
+          }
+          if (i >= columns) {
+            final above = swatches[i - columns];
+            expect(current.center.dx, closeTo(above.center.dx, 1));
+            expect(current.top, greaterThanOrEqualTo(above.bottom - 1));
+          }
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final platform in [
     TargetPlatform.macOS,

@@ -12,7 +12,6 @@ import '../../core/logging/runtime_environment_report.dart';
 import '../../core/runtime_environment.dart';
 import '../../core/settings/settings.dart';
 import '../../app/text_scaler.dart';
-import '../../app/theme.dart';
 import '../../shared/language_options.dart';
 import '../../shared/localization.dart';
 import '../../shared/widgets.dart';
@@ -21,6 +20,7 @@ import '../player/player_shortcuts.dart';
 import 'runtime_environment_section.dart';
 import 'live_logs_section.dart';
 import 'servers_section.dart';
+import 'theme_choices.dart';
 
 const _misansLicenseUrl = 'https://hyperos.mi.com/font/download';
 const _showDiagnosticsTabs = bool.fromEnvironment('SHOW_DIAGNOSTICS_TABS');
@@ -325,78 +325,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(l.theme),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final (i, value) in ThemeMode.values.indexed)
-                              FButton(
-                                builder: responsiveButtonContent,
-                                mainAxisSize: MainAxisSize.min,
-                                variant: settings.themeMode == value
-                                    ? .primary
-                                    : .outline,
-                                selected: settings.themeMode == value,
-                                onPress: _saving
-                                    ? null
-                                    : () => _update(
-                                        (s) => s.copyWith(themeMode: value),
-                                      ),
-                                child: Text([l.system, l.light, l.dark][i]),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        Text(l.themeColor),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final color in AppThemeColor.values)
-                              FButton(
-                                key: ValueKey('theme-color-${color.name}'),
-                                builder: responsiveButtonContent,
-                                mainAxisSize: MainAxisSize.min,
-                                variant: settings.themeColor == color
-                                    ? .primary
-                                    : .outline,
-                                selected: settings.themeColor == color,
-                                onPress: _saving
-                                    ? null
-                                    : () => _update(
-                                        (s) => s.copyWith(themeColor: color),
-                                      ),
-                                prefix: Container(
-                                  width: 16,
-                                  height: 16,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: color.primary(
-                                      context.theme.colors.brightness,
-                                    ),
-                                    border: Border.all(
-                                      color: settings.themeColor == color
-                                          ? context
-                                                .theme
-                                                .colors
-                                                .primaryForeground
-                                          : context.theme.colors.border,
-                                    ),
-                                  ),
+                        ThemeChoices(
+                          mode: settings.themeMode,
+                          color: settings.themeColor,
+                          onModeChange: _saving
+                              ? null
+                              : (value) => _update(
+                                  (s) => s.copyWith(themeMode: value),
                                 ),
-                                child: Text(switch (color) {
-                                  AppThemeColor.neutral => l.colorNeutral,
-                                  AppThemeColor.blue => l.colorBlue,
-                                  AppThemeColor.green => l.colorGreen,
-                                  AppThemeColor.violet => l.colorViolet,
-                                  AppThemeColor.orange => l.colorOrange,
-                                  AppThemeColor.rose => l.colorRose,
-                                }),
-                              ),
-                          ],
+                          onColorChange: _saving
+                              ? null
+                              : (value) => _update(
+                                  (s) => s.copyWith(themeColor: value),
+                                ),
                         ),
                         const SizedBox(height: 28),
                         Text(l.radiusScale),
