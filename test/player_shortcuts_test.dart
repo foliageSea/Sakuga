@@ -43,6 +43,7 @@ Future<ProviderContainer> _openDialog(
   WidgetTester tester,
   MemorySettings repository, {
   double textScale = 1,
+  bool touch = false,
   Locale locale = const Locale('en'),
 }) async {
   final container = ProviderContainer(
@@ -55,7 +56,7 @@ Future<ProviderContainer> _openDialog(
   final theme = createAppTheme(
     repository.value,
     brightness: Brightness.dark,
-    touch: false,
+    touch: touch,
   );
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -205,7 +206,7 @@ void main() {
     expect(_value(_forwardKey, 23), findsOneWidget);
   });
 
-  testWidgets('wide rows align compact steppers and reserve digit width', (
+  testWidgets('wide rows align medium steppers and reserve digit width', (
     tester,
   ) async {
     final repository = MemorySettings()
@@ -227,7 +228,8 @@ void main() {
     expect(content.width, closeTo(400, 2));
     expect(tester.getCenter(minus).dy, closeTo(label.center.dy, 0.1));
     expect(tester.getRect(minus).left, greaterThan(label.right));
-    expect(tester.getRect(minus).width, greaterThanOrEqualTo(44));
+    expect(tester.getSize(minus), const Size.square(36));
+    expect(tester.getSize(plus), const Size.square(36));
     expect(
       tester.getRect(_stepper(_forwardKey, increase: true)).left,
       before.left,
@@ -236,6 +238,18 @@ void main() {
     await _step(tester, _backwardKey, increase: true);
     expect(find.text('10 秒'), findsOneWidget);
     expect(tester.getRect(plus), before);
+  });
+
+  testWidgets('medium steppers retain touch-sized buttons', (tester) async {
+    await _openDialog(tester, MemorySettings(), touch: true);
+    expect(
+      tester.getSize(_stepper(_backwardKey, increase: false)),
+      const Size.square(44),
+    );
+    expect(
+      tester.getSize(_stepper(_forwardKey, increase: true)),
+      const Size.square(44),
+    );
   });
 
   testWidgets('steppers stop at one and six hundred seconds', (tester) async {

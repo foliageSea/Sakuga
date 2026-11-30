@@ -113,11 +113,18 @@ class _SeekSecondsStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final buttonSize = compact ? 34.0 : 44.0;
+    final theme = context.theme;
+    final platform = context.platformVariant;
+    final mediumButton = theme.buttonStyles
+        .resolve({FButtonVariant.ghost, platform})
+        .resolve({FButtonSizeVariant.md, platform})
+        .iconContentStyle
+        .constraints;
+    final buttonWidth = compact ? 34.0 : mediumButton.minWidth;
+    final buttonHeight = compact ? 34.0 : mediumButton.minHeight;
     const labelGap = 16.0;
     final valuePadding = compact ? 6.0 : 8.0;
-    final iconSize = compact ? 14.0 : 16.0;
-    final theme = context.theme;
+    final iconSize = compact ? 14.0 : null;
     final l = context.l10n;
     final border = BorderSide(color: theme.colors.border);
     final labelStyle = DefaultTextStyle.of(context).style;
@@ -141,10 +148,10 @@ class _SeekSecondsStepper extends StatelessWidget {
     // Reserve room for three digits so the buttons don't move as values change.
     final valueSize = measure(l.seekStepperValue(_maxSeconds), valueStyle);
     final width =
-        2 * buttonSize +
+        2 * buttonWidth +
         valueSize.width.ceil() +
         2 * (valuePadding + border.width);
-    final height = math.max(buttonSize, valueSize.height.ceilToDouble() + 12);
+    final height = math.max(buttonHeight, valueSize.height.ceilToDouble() + 12);
     final control = SizedBox(
       width: width,
       child: Container(
@@ -158,9 +165,10 @@ class _SeekSecondsStepper extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: buttonSize,
+                width: buttonWidth,
                 child: FButton.icon(
                   variant: .ghost,
+                  size: .md,
                   semanticsLabel: '$label −1',
                   onPress: value > _minSeconds ? () => onStep(-1) : null,
                   child: Icon(FLucideIcons.minus, size: iconSize),
@@ -181,9 +189,10 @@ class _SeekSecondsStepper extends StatelessWidget {
                 ),
               ),
               SizedBox(
-                width: buttonSize,
+                width: buttonWidth,
                 child: FButton.icon(
                   variant: .ghost,
+                  size: .md,
                   semanticsLabel: '$label +1',
                   onPress: value < _maxSeconds ? () => onStep(1) : null,
                   child: Icon(FLucideIcons.plus, size: iconSize),
