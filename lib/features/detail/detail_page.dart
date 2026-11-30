@@ -1499,7 +1499,7 @@ class _SeasonCard extends StatelessWidget {
       item: preview,
       subtitle: metadata.isNotEmpty ? metadata : null,
       overview: '',
-      zoomOnHover: true,
+      tiltOnHover: true,
       heroTag: posterHeroTag(season.id),
       onTap: () => context.push(
         '/library/${season.id}',

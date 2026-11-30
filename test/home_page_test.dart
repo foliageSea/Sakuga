@@ -920,8 +920,10 @@ void main() {
     final cards = find.byType(MediaPreviewCard);
     expect(cards, findsNWidgets(3));
     expect(
-      find.descendant(of: cards, matching: find.byType(AnimatedScale)),
-      findsNWidgets(3),
+      tester
+          .widgetList<MediaPreviewCard>(cards)
+          .every((card) => card.tiltOnHover),
+      isTrue,
     );
     expect(
       find.descendant(of: cards, matching: find.byType(Surface)),

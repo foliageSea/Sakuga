@@ -14,7 +14,7 @@ import 'package:sakuga/shared/media_widgets.dart';
 
 void main() {
   for (final reduceMotion in [false, true]) {
-    testWidgets('hover zoom respects reduced motion: $reduceMotion', (
+    testWidgets('3D hover tilt respects reduced motion: $reduceMotion', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -40,7 +40,8 @@ void main() {
                     type: MediaType.movie,
                     runtime: Duration(minutes: 90),
                   ),
-                  zoomOnHover: true,
+                  tiltOnHover: true,
+                  playOnTap: true,
                   onTap: () {},
                 ),
               ),
@@ -53,34 +54,67 @@ void main() {
       final frame = find.byType(AspectRatio);
       final title = find.text('Movie');
       final badge = find.text('01:30:00');
+      final playIndicator = find.ancestor(
+        of: find.byIcon(FLucideIcons.play),
+        matching: find.byType(AnimatedOpacity),
+      );
+      expect(tester.widget<AnimatedOpacity>(playIndicator).opacity, 0);
       final frameRect = tester.getRect(frame);
       final titleRect = tester.getRect(title);
       final badgeRect = tester.getRect(badge);
-      expect(tester.getRect(image), frameRect);
+      final halfWidth = frameRect.width / 2;
+      final halfHeight = frameRect.height / 2;
+      final top = Offset(halfWidth, 0);
+      final bottom = Offset(halfWidth, frameRect.height);
+      final left = Offset(0, halfHeight);
+      final right = Offset(frameRect.width, halfHeight);
+      Offset project(Offset point) =>
+          tester.renderObject<RenderBox>(image).localToGlobal(point);
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(frameRect.center);
+      await mouse.moveTo(frameRect.centerRight - const Offset(12, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      final midWidth = tester.getRect(image).width;
+      final midRight = project(right).dx;
       await tester.pumpAndSettle();
 
+      expect(tester.widget<AnimatedOpacity>(playIndicator).opacity, 1);
+      expect(
+        tester.widget<AnimatedOpacity>(playIndicator).child,
+        isA<Center>(),
+      );
+
       if (reduceMotion) {
-        expect(midWidth, frameRect.width);
+        expect(midRight, frameRect.right);
         expect(tester.getRect(image), frameRect);
+        expect(tester.getRect(badge), badgeRect);
       } else {
-        final zoomed = tester.getRect(image);
-        expect(zoomed.width, greaterThan(midWidth));
-        expect(midWidth, greaterThan(frameRect.width));
-        expect(zoomed.center, frameRect.center);
+        // The edge near the cursor comes forward; the other recedes.
+        expect(project(right).dx, greaterThan(midRight));
+        expect(midRight, greaterThan(frameRect.right));
+        expect(project(left).dx, greaterThan(frameRect.left));
+        expect(tester.getRect(badge), isNot(badgeRect));
       }
       expect(tester.getRect(frame), frameRect);
       expect(tester.getRect(title), titleRect);
-      expect(tester.getRect(badge), badgeRect);
+
+      // Moving within the same card reverses the tilt along both axes.
+      await mouse.moveTo(frameRect.topLeft + const Offset(12, 12));
+      await tester.pumpAndSettle();
+      if (reduceMotion) {
+        expect(tester.getRect(image), frameRect);
+      } else {
+        expect(project(left).dx, lessThan(frameRect.left));
+        expect(project(right).dx, lessThan(frameRect.right));
+        expect(project(top).dy, lessThan(frameRect.top));
+        expect(project(bottom).dy, lessThan(frameRect.bottom));
+      }
 
       await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      if (!reduceMotion) expect(tester.getRect(image), isNot(frameRect));
       await tester.pumpAndSettle();
       expect(tester.getRect(image), frameRect);
     });

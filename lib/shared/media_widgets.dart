@@ -123,12 +123,16 @@ class PosterHero extends StatelessWidget {
     required this.tag,
     required this.borderRadius,
     required this.child,
+    this.inPlaceBuilder,
     super.key,
   });
 
   final Object? tag;
   final BorderRadius borderRadius;
   final Widget child;
+
+  /// Adds decoration or transforms in place, without carrying them into flight.
+  final Widget Function(Widget poster)? inPlaceBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -138,24 +142,37 @@ class PosterHero extends StatelessWidget {
       borderRadius: borderRadius,
       child: child,
     );
-    if (tag == null) return framed;
+    final inPlace = inPlaceBuilder?.call(framed) ?? framed;
+    if (tag == null) return inPlace;
     return Hero(
       tag: tag,
       transitionOnUserGestures: true,
       flightShuttleBuilder: _flightShuttle,
-      child: framed,
+      child: _PosterHeroContent(poster: framed, inPlace: inPlace),
     );
   }
 
-  /// Keeps the departing hero's subtree in flight in both directions so the
-  /// poster already on screen animates without flashing a placeholder.
+  /// Reuse the departing poster without carrying its tilt or badges into flight.
   static Widget _flightShuttle(
     BuildContext flightContext,
     Animation<double> animation,
     HeroFlightDirection flightDirection,
     BuildContext fromHeroContext,
     BuildContext toHeroContext,
-  ) => (fromHeroContext.widget as Hero).child;
+  ) {
+    final child = (fromHeroContext.widget as Hero).child;
+    return child is _PosterHeroContent ? child.poster : child;
+  }
+}
+
+class _PosterHeroContent extends StatelessWidget {
+  const _PosterHeroContent({required this.poster, required this.inPlace});
+
+  final Widget poster;
+  final Widget inPlace;
+
+  @override
+  Widget build(BuildContext context) => inPlace;
 }
 
 /// A compact, determinate playback indicator over card artwork.

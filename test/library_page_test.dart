@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,7 @@ import 'package:sakuga/features/library/library_page.dart';
 import 'package:sakuga/features/library/library_providers.dart';
 import 'package:sakuga/features/player/playback_progress_repository.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
+import 'package:sakuga/shared/media_preview_card.dart';
 import 'package:sakuga/shared/media_widgets.dart';
 
 import 'fakes.dart';
@@ -289,7 +291,14 @@ void main() {
       final b = tester.getRect(_posterFrameFinder('b'));
       final title = find.text('Series a');
       final overview = find.text(_gridOverview);
-      expect(find.byType(AnimatedScale), findsNWidgets(4));
+      final cards = find.byType(MediaPreviewCard);
+      expect(cards, findsNWidgets(4));
+      expect(
+        tester
+            .widgetList<MediaPreviewCard>(cards)
+            .every((card) => card.tiltOnHover),
+        isTrue,
+      );
       expect(a.width / a.height, closeTo(2 / 3, 0.01));
       expect(a.size, b.size);
       expect(a.top, b.top);
@@ -841,9 +850,20 @@ void main() {
       final posterFrame = _posterFrameFinder('b');
       expect(posterFrame, findsOneWidget);
       final cardRect = tester.getRect(posterFrame);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      final pointer = cardRect.topRight + const Offset(-12, 12);
+      await mouse.addPointer(location: pointer);
+      addTearDown(mouse.removePointer);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(posterFrame), isNot(cardRect));
 
-      await tester.tap(find.text('Series b'));
+      await mouse.down(pointer);
+      await mouse.up();
       await tester.pump();
+      await tester.pump();
+      // The flight starts in the untransformed slot, even when clicked tilted.
+      expect(tester.getRect(posterFrame), cardRect);
+      await mouse.moveTo(Offset.zero);
       await tester.pump(const Duration(milliseconds: 120));
 
       // Even before detail metadata resolves, the poster is in flight inside

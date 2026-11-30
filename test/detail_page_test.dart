@@ -575,7 +575,7 @@ void main() {
       expect(season, findsOneWidget);
       final card = tester.widget<MediaPreviewCard>(season);
       expect(card.subtitle, '13 episodes');
-      expect(card.zoomOnHover, isTrue);
+      expect(card.tiltOnHover, isTrue);
       Finder inside(Finder child) =>
           find.descendant(of: season, matching: child);
       final thumbnail = inside(find.byType(AspectRatio));
