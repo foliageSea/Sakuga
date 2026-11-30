@@ -74,4 +74,6 @@ fvm flutter test
 
 ### 更新应用图标
 
+应用内侧栏根据当前主题使用浅色或[暗色图标](../assets/icons/sakuga-dark.png)。修改暗色[源图](../assets/icons/sakuga-dark.svg)后，需重新导出同名 PNG；它不参与系统启动器图标生成。
+
 在 [assets/icons/](../assets/icons/) 更新源图后运行 `fvm dart run icons_launcher:create`，再重新构建应用。生成平台和输入文件见 [icons_launcher.yaml](../icons_launcher.yaml)；生成资源位于 [Android 资源目录](../android/app/src/main/res/)、[macOS 图标集](../macos/Runner/Assets.xcassets/AppIcon.appiconset/) 与 [Windows ICO](../windows/runner/resources/app_icon.ico)。

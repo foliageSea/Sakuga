@@ -58,6 +58,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icons/sakuga.png
+    - assets/icons/sakuga-dark.png
     - assets/icons/servers/jellyfin.png
     - assets/icons/servers/emby.png
     - assets/icons/servers/fnos.png

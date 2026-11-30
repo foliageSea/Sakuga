@@ -117,10 +117,6 @@ void main() {
     expect(titleBarRect.right, 1280);
     expect(tester.getRect(logo).top - sidebarRect.top, 16);
     expect(find.byType(FSidebarItem), findsNWidgets(3));
-    expect(
-      tester.widget<Image>(logo).image,
-      const AssetImage('assets/icons/sakuga.png'),
-    );
     expect(container.read(settingsProvider).compactSidebar, isTrue);
     expect(tester.takeException(), isNull);
 
@@ -139,6 +135,49 @@ void main() {
     await settle(tester);
     expect(window.maximized, isTrue);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+  });
+
+  testWidgets('sidebar logo follows the effective app theme', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    final container = appContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const SakugaApp()),
+    );
+    final logo = find.byKey(const ValueKey('sidebar-logo'));
+    const lightLogo = AssetImage('assets/icons/sakuga.png');
+    const darkLogo = AssetImage('assets/icons/sakuga-dark.png');
+    final settings = container.read(settingsProvider.notifier);
+
+    await settle(tester);
+    expect(tester.widget<Image>(logo).image, lightLogo);
+
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    await settle(tester);
+    expect(tester.widget<Image>(logo).image, darkLogo);
+
+    await settings.update((s) => s.copyWith(themeMode: ThemeMode.light));
+    await settle(tester);
+    expect(tester.widget<Image>(logo).image, lightLogo);
+
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    await settings.update((s) => s.copyWith(themeMode: ThemeMode.dark));
+    await settle(tester);
+    expect(tester.widget<Image>(logo).image, darkLogo);
+
+    await settings.update((s) => s.copyWith(themeMode: ThemeMode.system));
+    await settle(tester);
+    expect(tester.widget<Image>(logo).image, lightLogo);
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
   });

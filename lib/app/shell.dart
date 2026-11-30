@@ -279,7 +279,9 @@ class AppShell extends ConsumerWidget {
                                               ? Alignment.center
                                               : Alignment.centerLeft,
                                           child: Image.asset(
-                                            'assets/icons/sakuga.png',
+                                            dark
+                                                ? 'assets/icons/sakuga-dark.png'
+                                                : 'assets/icons/sakuga.png',
                                             key: const ValueKey('sidebar-logo'),
                                             width: 32,
                                             height: 32,
