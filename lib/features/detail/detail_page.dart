@@ -448,7 +448,7 @@ FButtonStyleDelta detailOutlineButtonStyle(BuildContext context) {
   );
 }
 
-/// The detail title displayed in the mobile shell's app bar.
+/// The detail title displayed in the shell's top bar.
 class DetailHeaderTitle extends ConsumerWidget {
   const DetailHeaderTitle({required this.spec, super.key});
 
@@ -474,8 +474,11 @@ class DetailHeaderTitle extends ConsumerWidget {
     return Row(
       children: [
         Expanded(
-          child: _DetailTitle(
-            value == null ? '' : detailItemTitle(context, value),
+          // Let the desktop drag region receive gestures over the title text.
+          child: IgnorePointer(
+            child: _DetailTitle(
+              value == null ? '' : detailItemTitle(context, value),
+            ),
           ),
         ),
         if (value?.type == MediaType.season) ...[

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
+import 'package:sakuga/app/shell.dart';
 import 'package:sakuga/core/logging/log_export_service.dart';
 import 'package:sakuga/core/runtime_environment.dart';
 import 'package:sakuga/core/settings/settings.dart';
@@ -66,7 +67,9 @@ ProviderContainer appContainer({
 void main() {
   testWidgets('app boots to home and navigates all branches', (tester) async {
     tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final container = appContainer();
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -105,7 +108,14 @@ void main() {
     await settle(tester);
     final sidebar = find.byType(FSidebar);
     final logo = find.byKey(const ValueKey('sidebar-logo'));
-    expect(tester.getSize(sidebar).width, 76);
+    final titleBar = find.byType(DesktopTitleBar);
+    final sidebarRect = tester.getRect(sidebar);
+    final titleBarRect = tester.getRect(titleBar);
+    expect(sidebarRect, const Rect.fromLTWH(0, 0, 76, 900));
+    expect(titleBarRect.top, sidebarRect.top);
+    expect(titleBarRect.left, sidebarRect.right);
+    expect(titleBarRect.right, 1280);
+    expect(tester.getRect(logo).top - sidebarRect.top, 16);
     expect(find.byType(FSidebarItem), findsNWidgets(3));
     expect(
       tester.widget<Image>(logo).image,

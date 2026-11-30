@@ -273,8 +273,19 @@ void main() {
           'b': b,
         }, width: width);
         final router = container.read(routerProvider);
-        final page = tester.element(find.byType(LibraryPage));
+        final libraryPage = find.byType(LibraryPage);
+        final page = tester.element(libraryPage);
         final switchButton = _key('library-server-switch');
+        if (width >= 600) {
+          final sidebar = tester.getRect(find.byType(FSidebar));
+          final titleBar = tester.getRect(find.byType(DesktopTitleBar));
+          final library = tester.getRect(libraryPage);
+          expect(sidebar.top, 0);
+          expect(titleBar.top, sidebar.top);
+          expect(titleBar.left, sidebar.right);
+          expect(library.left, titleBar.left);
+          expect(library.top, titleBar.bottom);
+        }
         expect(switchButton, findsOneWidget);
         expect(
           find.ancestor(

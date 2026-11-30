@@ -1040,6 +1040,9 @@ void main() {
         if (hasTitleBar) {
           final bar = tester.getRect(titleBar);
           expect(bar.top, 0);
+          expect(bar.left, tester.getRect(page).left);
+          expect(bar.right, windowSize.width);
+          if (mobile) expect(find.byType(FSidebar), findsNothing);
           expect(tester.getRect(homeArt).bottom, greaterThan(bar.bottom));
         }
         if (mobile) {
@@ -1092,9 +1095,16 @@ void main() {
             findsOneWidget,
           );
           expect(find.text('Home'), findsNothing);
+          expect(sidebar.top, 0);
+          final bar = tester.getRect(titleBar);
+          final macClose = find.byKey(const ValueKey('mac-close'));
+          final closeButton = tester.getRect(macClose);
+          expect(closeButton.right, lessThanOrEqualTo(sidebar.right));
+          expect(closeButton.center.dy, bar.center.dy);
+          expect(macClose.hitTestable(), findsOneWidget);
           expect(
             tester.getTopLeft(find.byKey(const ValueKey('sidebar-logo'))).dy,
-            greaterThan(48),
+            greaterThan(bar.bottom),
           );
         }
         expect(find.byKey(const ValueKey('home-refresh')), findsOneWidget);

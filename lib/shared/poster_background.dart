@@ -80,9 +80,7 @@ class PosterWindowBackground extends StatefulWidget {
   const PosterWindowBackground({
     required this.background,
     this.blurSigma = 20,
-    this.titleBarBlurSigma = 64,
     this.sidebarBlurSigma = 64,
-    this.titleBarHeight = 0,
     this.sidebarWidth = 0,
     this.routeRadius = Radius.zero,
     this.fadeInDuration = const Duration(milliseconds: 300),
@@ -92,12 +90,12 @@ class PosterWindowBackground extends StatefulWidget {
 
   final PosterBackground? background;
 
-  /// Route content blur, independent of the desktop chrome.
+  /// Blur for the route and its integrated title bar, independent of the sidebar.
   final double blurSigma;
-  final double titleBarBlurSigma;
   final double sidebarBlurSigma;
-  final double titleBarHeight;
   final double sidebarWidth;
+
+  /// The route's top-left radius when a sidebar is present.
   final Radius routeRadius;
   final Duration fadeInDuration;
   final Duration fadeOutDuration;
@@ -261,9 +259,10 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
             ),
             LayoutBuilder(
               builder: (context, constraints) {
+                final hasSidebar = widget.sidebarWidth > 0;
                 final routeRect = Rect.fromLTRB(
-                  widget.sidebarWidth,
-                  widget.titleBarHeight,
+                  hasSidebar ? widget.sidebarWidth : 0,
+                  0,
                   constraints.maxWidth,
                   constraints.maxHeight,
                 );
@@ -273,13 +272,7 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
                     fit: StackFit.expand,
                     children: [
                       for (final (region, sigma, key) in [
-                        if (widget.titleBarHeight > 0)
-                          (
-                            _PosterRegion.titleBar,
-                            widget.titleBarBlurSigma,
-                            'window-poster-title-bar-blur-mask',
-                          ),
-                        if (widget.sidebarWidth > 0)
+                        if (hasSidebar)
                           (
                             _PosterRegion.sidebar,
                             widget.sidebarBlurSigma,
@@ -295,7 +288,9 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
                           clipper: _PosterRegionClipper(
                             region: region,
                             routeRect: routeRect,
-                            radius: widget.routeRadius,
+                            radius: hasSidebar
+                                ? widget.routeRadius
+                                : Radius.zero,
                           ),
                           child: BackdropFilter.grouped(
                             key: ValueKey(key),
@@ -332,7 +327,7 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
   }
 }
 
-enum _PosterRegion { titleBar, sidebar, route }
+enum _PosterRegion { sidebar, route }
 
 class _PosterRegionClipper extends CustomClipper<Path> {
   const _PosterRegionClipper({
@@ -350,13 +345,10 @@ class _PosterRegionClipper extends CustomClipper<Path> {
     final route = Path()
       ..addRRect(RRect.fromRectAndCorners(routeRect, topLeft: radius));
     return switch (region) {
-      _PosterRegion.titleBar =>
-        Path()..addRect(Rect.fromLTWH(0, 0, size.width, routeRect.top)),
       // Include the route's outer corner so no unfiltered artwork shows through.
       _PosterRegion.sidebar => Path.combine(
         PathOperation.difference,
-        Path()
-          ..addRect(Rect.fromLTRB(0, routeRect.top, size.width, size.height)),
+        Path()..addRect(Offset.zero & size),
         route,
       ),
       _PosterRegion.route => route,

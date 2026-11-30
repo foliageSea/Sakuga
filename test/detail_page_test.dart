@@ -1367,72 +1367,111 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mobile movie artwork extends under the safe area and AppBar', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 450);
-    tester.view.padding = const FakeViewPadding(top: 24);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetPadding);
+  for (final (layout, size, desktop) in [
+    ('phone', const Size(390, 450), false),
+    ('narrow desktop', const Size(480, 450), true),
+    ('wide desktop', const Size(1288, 500), true),
+  ]) {
+    testWidgets('detail artwork extends under a single top bar on $layout', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      if (!desktop) tester.view.padding = const FakeViewPadding(top: 24);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetPadding);
 
-    final movie = MediaItem(
-      id: 'movie-1',
-      name: _title,
-      type: MediaType.movie,
-      backdrop: const MediaImageResource(
-        urlTemplate: 'http://127.0.0.1:8096/movie/backdrop?width={width}',
-        cacheKey: 'movie-backdrop',
-      ),
-      people: _movie().people,
-    );
-    final servers = MemoryServerRepository()..items = [_server];
-    final container = ProviderContainer(
-      overrides: [
-        initialSettingsProvider.overrideWithValue(
-          const AppSettings(language: 'en'),
+      final movie = MediaItem(
+        id: 'movie-1',
+        name: _title,
+        type: MediaType.movie,
+        backdrop: const MediaImageResource(
+          urlTemplate: 'http://127.0.0.1:8096/movie/backdrop?width={width}',
+          cacheKey: 'movie-backdrop',
         ),
-        settingsRepositoryProvider.overrideWithValue(MemorySettings()),
-        desktopWindowProvider.overrideWithValue(FakeWindow()),
-        serverRepositoryProvider.overrideWithValue(servers),
-        libraryViewsProvider.overrideWith(
-          (ref) async => LibraryData(
-            client: FakeMediaServerClient(server: _server),
-            userId: 'user-1',
-            views: const [],
+        people: _movie().people,
+      );
+      final servers = MemoryServerRepository()..items = [_server];
+      final window = FakeWindow(available: desktop);
+      addTearDown(window.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(language: 'en'),
           ),
+          settingsRepositoryProvider.overrideWithValue(MemorySettings()),
+          desktopWindowProvider.overrideWithValue(window),
+          serverRepositoryProvider.overrideWithValue(servers),
+          libraryViewsProvider.overrideWith(
+            (ref) async => LibraryData(
+              client: FakeMediaServerClient(server: _server),
+              userId: 'user-1',
+              views: const [],
+            ),
+          ),
+          libraryItemProvider.overrideWith((ref, query) async => movie),
+          randomItemsProvider.overrideWith((ref) async => const []),
+          resumeItemsProvider.overrideWith((ref) async => const []),
+          latestItemsProvider.overrideWith((ref) async => const []),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(routerProvider).go('/library/movie-1');
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SakugaApp(),
         ),
-        libraryItemProvider.overrideWith((ref, query) async => movie),
-        randomItemsProvider.overrideWith((ref) async => const []),
-        resumeItemsProvider.overrideWith((ref) async => const []),
-        latestItemsProvider.overrideWith((ref) async => const []),
-      ],
-    );
-    addTearDown(container.dispose);
-    container.read(routerProvider).go('/library/movie-1');
-    await tester.pumpWidget(
-      UncontrolledProviderScope(container: container, child: const SakugaApp()),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final header = find.byKey(const ValueKey('mobile-header'));
-    final art = find.byKey(const ValueKey('detail-mobile-art'));
-    expect(tester.getRect(art).topLeft, Offset.zero);
-    expect(tester.getRect(art).width, 390);
-    expect(tester.getRect(header).top, 24);
-    expect(tester.getRect(header).bottom, lessThan(tester.getRect(art).bottom));
-    final frosted = find.byKey(const ValueKey('immersive-chrome-backing'));
-    expect(tester.widget<AnimatedOpacity>(frosted).opacity, 0);
-    await tester.dragFrom(const Offset(200, 290), const Offset(0, -250));
-    await tester.pumpAndSettle();
-    expect(tester.widget<AnimatedOpacity>(frosted).opacity, 1);
-    expect(_backButton.hitTestable(), findsOneWidget);
-    await tester.tap(_backButton);
-    await tester.pumpAndSettle();
-    expect(find.byType(DetailPage), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      final mobileHeader = find.byKey(const ValueKey('mobile-header'));
+      final titleBar = find.byType(DesktopTitleBar);
+      final header = desktop ? titleBar : mobileHeader;
+      final artwork = find.byKey(
+        ValueKey(size.width < 600 ? 'detail-mobile-art' : 'detail-desktop-art'),
+      );
+      final art = tester.getRect(artwork);
+      expect(art.top, 0);
+      expect(art.right, size.width);
+      final bar = tester.getRect(header);
+      expect(bar.left, art.left);
+      expect(bar.top, desktop ? 0 : 24);
+      expect(bar.bottom, lessThan(art.bottom));
+      if (desktop) {
+        expect(mobileHeader, findsNothing);
+        expect(bar.height, DesktopTitleBar.height);
+        final title = find.byKey(const ValueKey('detail-title'));
+        final server = find.byKey(const ValueKey('library-server-switch'));
+        expect(find.descendant(of: titleBar, matching: title), findsOneWidget);
+        expect(tester.getCenter(_backButton).dy, bar.center.dy);
+        expect(tester.getCenter(server).dy, bar.center.dy);
+        expect(tester.getSize(title).width, greaterThan(0));
+        expect(
+          tester.getRect(title).right,
+          lessThanOrEqualTo(tester.getRect(server).left),
+        );
+        await tester.dragFrom(tester.getCenter(title), const Offset(45, 0));
+        expect(window.drags, 1);
+      }
+      final frosted = find.byKey(const ValueKey('immersive-chrome-backing'));
+      expect(frosted, findsOneWidget);
+      expect(tester.getRect(frosted).bottom, bar.bottom);
+      expect(tester.widget<AnimatedOpacity>(frosted).opacity, 0);
+      final scroll = Scrollable.of(tester.element(artwork)).position;
+      expect(scroll.maxScrollExtent, greaterThan(4));
+      scroll.jumpTo(60.clamp(0, scroll.maxScrollExtent).toDouble());
+      await tester.pumpAndSettle();
+      expect(frosted, findsOneWidget);
+      expect(tester.widget<AnimatedOpacity>(frosted).opacity, 1);
+      expect(_backButton.hitTestable(), findsOneWidget);
+      await tester.tap(_backButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(DetailPage), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'detail page uses series poster as global window background with Gaussian blur mask',
@@ -1562,14 +1601,15 @@ void main() {
       expect(tester.getRect(fade).bottom, greaterThan(artwork.bottom));
       expect(tester.widget<ShaderMask>(fade).blendMode, BlendMode.dstIn);
       final titleBar = tester.getRect(find.byType(DesktopTitleBar));
-      final detailHeader = tester.getRect(
-        find.byKey(const ValueKey('desktop-detail-header')),
-      );
+      expect(find.byKey(const ValueKey('desktop-detail-header')), findsNothing);
+      final sidebar = tester.getRect(find.byType(FSidebar));
+      expect(sidebar.top, titleBar.top);
+      expect(titleBar.left, sidebar.right);
       expect(artwork.top, titleBar.top);
-      expect(artwork.left, tester.getRect(find.byType(FSidebar)).right);
+      expect(artwork.left, titleBar.left);
       expect(artwork.right, windowSize.width);
-      expect(detailHeader.top, titleBar.bottom);
-      expect(detailHeader.bottom, lessThan(artwork.bottom));
+      expect(tester.getCenter(_backButton).dy, titleBar.center.dy);
+      expect(titleBar.bottom, lessThan(artwork.bottom));
       expect(_backButton.hitTestable(), findsOneWidget);
 
       // Toggling dark mode updates the mask cleanly without errors.

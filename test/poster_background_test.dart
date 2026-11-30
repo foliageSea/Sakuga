@@ -17,8 +17,8 @@ Future<void> _show(
   WidgetTester tester,
   PosterBackground? background, {
   bool disableAnimations = false,
-  double titleBarHeight = 0,
   double sidebarWidth = 0,
+  Radius routeRadius = Radius.zero,
 }) => tester.pumpWidget(
   MediaQuery(
     data: MediaQueryData(disableAnimations: disableAnimations),
@@ -28,18 +28,27 @@ Future<void> _show(
         data: FTheme.neutral.light.touch,
         child: PosterWindowBackground(
           background: background,
-          titleBarHeight: titleBarHeight,
           sidebarWidth: sidebarWidth,
-          routeRadius: sidebarWidth > 0
-              ? const Radius.circular(12)
-              : Radius.zero,
-          titleBarBlurSigma: 60,
+          routeRadius: routeRadius,
           sidebarBlurSigma: 48,
         ),
       ),
     ),
   ),
 );
+
+Path _blurPath(WidgetTester tester, String key, double sigma) {
+  final finder = find.byKey(ValueKey(key));
+  final filter = tester.widget<BackdropFilter>(finder);
+  expect(
+    filter.filter,
+    ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp),
+  );
+  final clip = tester.widget<ClipPath>(
+    find.ancestor(of: finder, matching: find.byType(ClipPath)),
+  );
+  return clip.clipper!.getClip(tester.getSize(finder));
+}
 
 Finder _outgoing(PosterBackground background) =>
     find.byKey(ValueKey(('outgoing', background.url)));
@@ -115,53 +124,64 @@ void main() {
     HttpOverrides.global = previousOverrides;
   });
 
-  testWidgets('desktop blur regions stay independent when sidebar expands', (
+  testWidgets('desktop sidebar and route each extend to the window top', (
     tester,
   ) async {
     final poster = _poster('regions');
     for (final width in [76.0, 200.0]) {
-      await _show(tester, poster, titleBarHeight: 48, sidebarWidth: width);
-      final paths = <String, Path>{};
-      for (final (name, sigma) in [
-        ('window-poster-title-bar-blur-mask', 60.0),
-        ('window-poster-sidebar-blur-mask', 48.0),
-        ('window-poster-blur-mask', 20.0),
+      await _show(
+        tester,
+        poster,
+        sidebarWidth: width,
+        routeRadius: const Radius.circular(12),
+      );
+      expect(find.byType(BackdropFilter), findsNWidgets(2));
+      final sidebar = _blurPath(tester, 'window-poster-sidebar-blur-mask', 48);
+      final route = _blurPath(tester, 'window-poster-blur-mask', 20);
+      final size = tester.getSize(find.byType(PosterWindowBackground));
+      expect(
+        route.getBounds(),
+        Rect.fromLTRB(width, 0, size.width, size.height),
+      );
+
+      for (final (point, belongsToSidebar) in [
+        (Offset(width - 1, 1), true),
+        (Offset(width + 1, 1), true), // Outside the rounded route corner.
+        (Offset(width + 30, 1), false), // Integrated title bar above the route.
+        (Offset(width - 1, 100), true),
+        (Offset(width + 1, 100), false),
+        (Offset(1, size.height - 1), true),
+        (Offset(size.width - 1, size.height - 1), false),
       ]) {
-        final finder = find.byKey(ValueKey(name));
-        final filter = tester.widget<BackdropFilter>(finder);
-        expect(
-          filter.filter,
-          ImageFilter.blur(
-            sigmaX: sigma,
-            sigmaY: sigma,
-            tileMode: TileMode.clamp,
-          ),
-        );
-        final clip = tester.widget<ClipPath>(
-          find.ancestor(of: finder, matching: find.byType(ClipPath)).first,
-        );
-        paths[name] = clip.clipper!.getClip(tester.getSize(finder));
+        final reason = 'Point $point at sidebar width $width';
+        expect(sidebar.contains(point), belongsToSidebar, reason: reason);
+        expect(route.contains(point), !belongsToSidebar, reason: reason);
       }
-      final title = paths['window-poster-title-bar-blur-mask']!;
-      final sidebar = paths['window-poster-sidebar-blur-mask']!;
-      final route = paths['window-poster-blur-mask']!;
-      for (final point in [
-        const Offset(30, 20),
-        Offset(width - 10, 100),
-        Offset(width + 30, 100),
-        Offset(width + 1, 49), // Outside the rounded route corner.
-      ]) {
-        expect(
-          [title, sidebar, route].where((p) => p.contains(point)),
-          hasLength(1),
-          reason: 'Each point must have exactly one blur region',
-        );
-      }
-      expect(title.contains(const Offset(30, 20)), isTrue);
-      expect(sidebar.contains(Offset(width + 1, 49)), isTrue);
-      expect(route.contains(Offset(width + 30, 100)), isTrue);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('route blur covers the whole window without a sidebar', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      _poster('no-sidebar'),
+      routeRadius: const Radius.circular(12),
+    );
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    final route = _blurPath(tester, 'window-poster-blur-mask', 20);
+    final size = tester.getSize(find.byType(PosterWindowBackground));
+    expect(route.getBounds(), Offset.zero & size);
+    for (final point in [
+      const Offset(1, 1),
+      Offset(size.width - 1, 1),
+      Offset(1, size.height - 1),
+      Offset(size.width - 1, size.height - 1),
+    ]) {
+      expect(route.contains(point), isTrue, reason: 'Point $point');
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

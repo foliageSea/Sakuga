@@ -82,12 +82,19 @@ class AppShell extends ConsumerWidget {
             alpha: dark ? 0.115 : 0.045,
           );
           final showTitleBar = window.available && !window.fullScreen;
+          final routeRadius = mobile || showTitleBar
+              ? Radius.zero
+              : theme.style.borderRadius.lg.topLeft;
+          final macControlsInSidebar = showTitleBar && window.macOS && !mobile;
+          final logoAtWindowTop = showTitleBar && !macControlsInSidebar;
           // The custom title bar remains on desktop below the mobile breakpoint.
           final immersiveDesktop = showTitleBar && immersiveRoute != null;
           final immersiveMobile =
               immersiveRoute != null && mobile && backLocation == null;
-          final overlayHeader = immersiveMobile || detailSpec != null;
-          final titleBarInset = immersiveDesktop ? 48.0 : 0.0;
+          final overlayHeader = detailSpec != null
+              ? !showTitleBar
+              : immersiveMobile;
+          final titleBarInset = immersiveDesktop ? DesktopTitleBar.height : 0.0;
           final refreshHomeButton = FButton.icon(
             key: const ValueKey('home-refresh'),
             variant: .ghost,
@@ -96,8 +103,39 @@ class AppShell extends ConsumerWidget {
             onPress: () => refreshHome(ref),
             child: const Icon(FLucideIcons.refreshCw),
           );
+          final detailHeading = detailSpec == null
+              ? null
+              : Builder(
+                  builder: (context) => Row(
+                    children: [
+                      FButton.icon(
+                        key: const ValueKey('detail-back'),
+                        variant: .ghost,
+                        size: .sm,
+                        semanticsLabel: l.back,
+                        onPress: () => popDetailRoute(context),
+                        child: const Icon(FLucideIcons.arrowLeft),
+                      ),
+                      SizedBox(width: mobile && showTitleBar ? 4 : 12),
+                      Expanded(child: DetailHeaderTitle(spec: detailSpec)),
+                    ],
+                  ),
+                );
           final Widget? titleBar = showTitleBar
               ? DesktopTitleBar(
+                  showMacWindowControls: !macControlsInSidebar,
+                  leading: detailHeading == null
+                      ? null
+                      : Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: mobile ? 8 : 32,
+                            end: 8,
+                          ),
+                          child: detailHeading,
+                        ),
+                  libraryServerMaxWidth: mobile && detailHeading != null
+                      ? 100
+                      : 180,
                   homeAction: immersiveDesktop && !mobile && canRefreshHome
                       ? refreshHomeButton
                       : null,
@@ -131,26 +169,8 @@ class AppShell extends ConsumerWidget {
                 style: .delta(
                   padding: .value(EdgeInsets.fromLTRB(pad, 8, pad, 10)),
                 ),
-                title: Row(
-                  children: [
-                    if (detailBackgroundSpec != null) ...[
-                      FButton.icon(
-                        key: const ValueKey('detail-back'),
-                        variant: .ghost,
-                        size: .sm,
-                        semanticsLabel: l.back,
-                        onPress: () => popDetailRoute(headerContext),
-                        child: const Icon(FLucideIcons.arrowLeft),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: detailBackgroundSpec != null
-                          ? DetailHeaderTitle(spec: detailBackgroundSpec!)
-                          : _HeaderTitle(labels[shell.currentIndex]),
-                    ),
-                  ],
-                ),
+                title:
+                    detailHeading ?? _HeaderTitle(labels[shell.currentIndex]),
                 suffixes: [
                   if (mobile && (!window.available || window.fullScreen))
                     ConstrainedBox(
@@ -187,299 +207,291 @@ class AppShell extends ConsumerWidget {
                 PosterWindowBackground(
                   background: posterBackground,
                   blurSigma: 20,
-                  titleBarBlurSigma: 64,
                   sidebarBlurSigma: 64,
-                  titleBarHeight: window.available && !window.fullScreen
-                      ? 48
-                      : 0,
                   sidebarWidth: sidebarWidth,
-                  routeRadius: mobile
-                      ? Radius.zero
-                      : theme.style.borderRadius.lg.topLeft,
+                  routeRadius: routeRadius,
                 ),
                 SafeArea(
                   top: !window.available && !immersiveMobile,
-                  child: Stack(
+                  child: Row(
                     children: [
-                      Column(
-                        children: [
-                          if (titleBar != null && !immersiveDesktop) titleBar,
-                          Expanded(
-                            child: Row(
-                              children: [
-                                AnimatedSize(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOutCubic,
-                                  alignment: Alignment.topLeft,
-                                  child: SizedBox(
-                                    width: sidebarWidth,
-                                    child: mobile
-                                        ? null
-                                        : Padding(
-                                            padding: EdgeInsets.only(
-                                              top: immersiveDesktop ? 48 : 0,
-                                            ),
-                                            child: FSidebar(
-                                              style: .delta(
-                                                decoration: .boxDelta(
-                                                  color: null,
-                                                  border: const Border(),
-                                                ),
-                                                groupStyle: .delta(
-                                                  itemStyle: .delta(
-                                                    backgroundColor: FVariants(
-                                                      const Color(0x00000000),
-                                                      variants: {
-                                                        [
-                                                          .selected,
-                                                          .hovered,
-                                                          .pressed,
-                                                        ]: sidebarActiveFill,
-                                                        [
-                                                          .disabled,
-                                                        ]: const Color(
-                                                          0x00000000,
-                                                        ),
-                                                      },
-                                                    ),
-                                                  ),
-                                                ),
-                                                constraints:
-                                                    BoxConstraints.tightFor(
-                                                      width: sidebarWidth,
-                                                    ),
-                                              ),
-                                              header: SizedBox(
-                                                width: double.infinity,
-                                                child: Padding(
-                                                  padding: EdgeInsets.fromLTRB(
-                                                    compact ? 16 : 24,
-                                                    20,
-                                                    compact ? 16 : 24,
-                                                    24,
-                                                  ),
-                                                  child: Align(
-                                                    alignment: compact
-                                                        ? Alignment.center
-                                                        : Alignment.centerLeft,
-                                                    child: Image.asset(
-                                                      'assets/icons/sakuga.png',
-                                                      key: const ValueKey(
-                                                        'sidebar-logo',
-                                                      ),
-                                                      width: 32,
-                                                      height: 32,
-                                                      semanticLabel: l.appTitle,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              children: [
-                                                FSidebarGroup(
-                                                  children: [
-                                                    for (
-                                                      var i = 0;
-                                                      i < labels.length;
-                                                      i++
-                                                    )
-                                                      FSidebarItem(
-                                                        icon: compact
-                                                            ? Expanded(
-                                                                child: Center(
-                                                                  child: Icon(
-                                                                    icons[i],
-                                                                    semanticLabel:
-                                                                        labels[i],
-                                                                  ),
-                                                                ),
-                                                              )
-                                                            : Icon(icons[i]),
-                                                        label: compact
-                                                            ? null
-                                                            : Text(labels[i]),
-                                                        selected:
-                                                            shell
-                                                                .currentIndex ==
-                                                            i,
-                                                        onPress: () =>
-                                                            shell.goBranch(i),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Container(
-                                    clipBehavior: Clip.antiAlias,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.only(
-                                        topLeft: mobile || immersiveDesktop
-                                            ? Radius.zero
-                                            : theme
-                                                  .style
-                                                  .borderRadius
-                                                  .lg
-                                                  .topLeft,
-                                      ),
-                                      border: mobile || immersiveDesktop
-                                          ? null
-                                          : Border(
-                                              top: BorderSide(
-                                                color: dividerColor,
-                                                width: theme.style.borderWidth,
-                                              ),
-                                              left: BorderSide(
-                                                color: dividerColor,
-                                                width: theme.style.borderWidth,
-                                              ),
-                                            ),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: sidebarWidth,
+                          child: mobile
+                              ? null
+                              : FSidebar(
+                                  style: .delta(
+                                    headerPadding: .value(EdgeInsets.zero),
+                                    decoration: .boxDelta(
+                                      color: null,
+                                      border: const Border(),
                                     ),
-                                    child: FScaffold(
-                                      scaffoldStyle: .delta(
-                                        backgroundColor: const Color(
-                                          0x00000000,
-                                        ),
-                                        sidebarBackgroundColor: const Color(
-                                          0x00000000,
-                                        ),
-                                        footerDecoration: .boxDelta(
-                                          border: Border(
-                                            top: BorderSide(
-                                              color: dividerColor,
-                                              width: theme.style.borderWidth,
+                                    groupStyle: .delta(
+                                      itemStyle: .delta(
+                                        backgroundColor: FVariants(
+                                          const Color(0x00000000),
+                                          variants: {
+                                            [.selected, .hovered, .pressed]:
+                                                sidebarActiveFill,
+                                            [.disabled]: const Color(
+                                              0x00000000,
                                             ),
-                                          ),
-                                        ),
-                                      ),
-                                      childPad: false,
-                                      header: backLocation != null
-                                          ? FHeader.nested(
-                                              title: Text(
-                                                labels[shell.currentIndex],
-                                              ),
-                                              titleAlignment:
-                                                  AlignmentDirectional
-                                                      .centerStart,
-                                              suffixes: [
-                                                if (!window.available ||
-                                                    window.fullScreen)
-                                                  ConstrainedBox(
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                          maxWidth: 160,
-                                                        ),
-                                                    child:
-                                                        const LibraryServerAction(
-                                                          compact: true,
-                                                        ),
-                                                  ),
-                                              ],
-                                              prefixes: [
-                                                FHeaderAction.back(
-                                                  key: const ValueKey(
-                                                    'appbar-back',
-                                                  ),
-                                                  semanticsLabel: l.back,
-                                                  semanticsTooltip: l.back,
-                                                  onPress: () {
-                                                    if (context.canPop()) {
-                                                      context.pop();
-                                                    } else {
-                                                      context.go(backLocation!);
-                                                    }
-                                                  },
-                                                ),
-                                              ],
-                                            )
-                                          : mobile && !immersiveMobile
-                                          ? pageHeader
-                                          : null,
-                                      footer: mobile
-                                          ? FBottomNavigationBar(
-                                              style: .delta(
-                                                decoration: .boxDelta(
-                                                  color: null,
-                                                  border: Border(
-                                                    top: BorderSide(
-                                                      color: dividerColor,
-                                                      width: theme
-                                                          .style
-                                                          .borderWidth,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              index: shell.currentIndex,
-                                              onChange: shell.goBranch,
-                                              children: [
-                                                for (
-                                                  var i = 0;
-                                                  i < labels.length;
-                                                  i++
-                                                )
-                                                  FBottomNavigationBarItem(
-                                                    icon: Icon(icons[i]),
-                                                    label: Text(labels[i]),
-                                                  ),
-                                              ],
-                                            )
-                                          : null,
-                                      child: _immersiveContent(
-                                        ref,
-                                        route: immersiveDesktop || overlayHeader
-                                            ? immersiveRoute
-                                            : null,
-                                        titleBarInset: titleBarInset,
-                                        header: overlayHeader
-                                            ? ImmersiveChrome(
-                                                route: immersiveRoute!,
-                                                overArtworkTheme:
-                                                    overArtworkTheme,
-                                                child: Padding(
-                                                  padding: EdgeInsets.only(
-                                                    top: immersiveMobile
-                                                        ? MediaQuery.paddingOf(
-                                                            context,
-                                                          ).top
-                                                        : 0,
-                                                  ),
-                                                  child: pageHeader,
-                                                ),
-                                              )
-                                            : null,
-                                        child: LibraryServerHeaderScope(
-                                          hasServerAction:
-                                              isLibraryRootRoute &&
-                                              ((window.available &&
-                                                      !window.fullScreen) ||
-                                                  mobile ||
-                                                  backLocation != null),
-                                          child: shell,
+                                          },
                                         ),
                                       ),
                                     ),
+                                    constraints: BoxConstraints.tightFor(
+                                      width: sidebarWidth,
+                                    ),
                                   ),
+                                  header: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (macControlsInSidebar)
+                                        SizedBox(
+                                          height: DesktopTitleBar.height,
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 12,
+                                              ),
+                                              child: _MacWindowControls(
+                                                controller: window,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      Padding(
+                                        padding: EdgeInsets.fromLTRB(
+                                          compact ? 16 : 24,
+                                          logoAtWindowTop ? 16 : 28,
+                                          compact ? 16 : 24,
+                                          logoAtWindowTop ? 16 : 24,
+                                        ),
+                                        child: Align(
+                                          alignment: compact
+                                              ? Alignment.center
+                                              : Alignment.centerLeft,
+                                          child: Image.asset(
+                                            'assets/icons/sakuga.png',
+                                            key: const ValueKey('sidebar-logo'),
+                                            width: 32,
+                                            height: 32,
+                                            semanticLabel: l.appTitle,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  children: [
+                                    FSidebarGroup(
+                                      children: [
+                                        for (var i = 0; i < labels.length; i++)
+                                          FSidebarItem(
+                                            icon: compact
+                                                ? Expanded(
+                                                    child: Center(
+                                                      child: Icon(
+                                                        icons[i],
+                                                        semanticLabel:
+                                                            labels[i],
+                                                      ),
+                                                    ),
+                                                  )
+                                                : Icon(icons[i]),
+                                            label: compact
+                                                ? null
+                                                : Text(labels[i]),
+                                            selected: shell.currentIndex == i,
+                                            onPress: () => shell.goBranch(i),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                      if (titleBar != null && immersiveDesktop)
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 48,
-                          child: ImmersiveChrome(
-                            route: immersiveRoute,
-                            overArtworkTheme: overArtworkTheme,
-                            child: titleBar,
+                      Expanded(
+                        child: Container(
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.only(
+                              topLeft: routeRadius,
+                            ),
+                            border: mobile || showTitleBar
+                                ? null
+                                : Border(
+                                    top: BorderSide(
+                                      color: dividerColor,
+                                      width: theme.style.borderWidth,
+                                    ),
+                                    left: BorderSide(
+                                      color: dividerColor,
+                                      width: theme.style.borderWidth,
+                                    ),
+                                  ),
+                          ),
+                          foregroundDecoration: !mobile && showTitleBar
+                              ? BoxDecoration(
+                                  border: Border(
+                                    left: BorderSide(
+                                      color: dividerColor,
+                                      width: theme.style.borderWidth,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                top: titleBar != null && !immersiveDesktop
+                                    ? DesktopTitleBar.height
+                                    : 0,
+                                child: FScaffold(
+                                  scaffoldStyle: .delta(
+                                    backgroundColor: const Color(0x00000000),
+                                    sidebarBackgroundColor: const Color(
+                                      0x00000000,
+                                    ),
+                                    footerDecoration: .boxDelta(
+                                      border: Border(
+                                        top: BorderSide(
+                                          color: dividerColor,
+                                          width: theme.style.borderWidth,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  childPad: false,
+                                  header: backLocation != null
+                                      ? FHeader.nested(
+                                          title: Text(
+                                            labels[shell.currentIndex],
+                                          ),
+                                          titleAlignment:
+                                              AlignmentDirectional.centerStart,
+                                          suffixes: [
+                                            if (!window.available ||
+                                                window.fullScreen)
+                                              ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      maxWidth: 160,
+                                                    ),
+                                                child:
+                                                    const LibraryServerAction(
+                                                      compact: true,
+                                                    ),
+                                              ),
+                                          ],
+                                          prefixes: [
+                                            FHeaderAction.back(
+                                              key: const ValueKey(
+                                                'appbar-back',
+                                              ),
+                                              semanticsLabel: l.back,
+                                              semanticsTooltip: l.back,
+                                              onPress: () {
+                                                if (context.canPop()) {
+                                                  context.pop();
+                                                } else {
+                                                  context.go(backLocation!);
+                                                }
+                                              },
+                                            ),
+                                          ],
+                                        )
+                                      : mobile &&
+                                            !immersiveMobile &&
+                                            detailSpec == null
+                                      ? pageHeader
+                                      : null,
+                                  footer: mobile
+                                      ? FBottomNavigationBar(
+                                          style: .delta(
+                                            decoration: .boxDelta(
+                                              color: null,
+                                              border: Border(
+                                                top: BorderSide(
+                                                  color: dividerColor,
+                                                  width:
+                                                      theme.style.borderWidth,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          index: shell.currentIndex,
+                                          onChange: shell.goBranch,
+                                          children: [
+                                            for (
+                                              var i = 0;
+                                              i < labels.length;
+                                              i++
+                                            )
+                                              FBottomNavigationBarItem(
+                                                icon: Icon(icons[i]),
+                                                label: Text(labels[i]),
+                                              ),
+                                          ],
+                                        )
+                                      : null,
+                                  child: _immersiveContent(
+                                    ref,
+                                    route: immersiveDesktop || overlayHeader
+                                        ? immersiveRoute
+                                        : null,
+                                    titleBarInset: titleBarInset,
+                                    header: overlayHeader
+                                        ? ImmersiveChrome(
+                                            route: immersiveRoute!,
+                                            overArtworkTheme: overArtworkTheme,
+                                            child: Padding(
+                                              padding: EdgeInsets.only(
+                                                top: immersiveMobile
+                                                    ? MediaQuery.paddingOf(
+                                                        context,
+                                                      ).top
+                                                    : 0,
+                                              ),
+                                              child: pageHeader,
+                                            ),
+                                          )
+                                        : null,
+                                    child: LibraryServerHeaderScope(
+                                      hasServerAction:
+                                          isLibraryRootRoute &&
+                                          ((window.available &&
+                                                  !window.fullScreen) ||
+                                              mobile ||
+                                              backLocation != null),
+                                      child: shell,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (titleBar != null)
+                                Positioned(
+                                  top: 0,
+                                  left: 0,
+                                  right: 0,
+                                  child: immersiveDesktop
+                                      ? ImmersiveChrome(
+                                          route: immersiveRoute,
+                                          overArtworkTheme: overArtworkTheme,
+                                          child: titleBar,
+                                        )
+                                      : titleBar,
+                                ),
+                            ],
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -636,10 +648,18 @@ class DesktopTitleBar extends StatelessWidget {
     this.onLanguageChanged,
     this.onToggleTheme,
     this.libraryServerAction,
+    this.libraryServerMaxWidth = 180,
+    this.leading,
     this.homeAction,
+    this.showMacWindowControls = true,
     super.key,
   });
+
+  static const height = 48.0;
+
   final DesktopWindowController controller;
+  final bool showMacWindowControls;
+  final Widget? leading;
 
   /// Page action hosted in the title bar while the home artwork extends
   /// underneath it.
@@ -648,25 +668,33 @@ class DesktopTitleBar extends StatelessWidget {
   final Future<void> Function(String language)? onLanguageChanged;
   final Future<void> Function()? onToggleTheme;
   final Widget? libraryServerAction;
+  final double libraryServerMaxWidth;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     return SizedBox(
-      height: 48,
+      height: height,
       child: Row(
         children: [
-          if (controller.macOS) ...[
+          if (controller.macOS && showMacWindowControls) ...[
             const SizedBox(width: 12),
             _MacWindowControls(controller: controller),
             const SizedBox(width: 12),
           ],
           Expanded(
-            child: GestureDetector(
-              key: const ValueKey('window-drag-region'),
-              behavior: HitTestBehavior.opaque,
-              onPanStart: (_) => controller.drag(),
-              onDoubleTap: controller.toggleMaximize,
-              child: const SizedBox.expand(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  key: const ValueKey('window-drag-region'),
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) => controller.drag(),
+                  onDoubleTap: controller.toggleMaximize,
+                ),
+                // Page actions take precedence over window gestures.
+                ?leading,
+              ],
             ),
           ),
           if (homeAction case final action?)
@@ -676,7 +704,7 @@ class DesktopTitleBar extends StatelessWidget {
             ),
           if (libraryServerAction case final action?)
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 180),
+              constraints: BoxConstraints(maxWidth: libraryServerMaxWidth),
               child: action,
             ),
           if (onLanguageChanged != null)
