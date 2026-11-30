@@ -1065,6 +1065,9 @@ void main() {
             matching: find.byType(BannerBottomFade),
           );
           expect(tester.getRect(fade), banner);
+          final synopsis = find.text(featured.overview!);
+          expect(synopsis, findsOneWidget);
+          expect(find.ancestor(of: synopsis, matching: fade), findsNothing);
           final mask = find.descendant(
             of: fade,
             matching: find.byType(ShaderMask),

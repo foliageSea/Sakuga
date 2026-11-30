@@ -476,7 +476,7 @@ class _PosterCarouselState extends ConsumerState<_PosterCarousel> {
                       Positioned(
                         left: 0,
                         right: 0,
-                        bottom: 12,
+                        bottom: 18,
                         child: Center(child: dots),
                       ),
                   ],
@@ -657,7 +657,7 @@ class _CarouselSlide extends StatelessWidget {
     );
     final inset = immersiveInset;
     final side = inset == null ? 32.0 : pagePadding(context);
-    final slide = Stack(
+    final background = Stack(
       fit: StackFit.expand,
       children: [
         _artwork(),
@@ -682,6 +682,12 @@ class _CarouselSlide extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        inset == null ? background : BannerBottomFade(child: background),
         Positioned(
           left: side,
           right: side,
@@ -778,9 +784,6 @@ class _CarouselSlide extends StatelessWidget {
         ),
       ],
     );
-    return inset == null
-        ? slide
-        : BannerBottomFade(fadeStart: 0.88, child: slide);
   }
 }
 

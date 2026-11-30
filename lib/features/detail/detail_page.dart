@@ -772,7 +772,7 @@ class _Hero extends StatelessWidget {
               right: -bleed,
               child: inset == null
                   ? background
-                  : BannerBottomFade(fadeStart: 0.92, child: background),
+                  : BannerBottomFade(child: background),
             ),
             Positioned(
               left: 32,

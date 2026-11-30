@@ -56,13 +56,9 @@ class MediaPlaceholder extends StatelessWidget {
 /// Fades a desktop banner into its ambient background without changing its
 /// layout size or leaving a visible line at a fractional pixel boundary.
 class BannerBottomFade extends StatelessWidget {
-  const BannerBottomFade({
-    required this.fadeStart,
-    required this.child,
-    super.key,
-  });
+  const BannerBottomFade({required this.child, super.key});
 
-  final double fadeStart;
+  static const _fadeHeight = 24.0;
   final Widget child;
 
   @override
@@ -80,14 +76,28 @@ class BannerBottomFade extends StatelessWidget {
           child: ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (bounds) {
-              final height = bounds.height - overscan;
+              final end = (bounds.height - 2 * overscan).clamp(
+                0.0,
+                double.infinity,
+              );
+              final start = (bounds.height - overscan - _fadeHeight).clamp(
+                0.0,
+                end,
+              );
+              // Ramp in and out gently so neither edge reads as a stripe.
               return LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                colors: const [
+                  Color(0xFFFFFFFF),
+                  Color(0xD7FFFFFF),
+                  Color(0x80FFFFFF),
+                  Color(0x28FFFFFF),
+                  Color(0x00FFFFFF),
+                ],
                 stops: [
-                  height * fadeStart / bounds.height,
-                  (height - overscan) / bounds.height,
+                  for (final t in [0.0, 0.25, 0.5, 0.75, 1.0])
+                    (start + (end - start) * t) / bounds.height,
                 ],
               ).createShader(bounds);
             },
