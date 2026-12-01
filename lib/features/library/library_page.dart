@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -202,38 +203,34 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final query = activeViewId == null
         ? null
         : _query(data.requireValue, activeViewId);
-    final viewChips = hasViews && _searchTerm.isEmpty
-        ? Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (final view in views)
-                FButton(
-                  builder: responsiveButtonContent,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: view.id == activeViewId ? .secondary : .ghost,
-                  selected: view.id == activeViewId,
-                  onPress: () => _selectView(view.id),
-                  child: Text(view.name),
-                ),
-            ],
+    final viewSwitcher = activeViewId != null && _searchTerm.isEmpty
+        ? _LibraryViewSwitcher(
+            views: views!,
+            selectedId: activeViewId,
+            onSelect: _selectView,
           )
         : null;
-    final toolbar = LibraryToolbar(
-      showFilters: server.type.supportsLibraryGenreFilter,
-      showSort: server.type.supportsLibraryOptions,
-      filtersVisible: _showFilters,
-      hasFilters:
-          _selectedGenre != null || _isPlayed != null || _selectedYear != null,
-      sort: _sort,
-      descending: _descending,
-      onToggleFilters: () => setState(() => _showFilters = !_showFilters),
-      onSort: (sort, descending) => _updateView(() {
-        _sort = sort;
-        _descending = descending;
-      }),
-      onClear: _clearFilters,
-    );
+    final showFilters = server.type.supportsLibraryGenreFilter;
+    final showSort = server.type.supportsLibraryOptions;
+    final toolbar = showFilters || showSort
+        ? LibraryToolbar(
+            showFilters: showFilters,
+            showSort: showSort,
+            filtersVisible: _showFilters,
+            hasFilters:
+                _selectedGenre != null ||
+                _isPlayed != null ||
+                _selectedYear != null,
+            sort: _sort,
+            descending: _descending,
+            onToggleFilters: () => setState(() => _showFilters = !_showFilters),
+            onSort: (sort, descending) => _updateView(() {
+              _sort = sort;
+              _descending = descending;
+            }),
+            onClear: _clearFilters,
+          )
+        : null;
 
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
@@ -297,24 +294,13 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               ),
               const SizedBox(height: 12),
             ],
-            if (viewChips != null) ...[
+            if (viewSwitcher != null && toolbar != null)
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final count = query == null
-                      ? const SizedBox.shrink()
-                      : _LibraryCount(query: query);
                   if (constraints.maxWidth >= 760) {
                     return Row(
                       children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Flexible(child: viewChips),
-                              const SizedBox(width: 12),
-                              count,
-                            ],
-                          ),
-                        ),
+                        Expanded(child: viewSwitcher),
                         const SizedBox(width: 16),
                         toolbar,
                       ],
@@ -323,21 +309,20 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      viewChips,
+                      viewSwitcher,
                       const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(child: count),
-                          toolbar,
-                        ],
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: toolbar,
                       ),
                     ],
                   );
                 },
-              ),
-            ],
-            if (viewChips == null)
-              Align(alignment: Alignment.centerRight, child: toolbar),
+              )
+            else if (viewSwitcher != null)
+              viewSwitcher
+            else if (toolbar != null)
+              Align(alignment: AlignmentDirectional.centerEnd, child: toolbar),
             if (_showFilters || !server.type.supportsLibraryOptions) ...[
               const SizedBox(height: 12),
               FTextField(
@@ -437,20 +422,94 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   }
 }
 
-class _LibraryCount extends ConsumerWidget {
-  const _LibraryCount({required this.query});
-  final LibraryQuery query;
+class _LibraryViewSwitcher extends StatelessWidget {
+  const _LibraryViewSwitcher({
+    required this.views,
+    required this.selectedId,
+    required this.onSelect,
+  });
+
+  final List<MediaLibrary> views;
+  final String selectedId;
+  final ValueChanged<String> onSelect;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(libraryItemsProvider(query));
-    final count = state.value?.totalRecordCount;
-    return Text(
-      count == null ? '—' : context.l10n.libraryCount(count),
-      key: const ValueKey('library-count'),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: context.theme.typography.body.sm.copyWith(
-        color: context.theme.colors.mutedForeground,
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(999));
+    const shape = StadiumBorder();
+    const inset = 4.0;
+    final colors = context.theme.colors;
+    final selectedColor = colors.brightness == Brightness.dark
+        ? colors.hover(colors.secondary)
+        : colors.background;
+    final buttonStyle = FButtonStyleDelta.delta(
+      decoration: FVariants.from(
+        const ShapeDecoration(shape: shape),
+        variants: {
+          [.hovered, .pressed]: .shapeDelta(color: colors.hover(colors.muted)),
+          [.selected]: .shapeDelta(
+            color: selectedColor,
+            shape: StadiumBorder(side: BorderSide(color: colors.border)),
+          ),
+        },
+      ),
+      focusedOutlineStyle: const .delta(borderRadius: radius),
+    );
+    final scrollBehavior = ScrollConfiguration.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Container(
+          key: const ValueKey('library-view-switcher'),
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(side: BorderSide(color: colors.border)),
+            color: colors.muted,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ScrollConfiguration(
+            behavior: scrollBehavior.copyWith(
+              scrollbars: false,
+              dragDevices: {
+                ...scrollBehavior.dragDevices,
+                PointerDeviceKind.mouse,
+              },
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(inset),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  for (final view in views)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(0, constraints.maxWidth - 2 * inset),
+                      ),
+                      child: FButton(
+                        key: ValueKey('library-view-${view.id}'),
+                        builder: responsiveButtonContent,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: .ghost,
+                        style: buttonStyle,
+                        selected: view.id == selectedId,
+                        semanticsLabel: view.name,
+                        onPress: () => onSelect(view.id),
+                        child: Text(
+                          view.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: view.id == selectedId
+                              ? const TextStyle(fontWeight: FontWeight.w600)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

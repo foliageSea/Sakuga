@@ -213,11 +213,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get librarySortDescending => '降序';
 
   @override
-  String libraryCount(int count) {
-    return '$count 部';
-  }
-
-  @override
   String librarySeasonCount(int count) {
     return '$count 季';
   }

@@ -494,12 +494,6 @@ abstract class AppLocalizations {
   /// **'Descending'**
   String get librarySortDescending;
 
-  /// No description provided for @libraryCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 title} other{{count} titles}}'**
-  String libraryCount(int count);
-
   /// No description provided for @librarySeasonCount.
   ///
   /// In en, this message translates to:

@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp, TextField;
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
+import 'package:sakuga/app/shell.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/app_exception.dart';
 import 'package:sakuga/core/settings/settings.dart';
@@ -225,6 +226,122 @@ Future<ProviderContainer> _pumpLibrary(
 }
 
 void main() {
+  for (final width in [327.0, 1280.0]) {
+    testWidgets('library uses one pill without a count at width $width', (
+      tester,
+    ) async {
+      final client = _GenreClient();
+      await _pumpLibrary(
+        tester,
+        Size(width, 800),
+        client: client,
+        useRealItems: true,
+        views: const [
+          MediaLibrary(
+            id: 'view',
+            name: 'Test Movies',
+            type: MediaLibraryType.movies,
+          ),
+          MediaLibrary(
+            id: 'tv',
+            name: 'Test TV',
+            type: MediaLibraryType.tvShows,
+          ),
+        ],
+      );
+
+      final pill = find.byKey(const ValueKey('library-view-switcher'));
+      final movies = find.byKey(const ValueKey('library-view-view'));
+      final tv = find.byKey(const ValueKey('library-view-tv'));
+      final pillRect = tester.getRect(pill);
+      final moviesRect = tester.getRect(movies);
+      final tvRect = tester.getRect(tv);
+      final toolbar = tester.getRect(
+        find.byKey(const ValueKey('library-toggle-filters')),
+      );
+      expect(tester.widget<Container>(pill).decoration, isA<ShapeDecoration>());
+      expect(pillRect.contains(moviesRect.center), isTrue);
+      expect(pillRect.contains(tvRect.center), isTrue);
+      expect(tvRect.center.dy, moviesRect.center.dy);
+      if (width < 760) {
+        expect(toolbar.top, greaterThan(pillRect.bottom));
+      } else {
+        expect(toolbar.center.dy, closeTo(pillRect.center.dy, 1));
+        expect(toolbar.left, greaterThan(pillRect.right));
+      }
+      expect(find.text('1 title'), findsNothing);
+      expect(find.byKey(const ValueKey('library-count')), findsNothing);
+      expect(client.requests.last.viewId, 'view');
+      expect(
+        find.semantics.byLabel('Test Movies'),
+        isSemantics(
+          hasSelectedState: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+
+      await tester.tap(tv);
+      await tester.pumpAndSettle();
+
+      expect(client.requests.last.viewId, 'tv');
+      expect(find.text('1 title'), findsNothing);
+      expect(
+        find.semantics.byLabel('Test Movies'),
+        isSemantics(hasSelectedState: true, isSelected: false),
+      );
+      expect(
+        find.semantics.byLabel('Test TV'),
+        isSemantics(
+          hasSelectedState: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('long library lists scroll inside the pill on narrow screens', (
+    tester,
+  ) async {
+    final client = _GenreClient();
+    await _pumpLibrary(
+      tester,
+      const Size(327, 800),
+      client: client,
+      useRealItems: true,
+      views: [
+        for (var i = 0; i < 5; i++)
+          MediaLibrary(
+            id: 'view-$i',
+            name: 'Media collection $i',
+            type: MediaLibraryType.movies,
+          ),
+      ],
+    );
+
+    final pill = find.byKey(const ValueKey('library-view-switcher'));
+    final scrollable = find.descendant(
+      of: pill,
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable).position;
+    final last = find.byKey(const ValueKey('library-view-view-4'));
+    expect(last.hitTestable(), findsNothing);
+    expect(position.maxScrollExtent, greaterThan(0));
+    await tester.drag(pill, const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0));
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    expect(last.hitTestable(), findsOneWidget);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(client.requests.last.viewId, 'view-4');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Ugreen offers genre filtering without advanced options', (
     tester,
   ) async {
@@ -325,7 +442,7 @@ void main() {
           useRealItems: true,
           expandFilters: true,
         );
-        expect(find.text('1 title'), findsOneWidget);
+        expect(find.text('All title 0'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('library-progress-false')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('library-genre-Animation')));
@@ -733,12 +850,12 @@ void main() {
   });
 
   testWidgets(
-    'library scrolls inside the grid while keeping heading and view chips pinned',
+    'library scrolls inside the grid while keeping heading and view switcher pinned',
     (tester) async {
       await _pumpLibrary(tester, const Size(1000, 560), items: _scrollItems());
 
       final headingFinder = find.text('Library');
-      final viewChipFinder = find.text('Shows');
+      final viewLabelFinder = find.text('Shows');
       final refreshButton = find.ancestor(
         of: find.byIcon(FLucideIcons.refreshCw),
         matching: find.byType(FButton),
@@ -747,15 +864,15 @@ void main() {
       final scrollView = find.byType(CustomScrollView);
 
       final headingTopLeft = tester.getTopLeft(headingFinder);
-      final viewChipRect = tester.getRect(viewChipFinder);
+      final viewLabelRect = tester.getRect(viewLabelFinder);
       final refreshTopLeft = tester.getTopLeft(refreshButton);
       final cardTopBefore = tester.getTopLeft(firstCard).dy;
       final scrollRect = tester.getRect(scrollView);
 
       expect(
         scrollRect.top,
-        greaterThanOrEqualTo(viewChipRect.bottom),
-        reason: 'the scroll viewport should sit below the pinned view chips',
+        greaterThanOrEqualTo(viewLabelRect.bottom),
+        reason: 'the scroll viewport should sit below the pinned view switcher',
       );
 
       await tester.drag(scrollView, const Offset(0, -180));
@@ -763,7 +880,7 @@ void main() {
 
       expect(tester.getTopLeft(firstCard).dy, lessThan(cardTopBefore));
       expect(tester.getTopLeft(headingFinder), headingTopLeft);
-      expect(tester.getRect(viewChipFinder), viewChipRect);
+      expect(tester.getRect(viewLabelFinder), viewLabelRect);
       expect(tester.getTopLeft(refreshButton), refreshTopLeft);
       expect(tester.takeException(), isNull);
     },
@@ -1142,10 +1259,7 @@ void main() {
       );
       final refreshButton = find.byKey(const ValueKey('library-refresh'));
       final backButton = find.byKey(const ValueKey('detail-back'));
-      final viewChipButton = find.ancestor(
-        of: find.text('Shows'),
-        matching: find.byType(FButton),
-      );
+      final viewSwitcher = find.byKey(const ValueKey('library-view-switcher'));
       final rightCard = find.byKey(const ValueKey('library-mobile-card-b'));
 
       expect(headerTitle, findsOneWidget);
@@ -1158,12 +1272,12 @@ void main() {
       expect(refreshRect.left, greaterThan(titleRectOnLibrary.left));
       expect(
         titleRectOnLibrary.left,
-        closeTo(tester.getRect(viewChipButton).left, 1),
+        closeTo(tester.getRect(viewSwitcher).left, 1),
       );
       expect(refreshRect.right, closeTo(tester.getRect(rightCard).right, 1));
 
-      // Opening a detail page replaces the right refresh button with a single
-      // back button to the left of the series title on the same row.
+      // This narrow desktop window moves the detail heading and its back
+      // button into the desktop title bar.
       await tester.tap(find.text('Series a'));
       await tester.pumpAndSettle();
 
@@ -1171,7 +1285,7 @@ void main() {
       expect(backButton, findsOneWidget);
 
       final detailTitle = find.descendant(
-        of: find.byKey(const ValueKey('mobile-header')),
+        of: find.byType(DesktopTitleBar),
         matching: find.text('Series a'),
       );
       expect(detailTitle, findsOneWidget);

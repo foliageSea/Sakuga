@@ -220,17 +220,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get librarySortDescending => 'Descending';
 
   @override
-  String libraryCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count titles',
-      one: '1 title',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String librarySeasonCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
