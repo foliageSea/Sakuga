@@ -225,9 +225,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         : null;
     final showFilters = server.type.supportsLibraryGenreFilter;
     final showSort = server.type.supportsLibraryOptions;
-    final toolbar = showFilters || showSort
+    final showSearchToggle = mobile && !showFilters;
+    final searchVisible = _showFilters || (!mobile && !showSort);
+    final toolbar = showFilters || showSort || showSearchToggle
         ? LibraryToolbar(
             showFilters: showFilters,
+            showSearchToggle: showSearchToggle,
             showSort: showSort,
             filtersVisible: _showFilters,
             hasFilters:
@@ -301,8 +304,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               ),
               const SizedBox(height: 12),
             ],
-            if (viewSwitcher != null) viewSwitcher,
-            if (_showFilters || !server.type.supportsLibraryOptions) ...[
+            ?viewSwitcher,
+            if (searchVisible) ...[
               const SizedBox(height: 12),
               FTextField(
                 key: const ValueKey('library-search'),
@@ -415,6 +418,9 @@ class _LibraryViewSwitcher extends StatelessWidget {
         ? colors.hover(colors.secondary)
         : colors.background;
     final buttonStyle = FButtonStyleDelta.delta(
+      contentStyle: const .delta(
+        padding: .add(EdgeInsets.symmetric(horizontal: 8)),
+      ),
       decoration: FVariants.from(
         const ShapeDecoration(shape: shape),
         variants: {
@@ -462,6 +468,7 @@ class _LibraryViewSwitcher extends StatelessWidget {
                         key: ValueKey('library-view-${view.id}'),
                         builder: responsiveButtonContent,
                         mainAxisSize: MainAxisSize.min,
+                        size: .sm,
                         variant: .ghost,
                         style: buttonStyle,
                         selected: view.id == selectedId,

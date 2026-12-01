@@ -151,10 +151,8 @@ Future<void> _add(WidgetTester tester) async {
   await _enter(tester, 'server-password', ' password ');
 }
 
-Future<void> _edit(WidgetTester tester) async {
-  await tester.tap(find.bySemanticsLabel('Edit'));
-  await tester.pumpAndSettle();
-}
+Future<void> _edit(WidgetTester tester, String id) =>
+    _tap(tester, 'edit-server-row-$id');
 
 void main() {
   testWidgets('settings list shows the saved server brand icon', (
@@ -176,7 +174,7 @@ void main() {
   ) async {
     final repo = MemoryServerRepository()..items = [_saved];
     await _pump(tester, repo, _Auth());
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     await _enter(tester, 'server-name', 'Renamed');
     await _enter(tester, 'server-password', 'draft password');
 
@@ -285,7 +283,7 @@ void main() {
     final repo = MemoryServerRepository()..items = [_saved];
     final auth = _Auth();
     await _pump(tester, repo, auth);
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     await _enter(tester, 'server-name', 'Renamed');
     await _tap(tester, 'server-save');
     final saved = repo.items.single;
@@ -304,7 +302,7 @@ void main() {
         final repo = MemoryServerRepository()..items = [_saved];
         final auth = _Auth();
         await _pump(tester, repo, auth);
-        await _edit(tester);
+        await _edit(tester, repo.items.single.id);
         await _enter(
           tester,
           field,
@@ -326,7 +324,7 @@ void main() {
       final repo = MemoryServerRepository()..items = [_saved];
       final auth = _Auth();
       await _pump(tester, repo, auth);
-      await _edit(tester);
+      await _edit(tester, repo.items.single.id);
       await _enter(tester, 'server-password', 'secret');
       await _tap(tester, 'server-save');
       expect(auth.calls, 1);
@@ -348,7 +346,7 @@ void main() {
         type: DioExceptionType.badResponse,
       );
     await _pump(tester, repo, auth, session: session);
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     await _tap(tester, 'server-test');
     expect(session.calls, 1);
     expect(auth.calls, 0);
@@ -461,8 +459,8 @@ void main() {
   testWidgets('Emby credentials are localized in Chinese', (tester) async {
     final repo = MemoryServerRepository()..items = [_saved];
     await _pump(tester, repo, _Auth(), locale: 'zh');
-    await tester.tap(find.bySemanticsLabel('编辑'));
-    await tester.pumpAndSettle();
+    await _edit(tester, repo.items.single.id);
+    expect(find.text('编辑服务器'), findsOneWidget);
     expect(find.text('服务器类型'), findsOneWidget);
     expect(find.text('用户名'), findsOneWidget);
     expect(find.text('密码'), findsOneWidget);

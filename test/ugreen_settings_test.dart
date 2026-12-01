@@ -205,8 +205,7 @@ void main() {
       );
       expect(find.text('UGREEN Theater · alice'), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Edit'));
-      await tester.pumpAndSettle();
+      await tap('edit-server-row-${profile.id}');
       await tap('ugreen-relogin');
       expect(auth.logins, hasLength(2));
       expect(auth.logins.last.$3, '');

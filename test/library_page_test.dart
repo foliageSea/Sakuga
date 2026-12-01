@@ -67,7 +67,7 @@ class _FakeItems extends LibraryItemsController {
 }
 
 class _SearchClient extends FakeMediaServerClient {
-  _SearchClient() : super(server: _server);
+  _SearchClient({super.server = _server});
 
   final terms = <String>[];
   Future<List<MediaItem>> Function(String term)? searchItems;
@@ -256,6 +256,16 @@ void main() {
       final pillRect = tester.getRect(pill);
       final moviesRect = tester.getRect(movies);
       final tvRect = tester.getRect(tv);
+      final moviesLabel = tester.getRect(
+        find.descendant(of: movies, matching: find.text('Test Movies')),
+      );
+      final tvLabel = tester.getRect(
+        find.descendant(of: tv, matching: find.text('Test TV')),
+      );
+      expect(moviesLabel.left - moviesRect.left, greaterThanOrEqualTo(16));
+      expect(moviesRect.right - moviesLabel.right, greaterThanOrEqualTo(16));
+      expect(tvLabel.left - tvRect.left, greaterThanOrEqualTo(16));
+      expect(tvRect.right - tvLabel.right, greaterThanOrEqualTo(16));
       final filterRect = tester.getRect(
         find.byKey(const ValueKey('library-toggle-filters')),
       );
@@ -267,7 +277,7 @@ void main() {
       );
       expect(tester.widget<Container>(pill).decoration, isA<ShapeDecoration>());
       expect(pillRect.contains(moviesRect.center), isTrue);
-      expect(pillRect.contains(tvRect.center), isTrue);
+      expect(pillRect.overlaps(tvRect), isTrue);
       expect(tvRect.center.dy, moviesRect.center.dy);
       expect(filterRect.center.dy, closeTo(refreshRect.center.dy, 1));
       expect(sortRect.center.dy, closeTo(refreshRect.center.dy, 1));
@@ -286,6 +296,11 @@ void main() {
         ),
       );
 
+      // Extra tab padding may push part of the second label outside the
+      // viewport at the narrowest width, but it must remain scrollable.
+      await tester.ensureVisible(tv);
+      await tester.pumpAndSettle();
+      expect(tv.hitTestable(), findsOneWidget);
       await tester.tap(tv);
       await tester.pumpAndSettle();
 
@@ -687,6 +702,41 @@ void main() {
       expect(find.text('Series a'), findsOneWidget);
       expect(find.text('Shows'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final type in [MediaServerType.ugreen, MediaServerType.fnmovie]) {
+    testWidgets('mobile ${type.name} search starts collapsed', (tester) async {
+      final client = _SearchClient(
+        server: _server.copyWith(
+          type: type,
+          userId: 'user-1',
+          accessToken: 'test-token',
+        ),
+      );
+      await _pumpLibrary(tester, const Size(390, 900), client: client);
+      final search = find.byKey(const ValueKey('library-search'));
+      final toggle = find.byKey(
+        ValueKey(
+          type.supportsLibraryGenreFilter
+              ? 'library-toggle-filters'
+              : 'library-toggle-search',
+        ),
+      );
+      expect(search, findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(search, findsOneWidget);
+
+      await tester.enterText(search, 'result');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(client.terms, ['result']);
+      expect(find.text('Series result'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
+      expect(find.text('Series result'), findsOneWidget);
     });
   }
 

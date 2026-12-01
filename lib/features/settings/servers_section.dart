@@ -1097,81 +1097,135 @@ class _ServerTile extends StatelessWidget {
   final VoidCallback? onDelete;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border.all(color: context.theme.colors.border),
-      borderRadius: context.theme.style.borderRadius.md,
-    ),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 4, 8),
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 18),
-            child: ServerTypeIcon(type: server.type, size: 20),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  server.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final radius = theme.style.borderRadius.md;
+    final l = context.l10n;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: colors.border),
+        borderRadius: radius,
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: FTappable.static(
+                key: ValueKey('edit-server-row-${server.id}'),
+                behavior: HitTestBehavior.opaque,
+                semanticsHint: l.editServer,
+                onPress: onEdit,
+                focusedOutlineStyle: .delta(borderRadius: radius, spacing: -1),
+                shortcuts: const {
+                  SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+                  SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+                },
+                // Inset the feedback without shrinking the row's hit area.
+                builder: (context, variants, child) => Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    Positioned.fill(
+                      left: 4,
+                      top: 4,
+                      right: 4,
+                      bottom: 4,
+                      child: DecoratedBox(
+                        key: const ValueKey('server-row-feedback'),
+                        decoration: BoxDecoration(
+                          borderRadius: radius * 0.75,
+                          color: colors.foreground.withValues(
+                            alpha: variants.contains(FTappableVariant.pressed)
+                                ? 0.11
+                                : variants.contains(FTappableVariant.hovered)
+                                ? 0.07
+                                : 0,
+                          ),
+                        ),
+                      ),
+                    ),
+                    child!,
+                  ],
                 ),
-                Text(
-                  '${serverTypeLabel(context, server.type)}'
-                  '${server.usesAccount ? ' · ${server.username}' : ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.theme.typography.body.sm,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  server.baseUrl,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.theme.typography.body.sm.copyWith(
-                    color: context.theme.colors.mutedForeground,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(18, 8, 8, 8),
+                  child: Row(
+                    spacing: 18,
+                    children: [
+                      ServerTypeIcon(type: server.type, size: 20),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              server.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${serverTypeLabel(context, server.type)}'
+                              '${server.usesAccount ? ' · ${server.username}' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.theme.typography.body.sm,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              server.baseUrl,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.theme.typography.body.sm.copyWith(
+                                color: context.theme.colors.mutedForeground,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          FTooltip(
-            tipBuilder: (context, controller) => Text(
-              active ? context.l10n.currentServer : context.l10n.switchServer,
+            FTooltip(
+              tipBuilder: (context, controller) => Text(
+                active ? context.l10n.currentServer : context.l10n.switchServer,
+              ),
+              child: FButton.icon(
+                key: ValueKey('switch-server-${server.id}'),
+                variant: .ghost,
+                onPress: active ? null : onSwitch,
+                semanticsLabel: active
+                    ? context.l10n.currentServer
+                    : context.l10n.switchServer,
+                child: switching
+                    ? const FCircularProgress.loader()
+                    : Icon(
+                        active
+                            ? FLucideIcons.check
+                            : FLucideIcons.arrowRightLeft,
+                      ),
+              ),
             ),
-            child: FButton.icon(
-              key: ValueKey('switch-server-${server.id}'),
-              variant: .ghost,
-              onPress: active ? null : onSwitch,
-              semanticsLabel: active
-                  ? context.l10n.currentServer
-                  : context.l10n.switchServer,
-              child: switching
-                  ? const FCircularProgress.loader()
-                  : Icon(
-                      active ? FLucideIcons.check : FLucideIcons.arrowRightLeft,
-                    ),
+            FTooltip(
+              tipBuilder: (context, controller) => Text(l.delete),
+              child: FButton.icon(
+                key: ValueKey('delete-server-${server.id}'),
+                variant: .ghost,
+                onPress: onDelete,
+                semanticsLabel: l.delete,
+                child: Icon(
+                  FLucideIcons.trash2,
+                  color: onDelete == null ? null : colors.destructive,
+                ),
+              ),
             ),
-          ),
-          FButton.icon(
-            variant: .ghost,
-            onPress: onEdit,
-            semanticsLabel: context.l10n.edit,
-            child: const Icon(FLucideIcons.pencil),
-          ),
-          FButton.icon(
-            variant: .ghost,
-            onPress: onDelete,
-            semanticsLabel: context.l10n.delete,
-            child: const Icon(FLucideIcons.trash2),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

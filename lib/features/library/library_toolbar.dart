@@ -14,6 +14,7 @@ class LibraryToolbar extends StatelessWidget {
     required this.onSort,
     required this.onClear,
     required this.showFilters,
+    required this.showSearchToggle,
     required this.showSort,
     super.key,
   });
@@ -25,6 +26,7 @@ class LibraryToolbar extends StatelessWidget {
   final void Function(MediaSort, bool) onSort;
   final VoidCallback onClear;
   final bool showFilters;
+  final bool showSearchToggle;
   final bool showSort;
 
   @override
@@ -39,8 +41,8 @@ class LibraryToolbar extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (showFilters) ...[
-          if (hasFilters) ...[
+        if (showFilters || showSearchToggle) ...[
+          if (showFilters && hasFilters) ...[
             FButton.icon(
               key: const ValueKey('library-clear-filters'),
               variant: .ghost,
@@ -52,14 +54,16 @@ class LibraryToolbar extends StatelessWidget {
             const SizedBox(width: 4),
           ],
           FButton.icon(
-            key: const ValueKey('library-toggle-filters'),
+            key: ValueKey(
+              showFilters ? 'library-toggle-filters' : 'library-toggle-search',
+            ),
             variant: .outline,
             size: .sm,
             selected: filtersVisible,
-            semanticsLabel: l.libraryFilters,
+            semanticsLabel: showFilters ? l.libraryFilters : l.search,
             onPress: onToggleFilters,
             child: Icon(
-              FLucideIcons.listFilter,
+              showFilters ? FLucideIcons.listFilter : FLucideIcons.search,
               color: filtersVisible || hasFilters
                   ? context.theme.colors.primary
                   : null,

@@ -99,8 +99,7 @@ void main() {
       expect(profile.toJson().values, isNot(contains('nas-secret')));
       expect(find.text('fnOS Media · alice'), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Edit'));
-      await tester.pumpAndSettle();
+      await tap('edit-server-row-${profile.id}');
       await enter('server-password', 'new-secret');
       await tap('server-save');
       expect(auth.logins.last, (profile.baseUrl, 'alice', 'new-secret'));

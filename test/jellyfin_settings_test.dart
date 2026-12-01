@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:dio/dio.dart';
 
@@ -170,10 +171,8 @@ Future<void> _add(WidgetTester tester) async {
   await _enter(tester, 'server-password', ' password ');
 }
 
-Future<void> _edit(WidgetTester tester) async {
-  await tester.tap(find.bySemanticsLabel('Edit'));
-  await tester.pumpAndSettle();
-}
+Future<void> _edit(WidgetTester tester, String id) =>
+    _tap(tester, 'edit-server-row-$id');
 
 Future<void> _mode(WidgetTester tester, String label) async {
   await _tap(tester, 'server-auth-method');
@@ -189,6 +188,78 @@ void main() {
     apiKey: 'legacy-key',
   );
 
+  testWidgets('server row edits and red delete requires confirmation', (
+    tester,
+  ) async {
+    final repo = MemoryServerRepository()..items = [apiProfile];
+    await _pump(tester, repo, _Auth());
+    expect(find.byIcon(FLucideIcons.pencil), findsNothing);
+    final delete = _key('delete-server-${apiProfile.id}');
+    final trash = find.descendant(
+      of: delete,
+      matching: find.byIcon(FLucideIcons.trash2),
+    );
+    expect(
+      tester.widget<Icon>(trash).color,
+      tester.element(trash).theme.colors.destructive,
+    );
+
+    await tester.tap(find.text(apiProfile.name));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit server'), findsOneWidget);
+    expect(_key('server-name'), findsOneWidget);
+    Navigator.of(tester.element(_key('server-name'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete server?'), findsOneWidget);
+    expect(_key('server-name'), findsNothing);
+    expect(repo.items, [apiProfile]);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repo.items, [apiProfile]);
+
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(repo.items, isEmpty);
+  });
+
+  testWidgets('server row feedback is inset but the edge still edits', (
+    tester,
+  ) async {
+    final repo = MemoryServerRepository()..items = [apiProfile];
+    await _pump(tester, repo, _Auth());
+    final row = _key('edit-server-row-${apiProfile.id}');
+    final feedback = find.descendant(
+      of: row,
+      matching: _key('server-row-feedback'),
+    );
+    final rowBounds = tester.getRect(row);
+    final edge = rowBounds.topLeft + const Offset(2, 2);
+    double opacity() =>
+        (tester.widget<DecoratedBox>(feedback).decoration as BoxDecoration)
+            .color!
+            .a;
+    expect(opacity(), 0);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: edge);
+    await tester.pump();
+    expect(opacity(), 0.07);
+    expect(tester.getRect(feedback), rowBounds.deflate(4));
+
+    await mouse.down(edge);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(opacity(), 0.11);
+    expect(tester.getRect(feedback), rowBounds.deflate(4));
+    await mouse.up();
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    expect(find.text('Edit server'), findsOneWidget);
+  });
+
   testWidgets('saved API key profile retains its mode and uses the probe', (
     tester,
   ) async {
@@ -197,7 +268,7 @@ void main() {
     final probe = _Probe();
     final session = _Session();
     await _pump(tester, repo, auth, probe: probe, session: session);
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     expect(_key('server-api-key'), findsOneWidget);
     expect(_key('server-password'), findsNothing);
     await _tap(tester, 'server-test');
@@ -219,7 +290,7 @@ void main() {
     final repo = MemoryServerRepository()..items = [apiProfile];
     final auth = _Auth();
     await _pump(tester, repo, auth);
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     await _mode(tester, 'Account/password');
     expect(_key('server-api-key'), findsNothing);
     await _enter(tester, 'server-username', 'alice');
@@ -238,7 +309,7 @@ void main() {
     final repo = MemoryServerRepository()..items = [_saved];
     final auth = _Auth();
     await _pump(tester, repo, auth);
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     await _enter(tester, 'server-password', 'secret');
     await _mode(tester, 'API key');
     expect(_key('server-password'), findsNothing);
@@ -351,7 +422,7 @@ void main() {
     final repo = MemoryServerRepository()..items = [_saved];
     final auth = _Auth();
     await _pump(tester, repo, auth);
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     await _enter(tester, 'server-name', 'Renamed');
     await _tap(tester, 'server-save');
     final saved = repo.items.single;
@@ -370,7 +441,7 @@ void main() {
         final repo = MemoryServerRepository()..items = [_saved];
         final auth = _Auth();
         await _pump(tester, repo, auth);
-        await _edit(tester);
+        await _edit(tester, repo.items.single.id);
         await _enter(
           tester,
           field,
@@ -392,7 +463,7 @@ void main() {
       final repo = MemoryServerRepository()..items = [_saved];
       final auth = _Auth();
       await _pump(tester, repo, auth);
-      await _edit(tester);
+      await _edit(tester, repo.items.single.id);
       await _enter(tester, 'server-password', 'secret');
       await _tap(tester, 'server-save');
       expect(auth.calls, 1);
@@ -414,7 +485,7 @@ void main() {
         type: DioExceptionType.badResponse,
       );
     await _pump(tester, repo, auth, session: session);
-    await _edit(tester);
+    await _edit(tester, repo.items.single.id);
     await _tap(tester, 'server-test');
     expect(session.calls, 1);
     expect(auth.calls, 0);
@@ -505,8 +576,8 @@ void main() {
   testWidgets('Jellyfin credentials are localized in Chinese', (tester) async {
     final repo = MemoryServerRepository()..items = [_saved];
     await _pump(tester, repo, _Auth(), locale: 'zh');
-    await tester.tap(find.bySemanticsLabel('编辑'));
-    await tester.pumpAndSettle();
+    await _edit(tester, repo.items.single.id);
+    expect(find.text('编辑服务器'), findsOneWidget);
     expect(find.text('服务器类型'), findsOneWidget);
     expect(find.text('认证方式'), findsOneWidget);
     expect(find.text('账号/密码'), findsOneWidget);
