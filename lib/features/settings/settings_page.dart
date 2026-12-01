@@ -140,11 +140,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _fillTab(Widget child) => LayoutBuilder(
     builder: (context, constraints) {
       final minHeight = MediaQuery.textScalerOf(context).scale(640);
+      final bottomInset = PageBottomOverlay.insetOf(context);
+      final availableHeight = constraints.maxHeight - bottomInset;
       return SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: bottomInset),
         child: SizedBox(
-          height: constraints.maxHeight < minHeight
-              ? minHeight
-              : constraints.maxHeight,
+          height: availableHeight < minHeight ? minHeight : availableHeight,
           child: child,
         ),
       );
@@ -293,7 +294,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ) *
                 100)
             .round();
-    Widget tab(Widget child) => SingleChildScrollView(child: child);
+    final bottomInset = PageBottomOverlay.insetOf(context);
+    Widget tab(Widget child) => SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: child,
+    );
     return PageContent(
       fill: true,
       children: [

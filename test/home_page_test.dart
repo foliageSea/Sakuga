@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
@@ -1135,6 +1136,39 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(backingOpacities(), everyElement(1));
+
+        if (mobile) {
+          final bar = find.byType(GlassTabBar);
+          final barBounds = tester.getRect(bar);
+          final viewport = find.descendant(
+            of: find.byType(HomePage),
+            matching: find.byType(CustomScrollView),
+          );
+          expect(tester.getRect(viewport).bottom, barBounds.bottom);
+
+          final latestRow = find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget is SingleChildScrollView &&
+                    widget.scrollDirection == Axis.horizontal,
+              )
+              .last;
+          final position = Scrollable.of(
+            tester.element(find.text('Recently added')),
+          ).position;
+          position.jumpTo(
+            position.pixels +
+                tester.getRect(latestRow).bottom -
+                barBounds.center.dy,
+          );
+          await tester.pump();
+          expect(tester.getRect(latestRow).overlaps(barBounds), isTrue);
+          expect(tester.getRect(bar), barBounds);
+
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pump();
+          expect(tester.getRect(latestRow).bottom, lessThan(barBounds.top));
+        }
 
         container.read(routerProvider).go('/library/${featured.id}');
         for (var i = 0; i < 6; i++) {

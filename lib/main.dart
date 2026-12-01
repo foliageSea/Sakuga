@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -19,6 +20,7 @@ Future<void> main() async {
     FlutterError.presentError(details);
     log.severe('Flutter error', details.exception, details.stack);
   };
+  await LiquidGlassWidgets.initialize();
   final bootstrap = ProviderContainer();
   AppSettings settings;
   try {

@@ -42,6 +42,26 @@ double pagePadding(BuildContext context) {
       : 32.0;
 }
 
+/// Space reserved at the end of scrollable content for floating bottom chrome.
+/// The viewport itself still extends underneath the chrome.
+class PageBottomOverlay extends InheritedWidget {
+  const PageBottomOverlay({
+    required this.inset,
+    required super.child,
+    super.key,
+  });
+
+  final double inset;
+
+  static double insetOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageBottomOverlay>()?.inset ??
+      0;
+
+  @override
+  bool updateShouldNotify(PageBottomOverlay oldWidget) =>
+      inset != oldWidget.inset;
+}
+
 class PageContent extends StatelessWidget {
   const PageContent({
     required this.children,
@@ -78,7 +98,12 @@ class PageContent extends StatelessWidget {
                     children: children,
                   ),
                 )
-              : ListView(padding: EdgeInsets.all(padding), children: children),
+              : ListView(
+                  padding: EdgeInsets.all(padding).add(
+                    EdgeInsets.only(bottom: PageBottomOverlay.insetOf(context)),
+                  ),
+                  children: children,
+                ),
         ),
       ),
     );
@@ -154,7 +179,7 @@ class PageScrollView extends StatelessWidget {
             padding,
             header == null && !flushTop ? padding : 0,
             padding,
-            padding,
+            padding + PageBottomOverlay.insetOf(context),
           ),
           sliver: SliverMainAxisGroup(slivers: slivers),
         ),

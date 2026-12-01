@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sakuga/app/app.dart';
@@ -68,6 +69,8 @@ void main() {
   testWidgets('app boots to home and navigates all branches', (tester) async {
     tester.view.physicalSize = const Size(390, 900);
     tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.resetPadding);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final container = appContainer();
@@ -78,14 +81,39 @@ void main() {
     await settle(tester);
     expect(tester.takeException(), isNull);
 
-    expect(find.byType(FBottomNavigationBarItem), findsNWidgets(3));
+    final bar = find.byType(GlassTabBar);
+    final router = container.read(routerProvider);
+    expect(tester.getRect(bar).bottom, 900 - 34);
+    expect(tester.widget<GlassTabBar>(bar).tabs.map((tab) => tab.label), [
+      'Home',
+      'Library',
+      'Settings',
+    ]);
+    expect(tester.widget<GlassTabBar>(bar).selectedIndex, 0);
     expect(find.text('Search'), findsNothing);
 
-    for (final path in ['/home', '/library', '/settings']) {
-      container.read(routerProvider).go(path);
+    for (final (label, path, index) in [
+      ('Library', '/library', 1),
+      ('Settings', '/settings', 2),
+      ('Home', '/home', 0),
+    ]) {
+      await tester.tap(
+        find.descendant(of: bar, matching: find.text(label)).first,
+      );
       await settle(tester);
+      expect(router.routeInformationProvider.value.uri.path, path);
+      expect(tester.widget<GlassTabBar>(bar).selectedIndex, index);
       expect(tester.takeException(), isNull, reason: path);
     }
+
+    final settings = container.read(settingsProvider.notifier);
+    await settings.update((s) => s.copyWith(themeMode: ThemeMode.light));
+    await settle(tester);
+    expect(GlassTheme.brightnessOf(tester.element(bar)), Brightness.light);
+    await settings.update((s) => s.copyWith(themeMode: ThemeMode.dark));
+    await settle(tester);
+    expect(GlassTheme.brightnessOf(tester.element(bar)), Brightness.dark);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
@@ -106,6 +134,7 @@ void main() {
       UncontrolledProviderScope(container: container, child: const SakugaApp()),
     );
     await settle(tester);
+    expect(find.byType(GlassTabBar), findsNothing);
     final sidebar = find.byType(FSidebar);
     final logo = find.byKey(const ValueKey('sidebar-logo'));
     final titleBar = find.byType(DesktopTitleBar);

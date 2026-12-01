@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:forui/forui.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../core/settings/settings.dart';
 import '../core/window/desktop_window.dart';
@@ -75,6 +76,19 @@ class AppShell extends ConsumerWidget {
           final theme = context.theme;
           final colors = theme.colors;
           final dark = colors.brightness == Brightness.dark;
+          final bottomNavigation = mobile
+              ? GlassTabBar.bottom(
+                  selectedIndex: shell.currentIndex,
+                  onTabSelected: shell.goBranch,
+                  horizontalPadding: 16,
+                  verticalPadding: 10,
+                  iconSize: 23,
+                  tabs: [
+                    for (var i = 0; i < labels.length; i++)
+                      GlassTab(icon: Icon(icons[i]), label: labels[i]),
+                  ],
+                )
+              : null;
           final dividerColor = dark
               ? colors.border
               : colors.foreground.withValues(alpha: 0.09);
@@ -369,14 +383,6 @@ class AppShell extends ConsumerWidget {
                                     sidebarBackgroundColor: const Color(
                                       0x00000000,
                                     ),
-                                    footerDecoration: .boxDelta(
-                                      border: Border(
-                                        top: BorderSide(
-                                          color: dividerColor,
-                                          width: theme.style.borderWidth,
-                                        ),
-                                      ),
-                                    ),
                                   ),
                                   childPad: false,
                                   header: backLocation != null
@@ -423,71 +429,46 @@ class AppShell extends ConsumerWidget {
                                             detailSpec == null
                                       ? pageHeader()
                                       : null,
-                                  footer: mobile
-                                      ? FBottomNavigationBar(
-                                          style: .delta(
-                                            decoration: .boxDelta(
-                                              color: null,
-                                              border: Border(
-                                                top: BorderSide(
-                                                  color: dividerColor,
-                                                  width:
-                                                      theme.style.borderWidth,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          index: shell.currentIndex,
-                                          onChange: shell.goBranch,
-                                          children: [
-                                            for (
-                                              var i = 0;
-                                              i < labels.length;
-                                              i++
-                                            )
-                                              FBottomNavigationBarItem(
-                                                icon: Icon(icons[i]),
-                                                label: Text(labels[i]),
-                                              ),
-                                          ],
-                                        )
-                                      : null,
-                                  child: _immersiveContent(
-                                    ref,
-                                    route: immersiveDesktop || overlayHeader
-                                        ? immersiveRoute
-                                        : null,
-                                    titleBarInset: titleBarInset,
-                                    header: overlayHeader
-                                        ? ImmersiveChrome(
-                                            route: immersiveRoute!,
-                                            overArtworkTheme: overArtworkTheme,
-                                            child: Padding(
-                                              padding: EdgeInsets.only(
-                                                top: immersiveMobile
-                                                    ? MediaQuery.paddingOf(
-                                                        context,
-                                                      ).top
-                                                    : 0,
-                                              ),
-                                              child: pageHeader(),
-                                            ),
-                                          )
-                                        : null,
-                                    child: LibraryHeaderScope(
-                                      mobileHeaderBuilder:
-                                          mobile &&
-                                              isLibraryRootRoute &&
-                                              backLocation == null
-                                          ? pageHeader
+                                  child: _BottomNavigationOverlay(
+                                    bar: bottomNavigation,
+                                    child: _immersiveContent(
+                                      ref,
+                                      route: immersiveDesktop || overlayHeader
+                                          ? immersiveRoute
                                           : null,
-                                      hasServerAction:
-                                          isLibraryRootRoute &&
-                                          ((window.available &&
-                                                  !window.fullScreen) ||
-                                              mobile ||
-                                              backLocation != null),
-                                      child: shell,
+                                      titleBarInset: titleBarInset,
+                                      header: overlayHeader
+                                          ? ImmersiveChrome(
+                                              route: immersiveRoute!,
+                                              overArtworkTheme:
+                                                  overArtworkTheme,
+                                              child: Padding(
+                                                padding: EdgeInsets.only(
+                                                  top: immersiveMobile
+                                                      ? MediaQuery.paddingOf(
+                                                          context,
+                                                        ).top
+                                                      : 0,
+                                                ),
+                                                child: pageHeader(),
+                                              ),
+                                            )
+                                          : null,
+                                      child: LibraryHeaderScope(
+                                        mobileHeaderBuilder:
+                                            mobile &&
+                                                isLibraryRootRoute &&
+                                                backLocation == null
+                                            ? pageHeader
+                                            : null,
+                                        hasServerAction:
+                                            isLibraryRootRoute &&
+                                            ((window.available &&
+                                                    !window.fullScreen) ||
+                                                mobile ||
+                                                backLocation != null),
+                                        child: shell,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -517,6 +498,46 @@ class AppShell extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _BottomNavigationOverlay extends StatelessWidget {
+  const _BottomNavigationOverlay({required this.bar, required this.child});
+
+  final GlassTabBar? bar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleBar = MediaQuery.viewInsetsOf(context).bottom > 0 ? null : bar;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PageBottomOverlay(
+          inset: visibleBar?.preferredSize.height ?? 0,
+          child: child,
+        ),
+        if (visibleBar != null)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1,
+              child: SizedBox(
+                width: 440,
+                child: GlassTheme(
+                  data: GlassThemeData(
+                    brightness: context.theme.colors.brightness,
+                  ),
+                  child: visibleBar,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
