@@ -40,7 +40,7 @@ class _LibraryFilterPanelState extends ConsumerState<LibraryFilterPanel> {
       ..sort((a, b) => b.compareTo(a));
     return Padding(
       key: const ValueKey('library-filter-panel'),
-      padding: const EdgeInsets.only(top: 4, bottom: 20),
+      padding: const EdgeInsets.only(top: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

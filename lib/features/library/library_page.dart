@@ -162,9 +162,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         ],
       );
     }
-    final mobileShell =
-        isMobileLayout(context) &&
-        WindowPosterBackgroundScope.hasShell(context);
+    final mobile = isMobileLayout(context);
+    final mobileShell = mobile && WindowPosterBackgroundScope.hasShell(context);
     final serverButton = LibraryServerHeaderScope.hasAction(context)
         ? null
         : const LibraryServerAction();
@@ -273,6 +272,10 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                             ),
                             const SizedBox(width: 8),
                           ],
+                          if (!mobile && toolbar != null) ...[
+                            toolbar,
+                            const SizedBox(width: 8),
+                          ],
                           FButton.icon(
                             key: const ValueKey('library-refresh'),
                             variant: .ghost,
@@ -294,35 +297,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               ),
               const SizedBox(height: 12),
             ],
-            if (viewSwitcher != null && toolbar != null)
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth >= 760) {
-                    return Row(
-                      children: [
-                        Expanded(child: viewSwitcher),
-                        const SizedBox(width: 16),
-                        toolbar,
-                      ],
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      viewSwitcher,
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: toolbar,
-                      ),
-                    ],
-                  );
-                },
-              )
-            else if (viewSwitcher != null)
-              viewSwitcher
-            else if (toolbar != null)
+            if (viewSwitcher != null) viewSwitcher,
+            if (mobile && toolbar != null) ...[
+              if (viewSwitcher != null) const SizedBox(height: 12),
               Align(alignment: AlignmentDirectional.centerEnd, child: toolbar),
+            ],
             if (_showFilters || !server.type.supportsLibraryOptions) ...[
               const SizedBox(height: 12),
               FTextField(
@@ -397,25 +376,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     String? viewId,
   ) {
     if (_searchTerm.isNotEmpty) {
-      return [
-        SliverPadding(
-          padding: const EdgeInsets.only(top: 24),
-          sliver: _SearchGrid(client: library.client, term: _searchTerm),
-        ),
-      ];
+      return [_SearchGrid(client: library.client, term: _searchTerm)];
     }
     if (library.views.isEmpty || viewId == null) {
       return [const _LibraryEmptyState()];
     }
     return [
-      SliverPadding(
-        padding: const EdgeInsets.only(top: 24),
-        sliver: _PagedGrid(
-          query: _query(library, viewId),
-          onTap: (item, posterUrl) => context.go(
-            '/library/${item.id}',
-            extra: DetailRouteExtra(item: item, posterUrl: posterUrl),
-          ),
+      _PagedGrid(
+        query: _query(library, viewId),
+        onTap: (item, posterUrl) => context.go(
+          '/library/${item.id}',
+          extra: DetailRouteExtra(item: item, posterUrl: posterUrl),
         ),
       ),
     ];

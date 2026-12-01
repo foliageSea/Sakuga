@@ -226,7 +226,7 @@ Future<ProviderContainer> _pumpLibrary(
 }
 
 void main() {
-  for (final width in [327.0, 1280.0]) {
+  for (final width in [327.0, 640.0, 1280.0]) {
     testWidgets('library uses one pill without a count at width $width', (
       tester,
     ) async {
@@ -256,18 +256,27 @@ void main() {
       final pillRect = tester.getRect(pill);
       final moviesRect = tester.getRect(movies);
       final tvRect = tester.getRect(tv);
-      final toolbar = tester.getRect(
+      final filterRect = tester.getRect(
         find.byKey(const ValueKey('library-toggle-filters')),
+      );
+      final sortRect = tester.getRect(
+        find.byKey(const ValueKey('library-sort')),
+      );
+      final refreshRect = tester.getRect(
+        find.byKey(const ValueKey('library-refresh')),
       );
       expect(tester.widget<Container>(pill).decoration, isA<ShapeDecoration>());
       expect(pillRect.contains(moviesRect.center), isTrue);
       expect(pillRect.contains(tvRect.center), isTrue);
       expect(tvRect.center.dy, moviesRect.center.dy);
-      if (width < 760) {
-        expect(toolbar.top, greaterThan(pillRect.bottom));
+      if (width < 600) {
+        expect(filterRect.top, greaterThan(pillRect.bottom));
       } else {
-        expect(toolbar.center.dy, closeTo(pillRect.center.dy, 1));
-        expect(toolbar.left, greaterThan(pillRect.right));
+        expect(filterRect.center.dy, closeTo(refreshRect.center.dy, 1));
+        expect(sortRect.center.dy, closeTo(refreshRect.center.dy, 1));
+        expect(filterRect.right, lessThan(sortRect.left));
+        expect(sortRect.right, lessThan(refreshRect.left));
+        expect(refreshRect.bottom, lessThan(pillRect.top));
       }
       expect(find.text('1 title'), findsNothing);
       expect(find.byKey(const ValueKey('library-count')), findsNothing);
@@ -900,10 +909,11 @@ void main() {
     final scrollView = find.byType(CustomScrollView);
     final filterRect = tester.getRect(filters);
     final searchRect = tester.getRect(search);
-    expect(
-      tester.getRect(scrollView).top,
-      greaterThanOrEqualTo(filterRect.bottom),
-    );
+    final yearBottom = tester
+        .getRect(find.byKey(const ValueKey('library-year')))
+        .bottom;
+    final firstPosterTop = tester.getTopLeft(_posterFrameFinder('a')).dy;
+    expect(firstPosterTop - yearBottom, closeTo(12, 0.1));
     final scrollable = find.descendant(
       of: scrollView,
       matching: find.byType(Scrollable),
