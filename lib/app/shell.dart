@@ -442,16 +442,8 @@ class AppShell extends ConsumerWidget {
                                               route: immersiveRoute!,
                                               overArtworkTheme:
                                                   overArtworkTheme,
-                                              child: Padding(
-                                                padding: EdgeInsets.only(
-                                                  top: immersiveMobile
-                                                      ? MediaQuery.paddingOf(
-                                                          context,
-                                                        ).top
-                                                      : 0,
-                                                ),
-                                                child: pageHeader(),
-                                              ),
+                                              // FHeader already applies the top safe area.
+                                              child: pageHeader(),
                                             )
                                           : null,
                                       child: LibraryHeaderScope(

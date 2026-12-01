@@ -1377,7 +1377,6 @@ void main() {
     ) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
-      if (!desktop) tester.view.padding = const FakeViewPadding(top: 24);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetPadding);
@@ -1432,12 +1431,27 @@ void main() {
       final artwork = find.byKey(
         ValueKey(size.width < 600 ? 'detail-mobile-art' : 'detail-desktop-art'),
       );
+      if (!desktop) {
+        const statusBarInset = 48.0;
+        final buttonTopWithoutInset = tester.getTopLeft(_backButton).dy;
+        final heightWithoutInset = tester.getSize(header).height;
+        tester.view.padding = const FakeViewPadding(top: statusBarInset);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(_backButton).dy,
+          buttonTopWithoutInset + statusBarInset,
+        );
+        expect(
+          tester.getSize(header).height,
+          heightWithoutInset + statusBarInset,
+        );
+      }
       final art = tester.getRect(artwork);
       expect(art.top, 0);
       expect(art.right, size.width);
       final bar = tester.getRect(header);
       expect(bar.left, art.left);
-      expect(bar.top, desktop ? 0 : 24);
+      expect(bar.top, 0);
       expect(bar.bottom, lessThan(art.bottom));
       if (desktop) {
         expect(mobileHeader, findsNothing);
