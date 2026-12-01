@@ -269,15 +269,11 @@ void main() {
       expect(pillRect.contains(moviesRect.center), isTrue);
       expect(pillRect.contains(tvRect.center), isTrue);
       expect(tvRect.center.dy, moviesRect.center.dy);
-      if (width < 600) {
-        expect(filterRect.top, greaterThan(pillRect.bottom));
-      } else {
-        expect(filterRect.center.dy, closeTo(refreshRect.center.dy, 1));
-        expect(sortRect.center.dy, closeTo(refreshRect.center.dy, 1));
-        expect(filterRect.right, lessThan(sortRect.left));
-        expect(sortRect.right, lessThan(refreshRect.left));
-        expect(refreshRect.bottom, lessThan(pillRect.top));
-      }
+      expect(filterRect.center.dy, closeTo(refreshRect.center.dy, 1));
+      expect(sortRect.center.dy, closeTo(refreshRect.center.dy, 1));
+      expect(filterRect.right, lessThan(sortRect.left));
+      expect(sortRect.right, lessThan(refreshRect.left));
+      expect(refreshRect.bottom, lessThan(pillRect.top));
       expect(find.text('1 title'), findsNothing);
       expect(find.byKey(const ValueKey('library-count')), findsNothing);
       expect(client.requests.last.viewId, 'view');
@@ -1205,7 +1201,7 @@ void main() {
   );
 
   testWidgets(
-    'mobile shell aligns library refresh and detail back button inline with header title',
+    'mobile shell aligns library actions and detail back button with header titles',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -1285,6 +1281,24 @@ void main() {
         closeTo(tester.getRect(viewSwitcher).left, 1),
       );
       expect(refreshRect.right, closeTo(tester.getRect(rightCard).right, 1));
+      final filterButton = find.byKey(const ValueKey('library-toggle-filters'));
+      final sortButton = find.byKey(const ValueKey('library-sort'));
+      final filterRect = tester.getRect(filterButton);
+      final sortRect = tester.getRect(sortButton);
+      expect(filterRect.center.dy, closeTo(refreshRect.center.dy, 1));
+      expect(sortRect.center.dy, closeTo(refreshRect.center.dy, 1));
+      expect(filterRect.right, lessThan(sortRect.left));
+      expect(sortRect.right, lessThan(refreshRect.left));
+      expect(refreshRect.bottom, lessThan(tester.getTopLeft(viewSwitcher).dy));
+
+      final search = find.byKey(const ValueKey('library-search'));
+      expect(search, findsNothing);
+      await tester.tap(filterButton);
+      await tester.pumpAndSettle();
+      expect(search, findsOneWidget);
+      await tester.tap(filterButton);
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
 
       // This narrow desktop window moves the detail heading and its back
       // button into the desktop title bar.

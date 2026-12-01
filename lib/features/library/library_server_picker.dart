@@ -12,25 +12,26 @@ import '../../shared/server_brand.dart';
 import '../../shared/widgets.dart';
 import 'library_providers.dart';
 
-/// Marks library content whose server action is already rendered by the shell.
-class LibraryServerHeaderScope extends InheritedWidget {
-  const LibraryServerHeaderScope({
+/// Shares the shell's library header layout without lifting browsing state out
+/// of the page. On narrow layouts the page supplies its filter and sort actions.
+class LibraryHeaderScope extends InheritedWidget {
+  const LibraryHeaderScope({
     super.key,
     required this.hasServerAction,
+    this.mobileHeaderBuilder,
     required super.child,
   });
 
   final bool hasServerAction;
+  final Widget Function(Widget? toolbar)? mobileHeaderBuilder;
 
-  static bool hasAction(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<LibraryServerHeaderScope>()
-          ?.hasServerAction ??
-      false;
+  static LibraryHeaderScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LibraryHeaderScope>();
 
   @override
-  bool updateShouldNotify(LibraryServerHeaderScope oldWidget) =>
-      hasServerAction != oldWidget.hasServerAction;
+  bool updateShouldNotify(LibraryHeaderScope oldWidget) =>
+      hasServerAction != oldWidget.hasServerAction ||
+      mobileHeaderBuilder != oldWidget.mobileHeaderBuilder;
 }
 
 class LibraryServerAction extends ConsumerStatefulWidget {

@@ -159,7 +159,7 @@ class AppShell extends ConsumerWidget {
                   ),
                 )
               : null;
-          final Widget pageHeader = Builder(
+          Widget pageHeader([Widget? libraryToolbar]) => Builder(
             builder: (headerContext) {
               final pad = pagePadding(headerContext);
               return FHeader(
@@ -174,9 +174,17 @@ class AppShell extends ConsumerWidget {
                 suffixes: [
                   if (mobile && (!window.available || window.fullScreen))
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: 160),
+                      constraints: BoxConstraints(
+                        maxWidth: libraryToolbar == null
+                            ? 160
+                            : (constraints.maxWidth * 0.27).clamp(0.0, 160.0),
+                      ),
                       child: const LibraryServerAction(compact: true),
                     ),
+                  if (libraryToolbar != null) ...[
+                    libraryToolbar,
+                    const SizedBox(width: 8),
+                  ],
                   if (canRefreshLibrary || canRefreshHome)
                     FButton.icon(
                       key: ValueKey(
@@ -411,8 +419,9 @@ class AppShell extends ConsumerWidget {
                                         )
                                       : mobile &&
                                             !immersiveMobile &&
+                                            !isLibraryRootRoute &&
                                             detailSpec == null
-                                      ? pageHeader
+                                      ? pageHeader()
                                       : null,
                                   footer: mobile
                                       ? FBottomNavigationBar(
@@ -461,11 +470,17 @@ class AppShell extends ConsumerWidget {
                                                       ).top
                                                     : 0,
                                               ),
-                                              child: pageHeader,
+                                              child: pageHeader(),
                                             ),
                                           )
                                         : null,
-                                    child: LibraryServerHeaderScope(
+                                    child: LibraryHeaderScope(
+                                      mobileHeaderBuilder:
+                                          mobile &&
+                                              isLibraryRootRoute &&
+                                              backLocation == null
+                                          ? pageHeader
+                                          : null,
                                       hasServerAction:
                                           isLibraryRootRoute &&
                                           ((window.available &&

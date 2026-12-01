@@ -146,8 +146,20 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     });
     final l = context.l10n;
     final server = ref.watch(activeServerProvider);
+    final headerScope = LibraryHeaderScope.maybeOf(context);
+    final mobileHeaderBuilder = headerScope?.mobileHeaderBuilder;
+    Widget withMobileHeader(Widget content, {Widget? toolbar}) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (mobileHeaderBuilder != null) mobileHeaderBuilder(toolbar),
+          Expanded(child: content),
+        ],
+      );
+    }
+
     if (server == null) {
-      return PageContent(
+      final content = PageContent(
         children: [
           PageHeading(l.library, hideTitleOnMobile: true),
           EmptyNotice(
@@ -161,14 +173,15 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           ),
         ],
       );
+      return withMobileHeader(content);
     }
     final mobile = isMobileLayout(context);
     final mobileShell = mobile && WindowPosterBackgroundScope.hasShell(context);
-    final serverButton = LibraryServerHeaderScope.hasAction(context)
+    final serverButton = headerScope?.hasServerAction == true
         ? null
-        : const LibraryServerAction();
+        : LibraryServerAction(compact: mobile);
     if (!ref.watch(mediaServerClientProvider(server)).isConfigured) {
-      return PageContent(
+      final content = PageContent(
         children: [
           PageHeading(l.library, hideTitleOnMobile: true),
           if (serverButton != null) ...[
@@ -189,6 +202,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           ),
         ],
       );
+      return withMobileHeader(content);
     }
 
     final data = ref.watch(libraryViewsProvider);
@@ -231,7 +245,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           )
         : null;
 
-    return NotificationListener<ScrollNotification>(
+    final content = NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: PageScrollView(
         controller: _scrollController,
@@ -256,36 +270,26 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          if (serverButton != null) ...[
-                            Flexible(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 280,
-                                ),
-                                child: serverButton,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          if (!mobile && toolbar != null) ...[
-                            toolbar,
-                            const SizedBox(width: 8),
-                          ],
-                          FButton.icon(
-                            key: const ValueKey('library-refresh'),
-                            variant: .ghost,
-                            size: .sm,
-                            semanticsLabel: l.refresh,
-                            onPress: () => ref.invalidate(libraryViewsProvider),
-                            child: const Icon(FLucideIcons.refreshCw),
+                    if (serverButton != null) ...[
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 280),
+                            child: serverButton,
                           ),
-                        ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
+                    ],
+                    if (toolbar != null) ...[toolbar, const SizedBox(width: 8)],
+                    FButton.icon(
+                      key: const ValueKey('library-refresh'),
+                      variant: .ghost,
+                      size: .sm,
+                      semanticsLabel: l.refresh,
+                      onPress: () => ref.invalidate(libraryViewsProvider),
+                      child: const Icon(FLucideIcons.refreshCw),
                     ),
                   ],
                 ),
@@ -298,10 +302,6 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               const SizedBox(height: 12),
             ],
             if (viewSwitcher != null) viewSwitcher,
-            if (mobile && toolbar != null) ...[
-              if (viewSwitcher != null) const SizedBox(height: 12),
-              Align(alignment: AlignmentDirectional.centerEnd, child: toolbar),
-            ],
             if (_showFilters || !server.type.supportsLibraryOptions) ...[
               const SizedBox(height: 12),
               FTextField(
@@ -348,6 +348,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         ),
       ),
     );
+    return withMobileHeader(content, toolbar: toolbar);
   }
 
   bool _onScroll(ScrollNotification notification) {
