@@ -1159,7 +1159,20 @@ void main() {
           final bar = tester.getRect(titleBar);
           final macClose = find.byKey(const ValueKey('mac-close'));
           final closeButton = tester.getRect(macClose);
-          expect(closeButton.right, lessThanOrEqualTo(sidebar.right));
+          final minimizeButton = tester.getRect(
+            find.byKey(const ValueKey('mac-minimize')),
+          );
+          final maximizeButton = tester.getRect(
+            find.byKey(const ValueKey('mac-maximize')),
+          );
+          expect(
+            closeButton.left - sidebar.left,
+            sidebar.right - maximizeButton.right,
+          );
+          expect(
+            minimizeButton.center.dx - closeButton.center.dx,
+            maximizeButton.center.dx - minimizeButton.center.dx,
+          );
           expect(closeButton.center.dy, bar.center.dy);
           expect(macClose.hitTestable(), findsOneWidget);
           expect(

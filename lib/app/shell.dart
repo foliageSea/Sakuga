@@ -20,6 +20,8 @@ import '../shared/poster_background.dart';
 import '../shared/widgets.dart';
 import 'theme.dart';
 
+const _compactSidebarWidth = 76.0;
+
 class AppShell extends ConsumerWidget {
   const AppShell({
     required this.shell,
@@ -72,7 +74,9 @@ class AppShell extends ConsumerWidget {
           final mobile = constraints.maxWidth < mobileBreakpoint;
           final compact =
               constraints.maxWidth < 1024 || settings.compactSidebar;
-          final sidebarWidth = mobile ? 0.0 : (compact ? 76.0 : 200.0);
+          final sidebarWidth = mobile
+              ? 0.0
+              : (compact ? _compactSidebarWidth : 200.0);
           final theme = context.theme;
           final colors = theme.colors;
           final dark = colors.brightness == Brightness.dark;
@@ -279,12 +283,12 @@ class AppShell extends ConsumerWidget {
                                           height: DesktopTitleBar.height,
                                           child: Align(
                                             alignment: Alignment.centerLeft,
-                                            child: Padding(
-                                              padding: const EdgeInsets.only(
-                                                left: 12,
-                                              ),
-                                              child: _MacWindowControls(
-                                                controller: window,
+                                            child: SizedBox(
+                                              width: _compactSidebarWidth,
+                                              child: Center(
+                                                child: _MacWindowControls(
+                                                  controller: window,
+                                                ),
                                               ),
                                             ),
                                           ),
