@@ -1035,6 +1035,16 @@ void main() {
             ? find.byKey(const ValueKey('home-carousel-mobile-art'))
             : page;
         final artworkHeight = tester.getSize(homeArt).height;
+        final scrim = find.byType(BannerChromeScrim);
+        expect(scrim, findsOneWidget);
+        final homeScrim = tester.getRect(scrim);
+        expect(
+          homeScrim.height,
+          tester.widget<BannerChromeScrim>(scrim).inset * 2.5,
+        );
+        expect(homeScrim.top, 0);
+        expect(homeScrim.left, tester.getRect(homeArt).left);
+        expect(homeScrim.right, tester.getRect(homeArt).right);
         expect(tester.getRect(page).top, 0);
         final titleBar = find.byType(DesktopTitleBar);
         final header = find.byKey(const ValueKey('mobile-header'));
@@ -1134,6 +1144,15 @@ void main() {
           ValueKey(mobile ? 'detail-mobile-art' : 'detail-desktop-art'),
         );
         expect(tester.getSize(detailArt).height, artworkHeight);
+        expect(scrim, findsOneWidget);
+        final detailScrim = tester.getRect(scrim);
+        expect(detailScrim.top, homeScrim.top);
+        expect(detailScrim.left, homeScrim.left);
+        expect(detailScrim.right, homeScrim.right);
+        expect(
+          detailScrim.height,
+          tester.widget<BannerChromeScrim>(scrim).inset * 2.5,
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },

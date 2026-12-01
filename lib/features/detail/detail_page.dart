@@ -406,7 +406,7 @@ class _DetailScaffold extends StatelessWidget {
           SliverToBoxAdapter(
             child: SizedBox(
               height: inset + 24,
-              child: _DetailChromeScrim(inset),
+              child: _DetailEmptyChromeScrim(inset),
             ),
           ),
         ...slivers,
@@ -647,7 +647,6 @@ class _Hero extends StatelessWidget {
         : null;
     final overview = item.overview?.trim() ?? '';
     final inset = ImmersiveScope.insetOf(context);
-    final chromeHeight = inset ?? 0;
     final pageInset = pagePadding(context);
     final artHeight = headerArtworkHeight(context);
     if (mobile) {
@@ -691,13 +690,7 @@ class _Hero extends StatelessWidget {
                   ),
                 ),
                 if (inset != null)
-                  Positioned(
-                    top: 0,
-                    left: -pageInset,
-                    right: -pageInset,
-                    height: chromeHeight + 48,
-                    child: _DetailChromeScrim(chromeHeight),
-                  ),
+                  BannerChromeScrim(inset: inset, horizontalBleed: pageInset),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -748,14 +741,7 @@ class _Hero extends StatelessWidget {
             ),
           ),
         ),
-        if (inset != null)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: chromeHeight + 48,
-            child: _DetailChromeScrim(chromeHeight),
-          ),
+        if (inset != null) BannerChromeScrim(inset: inset),
       ],
     );
     return ClipRRect(
@@ -861,9 +847,9 @@ class _Hero extends StatelessWidget {
   }
 }
 
-/// Keeps the overlaid controls readable on bright or still-loading artwork.
-class _DetailChromeScrim extends StatelessWidget {
-  const _DetailChromeScrim(this.inset);
+/// Keeps the overlaid controls readable when no detail artwork is shown.
+class _DetailEmptyChromeScrim extends StatelessWidget {
+  const _DetailEmptyChromeScrim(this.inset);
 
   final double inset;
 

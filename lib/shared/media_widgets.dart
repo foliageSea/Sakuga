@@ -53,6 +53,37 @@ class MediaPlaceholder extends StatelessWidget {
   );
 }
 
+/// Softens artwork behind the overlaid title bar without obscuring it.
+class BannerChromeScrim extends StatelessWidget {
+  const BannerChromeScrim({
+    required this.inset,
+    this.horizontalBleed = 0,
+    super.key,
+  });
+
+  final double inset;
+  final double horizontalBleed;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    top: 0,
+    left: -horizontalBleed,
+    right: -horizontalBleed,
+    height: inset * 2.5,
+    child: const IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x59000000), Color(0x00000000)],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Fades a desktop banner into its ambient background without changing its
 /// layout size or leaving a visible line at a fractional pixel boundary.
 class BannerBottomFade extends StatelessWidget {

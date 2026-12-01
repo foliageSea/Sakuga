@@ -541,26 +541,6 @@ class _CarouselSlide extends StatelessWidget {
   final bool hasMultiple;
   final double? immersiveInset;
 
-  /// Darkens the top of artwork that sits under window chrome so its light
-  /// controls stay legible.
-  Widget _chromeScrim(double inset) => Positioned(
-    top: 0,
-    left: 0,
-    right: 0,
-    height: inset * 2.5,
-    child: const IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x8C000000), Color(0x00000000)],
-          ),
-        ),
-      ),
-    ),
-  );
-
   Widget _artwork() {
     final backdrop = item.backdrop;
     final poster = item.poster;
@@ -623,7 +603,8 @@ class _CarouselSlide extends StatelessWidget {
                 ).createShader(bounds),
                 child: _artwork(),
               ),
-              if (immersiveInset case final inset?) _chromeScrim(inset),
+              if (immersiveInset case final inset?)
+                BannerChromeScrim(inset: inset),
               Positioned(
                 left: bleed,
                 right: bleed,
@@ -661,7 +642,6 @@ class _CarouselSlide extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         _artwork(),
-        ?(inset == null ? null : _chromeScrim(inset)),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -682,6 +662,7 @@ class _CarouselSlide extends StatelessWidget {
             ),
           ),
         ),
+        if (inset != null) BannerChromeScrim(inset: inset),
       ],
     );
     return Stack(
