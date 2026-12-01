@@ -1447,6 +1447,11 @@ void main() {
         );
       }
       final art = tester.getRect(artwork);
+      final fade = find.ancestor(
+        of: artwork,
+        matching: find.byType(BannerBottomFade),
+      );
+      expect(tester.getRect(fade), art);
       expect(art.top, 0);
       expect(art.right, size.width);
       final bar = tester.getRect(header);

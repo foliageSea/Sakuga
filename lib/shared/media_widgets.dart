@@ -84,18 +84,29 @@ class BannerChromeScrim extends StatelessWidget {
   );
 }
 
-/// Fades a desktop banner into its ambient background without changing its
-/// layout size or leaving a visible line at a fractional pixel boundary.
+/// Wide banner copy sits over the artwork's fade into the page background.
+Color bannerTextColor(FColors colors) => colors.brightness == Brightness.dark
+    ? const Color(0xE6FFFFFF)
+    : Color.lerp(colors.foreground, colors.mutedForeground, 0.45)!;
+
+TextStyle bannerSynopsisStyle(BuildContext context) {
+  final theme = context.theme;
+  return theme.typography.body.md.copyWith(
+    color: bannerTextColor(theme.colors),
+    height: 1.6,
+  );
+}
+
+/// Lets the artwork dissolve into the page over its lower 45%, at any width.
 class BannerBottomFade extends StatelessWidget {
   const BannerBottomFade({required this.child, super.key});
 
-  static const _fadeHeight = 24.0;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    // Extend the mask past the content so its last physical pixel is masked
-    // even when the banner ends between device pixels.
+    // Extend the shader beyond the banner and finish the fade just inside its
+    // edge so fractional device pixels do not leave a dark seam.
     const overscan = 2.0;
     return Stack(
       alignment: Alignment.topLeft,
@@ -107,29 +118,14 @@ class BannerBottomFade extends StatelessWidget {
           child: ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (bounds) {
-              final end = (bounds.height - 2 * overscan).clamp(
-                0.0,
-                double.infinity,
-              );
-              final start = (bounds.height - overscan - _fadeHeight).clamp(
-                0.0,
-                end,
-              );
-              // Ramp in and out gently so neither edge reads as a stripe.
+              final height = bounds.height - overscan;
+              final end = (height - overscan).clamp(0.0, height);
+              final start = (height * 0.55).clamp(0.0, end);
               return LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: const [
-                  Color(0xFFFFFFFF),
-                  Color(0xD7FFFFFF),
-                  Color(0x80FFFFFF),
-                  Color(0x28FFFFFF),
-                  Color(0x00FFFFFF),
-                ],
-                stops: [
-                  for (final t in [0.0, 0.25, 0.5, 0.75, 1.0])
-                    (start + (end - start) * t) / bounds.height,
-                ],
+                colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                stops: [start / bounds.height, end / bounds.height],
               ).createShader(bounds);
             },
             child: Padding(

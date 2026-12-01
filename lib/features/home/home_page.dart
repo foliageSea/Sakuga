@@ -593,16 +593,7 @@ class _CarouselSlide extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-                  stops: [0.55, 1],
-                ).createShader(bounds),
-                child: _artwork(),
-              ),
+              BannerBottomFade(child: _artwork()),
               if (immersiveInset case final inset?)
                 BannerChromeScrim(inset: inset),
               Positioned(
@@ -622,7 +613,7 @@ class _CarouselSlide extends StatelessWidget {
         const SizedBox(height: 10),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: bleed),
-          child: MediaMetaRow(item: item, onDark: false, center: true),
+          child: MediaMetaRow(item: item, center: true),
         ),
       ],
     );
@@ -632,26 +623,13 @@ class _CarouselSlide extends StatelessWidget {
   Widget _wide(BuildContext context) {
     final theme = context.theme;
     final overview = item.overview?.trim() ?? '';
-    final overviewStyle = theme.typography.body.md.copyWith(
-      color: const Color(0xE6FFFFFF),
-      height: 1.6,
-    );
+    final overviewStyle = bannerSynopsisStyle(context);
     final inset = immersiveInset;
     final side = inset == null ? 32.0 : pagePadding(context);
     final background = Stack(
       fit: StackFit.expand,
       children: [
         _artwork(),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x00000000), Color(0xE6000000)],
-              stops: [0.35, 1],
-            ),
-          ),
-        ),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -668,7 +646,7 @@ class _CarouselSlide extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        inset == null ? background : BannerBottomFade(child: background),
+        BannerBottomFade(child: background),
         Positioned(
           left: side,
           right: side,
@@ -723,7 +701,7 @@ class _CarouselSlide extends StatelessWidget {
                         children: [
                           title,
                           const SizedBox(height: 12),
-                          MediaMetaRow(item: item, onDark: true),
+                          MediaMetaRow(item: item, wideBanner: true),
                           if (overview.isNotEmpty) ...[
                             const SizedBox(height: 10),
                             synopsis(2),
@@ -747,7 +725,7 @@ class _CarouselSlide extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              MediaMetaRow(item: item, onDark: true),
+                              MediaMetaRow(item: item, wideBanner: true),
                               if (overview.isNotEmpty) ...[
                                 const SizedBox(height: 12),
                                 synopsis(3),

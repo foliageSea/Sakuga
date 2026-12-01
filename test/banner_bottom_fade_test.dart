@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sakuga/shared/media_widgets.dart';
 
 void main() {
-  for (final height in [440.25, 600.25]) {
-    testWidgets('banner fades only in its last 24 dp at height $height', (
+  for (final height in [350.75, 440.25, 600.25]) {
+    testWidgets('banner fades from 55% of its height at $height dp', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 700);
@@ -55,10 +55,11 @@ void main() {
             return pixels.getUint8((row * image.width + 20) * 4);
           }
 
-          expect(redAt(25), 0);
-          expect(redAt(19), inInclusiveRange(25, 50));
-          expect(redAt(13), inInclusiveRange(110, 145));
-          expect(redAt(7), inInclusiveRange(205, 240));
+          expect(redAt(height * 0.50), 0);
+          expect(redAt(height * 0.45), inInclusiveRange(0, 2));
+          expect(redAt(height * 0.3375), inInclusiveRange(62, 67));
+          expect(redAt(height * 0.225), inInclusiveRange(125, 132));
+          expect(redAt(height * 0.1125), inInclusiveRange(190, 197));
           // The final interior pixel, fractional boundary and following row
           // all match the page instead of leaving a dark horizontal edge.
           expect([redAt(0.5), redAt(0), redAt(-0.5)], everyElement(255));

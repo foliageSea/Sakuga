@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import '../../core/images/artwork_cache.dart';
 import '../../data/media_server/media_models.dart';
 import '../../shared/localization.dart';
+import '../../shared/media_widgets.dart';
 import '../../shared/widgets.dart';
 
 /// Display title of [item], naming untitled seasons by their number.
@@ -97,10 +98,10 @@ class MediaTitleArt extends StatelessWidget {
 
 /// Star rating shown in detail and featured headers.
 class MediaRating extends StatelessWidget {
-  const MediaRating({required this.item, required this.onDark, super.key});
+  const MediaRating({required this.item, required this.color, super.key});
 
   final MediaItem item;
-  final bool onDark;
+  final Color color;
 
   static double? of(MediaItem item) => switch (item.communityRating) {
     final rating? when rating.isFinite && rating > 0 => rating,
@@ -126,12 +127,7 @@ class MediaRating extends StatelessWidget {
               (isMobileLayout(context)
                       ? theme.typography.body.sm
                       : theme.typography.body.md)
-                  .copyWith(
-                    color: onDark
-                        ? const Color(0xFFFFFFFF)
-                        : theme.colors.foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  .copyWith(color: color, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -142,28 +138,26 @@ class MediaRating extends StatelessWidget {
 class MediaMetaRow extends StatelessWidget {
   const MediaMetaRow({
     required this.item,
-    required this.onDark,
+    this.wideBanner = false,
     this.center = false,
     super.key,
   });
 
   final MediaItem item;
-  final bool onDark;
+  final bool wideBanner;
   final bool center;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final mobile = isMobileLayout(context);
+    final colors = theme.colors;
+    final bannerColor = wideBanner ? bannerTextColor(colors) : null;
     final style =
         (mobile && !center
                 ? theme.typography.body.sm
                 : theme.typography.body.md)
-            .copyWith(
-              color: onDark
-                  ? const Color(0xE6FFFFFF)
-                  : theme.colors.mutedForeground,
-            );
+            .copyWith(color: bannerColor ?? colors.mutedForeground);
     final count = item.childCount ?? item.recursiveItemCount;
     final runtimeMinutes = item.runtime?.inMinutes ?? 0;
     return Wrap(
@@ -173,7 +167,12 @@ class MediaMetaRow extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (MediaRating.of(item) != null)
-          MediaRating(item: item, onDark: onDark),
+          MediaRating(
+            item: item,
+            color: wideBanner && colors.brightness == Brightness.dark
+                ? const Color(0xFFFFFFFF)
+                : bannerColor ?? colors.foreground,
+          ),
         if (item.productionYear != null)
           Text('${item.productionYear}', style: style),
         if (item.officialRating != null)

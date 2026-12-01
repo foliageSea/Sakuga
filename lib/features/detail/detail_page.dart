@@ -670,14 +670,7 @@ class _Hero extends StatelessWidget {
                   left: -pageInset,
                   right: -pageInset,
                   bottom: 0,
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (bounds) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-                      stops: [0.55, 1],
-                    ).createShader(bounds),
+                  child: BannerBottomFade(
                     // No poster hero here: flying a 2:3 card into this wide
                     // frame and then swapping in the backdrop made it jump.
                     child: mobileArt == null
@@ -707,11 +700,11 @@ class _Hero extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          MediaMetaRow(item: item, onDark: false, center: true),
+          MediaMetaRow(item: item, center: true),
           if (playButton != null) ...[const SizedBox(height: 18), playButton],
           if (overview.isNotEmpty) ...[
             const SizedBox(height: 14),
-            _Overview(text: overview, maxLines: 2, onDark: false),
+            _Overview(text: overview, maxLines: 2),
           ],
         ],
       );
@@ -721,16 +714,6 @@ class _Hero extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         backdrop,
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x00000000), Color(0xE6000000)],
-              stops: [0.35, 1],
-            ),
-          ),
-        ),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -756,9 +739,7 @@ class _Hero extends StatelessWidget {
             Positioned.fill(
               left: -bleed,
               right: -bleed,
-              child: inset == null
-                  ? background
-                  : BannerBottomFade(child: background),
+              child: BannerBottomFade(child: background),
             ),
             Positioned(
               left: 32,
@@ -778,14 +759,10 @@ class _Hero extends StatelessWidget {
                           onDark: true,
                         );
                         final details = [
-                          MediaMetaRow(item: item, onDark: true),
+                          MediaMetaRow(item: item, wideBanner: true),
                           if (overview.isNotEmpty) ...[
                             const SizedBox(height: 12),
-                            _Overview(
-                              text: overview,
-                              maxLines: 3,
-                              onDark: true,
-                            ),
+                            _Overview(text: overview, maxLines: 3, wide: true),
                           ],
                         ];
                         if (constraints.maxWidth < 720) {
@@ -880,21 +857,23 @@ class _Overview extends StatelessWidget {
   const _Overview({
     required this.text,
     required this.maxLines,
-    required this.onDark,
+    this.wide = false,
   });
 
   final String text;
   final int maxLines;
-  final bool onDark;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final style = (onDark ? theme.typography.body.md : theme.typography.body.sm)
-        .copyWith(
-          color: onDark ? const Color(0xE6FFFFFF) : theme.colors.foreground,
-          height: 1.6,
-        );
+    final darkBanner = wide && theme.colors.brightness == Brightness.dark;
+    final style = wide
+        ? bannerSynopsisStyle(context)
+        : theme.typography.body.sm.copyWith(
+            color: theme.colors.foreground,
+            height: 1.6,
+          );
     return LayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(
@@ -934,7 +913,7 @@ class _Overview extends StatelessWidget {
                         context.l10n.showMore,
                         style: style.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: onDark
+                          color: darkBanner
                               ? const Color(0xFFFFFFFF)
                               : theme.colors.primary,
                         ),

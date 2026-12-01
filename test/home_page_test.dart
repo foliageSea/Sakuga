@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-import 'package:material_ui/material_ui.dart' show MaterialApp;
+import 'package:material_ui/material_ui.dart' show MaterialApp, ThemeMode;
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
 import 'package:sakuga/app/shell.dart';
@@ -21,6 +21,7 @@ import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/data/media_server/server_repository.dart';
 import 'package:sakuga/features/detail/detail_providers.dart';
+import 'package:sakuga/features/detail/media_header.dart';
 import 'package:sakuga/features/home/home_page.dart';
 import 'package:sakuga/features/home/home_providers.dart';
 import 'package:sakuga/features/library/library_providers.dart';
@@ -969,19 +970,23 @@ void main() {
         tester.view.physicalSize = windowSize;
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPhysicalSize);
-        const featured = MediaItem(
+        final featured = MediaItem(
           id: 'featured-1',
           name: 'Sunflower Circus',
           type: MediaType.series,
-          poster: MediaImageResource(
+          poster: const MediaImageResource(
             urlTemplate: 'http://127.0.0.1:8096/Items/featured-1/Images/Primary?maxWidth={width}',
             cacheKey: 'featured-1:poster',
           ),
-          backdrop: MediaImageResource(
+          backdrop: const MediaImageResource(
             urlTemplate: 'http://127.0.0.1:8096/Items/featured-1/Images/Backdrop/0?maxWidth={width}',
             cacheKey: 'featured-1:backdrop',
           ),
           overview: 'A troupe of performers travelling across Japan.',
+          communityRating: mobile ? null : 8.0,
+          productionYear: mobile ? null : 2026,
+          officialRating: mobile ? null : 'PG-13',
+          genres: mobile ? const [] : const ['Animation', 'Drama'],
         );
         final servers = MemoryServerRepository()..items = [_server];
         final container = ProviderContainer(
@@ -1002,7 +1007,7 @@ void main() {
                 views: const [],
               ),
             ),
-            randomItemsProvider.overrideWith((ref) async => const [featured]),
+            randomItemsProvider.overrideWith((ref) async => [featured]),
             libraryItemProvider.overrideWith((ref, query) async => featured),
             seriesSeasonsProvider.overrideWith((ref, query) async => const []),
             seriesEpisodesProvider.overrideWith((ref, query) async => const []),
@@ -1016,7 +1021,7 @@ void main() {
                   ),
               ],
             ),
-            latestItemsProvider.overrideWith((ref) async => const [featured]),
+            latestItemsProvider.overrideWith((ref) async => [featured]),
           ],
         );
         addTearDown(container.dispose);
@@ -1032,6 +1037,39 @@ void main() {
 
         final carousel = find.byKey(const ValueKey('home-poster-carousel'));
         final page = find.byType(PageView);
+        final homeSynopsis = find.descendant(
+          of: carousel,
+          matching: find.text(featured.overview!),
+        );
+        final softLightText = Color.lerp(
+          FColors.neutralLight.foreground,
+          FColors.neutralLight.mutedForeground,
+          0.45,
+        );
+        void expectBannerFacts(Finder metadata, {required bool dark}) {
+          for (final fact in ['8.0', '2026', 'PG-13', 'Animation · Drama']) {
+            final text = find.descendant(
+              of: metadata,
+              matching: find.text(fact),
+            );
+            expect(
+              tester.widget<Text>(text).style?.color,
+              dark
+                  ? Color(fact == '8.0' ? 0xFFFFFFFF : 0xE6FFFFFF)
+                  : softLightText,
+            );
+          }
+          final star = find.descendant(
+            of: metadata,
+            matching: find.byIcon(FLucideIcons.star),
+          );
+          expect(tester.widget<Icon>(star).color, const Color(0xFFE2BB6A));
+        }
+
+        final homeFacts = find.descendant(
+          of: carousel,
+          matching: find.byType(MediaMetaRow),
+        );
         final homeArt = mobile
             ? find.byKey(const ValueKey('home-carousel-mobile-art'))
             : page;
@@ -1070,6 +1108,11 @@ void main() {
           );
           expect(tester.getRect(page).left, 0);
           expect(tester.getRect(page).width, windowSize.width);
+          final fade = find.descendant(
+            of: homeArt,
+            matching: find.byType(BannerBottomFade),
+          );
+          expect(tester.getRect(fade), tester.getRect(homeArt));
         } else {
           final sidebar = tester.getRect(find.byType(FSidebar));
           final banner = tester.getRect(page);
@@ -1078,9 +1121,10 @@ void main() {
             matching: find.byType(BannerBottomFade),
           );
           expect(tester.getRect(fade), banner);
-          final synopsis = find.text(featured.overview!);
-          expect(synopsis, findsOneWidget);
-          expect(find.ancestor(of: synopsis, matching: fade), findsNothing);
+          expect(homeSynopsis, findsOneWidget);
+          expect(find.ancestor(of: homeSynopsis, matching: fade), findsNothing);
+          expect(tester.widget<Text>(homeSynopsis).style?.color, softLightText);
+          expectBannerFacts(homeFacts, dark: false);
           final mask = find.descendant(
             of: fade,
             matching: find.byType(ShaderMask),
@@ -1178,6 +1222,27 @@ void main() {
           ValueKey(mobile ? 'detail-mobile-art' : 'detail-desktop-art'),
         );
         expect(tester.getSize(detailArt).height, artworkHeight);
+        if (!mobile) {
+          final detailSynopsis = find.byKey(const ValueKey('detail-overview'));
+          final detailFacts = find.byType(MediaMetaRow);
+          expect(
+            tester.widget<Text>(detailSynopsis).style?.color,
+            softLightText,
+          );
+          expectBannerFacts(detailFacts, dark: false);
+          await container
+              .read(settingsProvider.notifier)
+              .update(
+                (settings) => settings.copyWith(themeMode: ThemeMode.dark),
+              );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(
+            tester.widget<Text>(detailSynopsis).style?.color,
+            const Color(0xE6FFFFFF),
+          );
+          expectBannerFacts(detailFacts, dark: true);
+        }
         expect(scrim, findsOneWidget);
         final detailScrim = tester.getRect(scrim);
         expect(detailScrim.top, homeScrim.top);
@@ -1187,6 +1252,17 @@ void main() {
           detailScrim.height,
           tester.widget<BannerChromeScrim>(scrim).inset * 2.5,
         );
+        if (!mobile) {
+          container.read(routerProvider).go('/home');
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(
+            tester.widget<Text>(homeSynopsis).style?.color,
+            const Color(0xE6FFFFFF),
+          );
+          expectBannerFacts(homeFacts, dark: true);
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },
