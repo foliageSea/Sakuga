@@ -275,7 +275,10 @@ void main() {
       final refreshRect = tester.getRect(
         find.byKey(const ValueKey('library-refresh')),
       );
-      expect(tester.widget<Container>(pill).decoration, isA<ShapeDecoration>());
+      final track =
+          tester.widget<Container>(pill).decoration as ShapeDecoration;
+      expect(track.shape, isA<StadiumBorder>());
+      expect(track.color, isNull);
       expect(pillRect.contains(moviesRect.center), isTrue);
       expect(pillRect.overlaps(tvRect), isTrue);
       expect(tvRect.center.dy, moviesRect.center.dy);

@@ -441,7 +441,6 @@ class _LibraryViewSwitcher extends StatelessWidget {
           key: const ValueKey('library-view-switcher'),
           decoration: ShapeDecoration(
             shape: StadiumBorder(side: BorderSide(color: colors.border)),
-            color: colors.muted,
           ),
           clipBehavior: Clip.antiAlias,
           child: ScrollConfiguration(
