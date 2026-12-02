@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
 import 'package:sakuga/app/shell.dart';
+import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/logging/log_export_service.dart';
 import 'package:sakuga/core/runtime_environment.dart';
 import 'package:sakuga/core/settings/settings.dart';
@@ -107,12 +108,32 @@ void main() {
     }
 
     final settings = container.read(settingsProvider.notifier);
-    await settings.update((s) => s.copyWith(themeMode: ThemeMode.light));
-    await settle(tester);
-    expect(GlassTheme.brightnessOf(tester.element(bar)), Brightness.light);
-    await settings.update((s) => s.copyWith(themeMode: ThemeMode.dark));
-    await settle(tester);
-    expect(GlassTheme.brightnessOf(tester.element(bar)), Brightness.dark);
+    final homeIcon = find.descendant(
+      of: bar,
+      matching: find.byIcon(FLucideIcons.house),
+    );
+    final homeLabel = find.descendant(of: bar, matching: find.text('Home'));
+    for (final (mode, brightness, color) in [
+      (ThemeMode.light, Brightness.light, AppThemeColor.neutral),
+      (ThemeMode.light, Brightness.light, AppThemeColor.violet),
+      (ThemeMode.dark, Brightness.dark, AppThemeColor.violet),
+    ]) {
+      await settings.update(
+        (s) => s.copyWith(themeMode: mode, themeColor: color),
+      );
+      await settle(tester);
+      final primary = color.primary(brightness);
+      expect(GlassTheme.brightnessOf(tester.element(bar)), brightness);
+      // The glass indicator can render separate selected and unselected layers.
+      expect(
+        tester.elementList(homeIcon).map((e) => IconTheme.of(e).color),
+        contains(primary),
+      );
+      expect(
+        tester.widgetList<Text>(homeLabel).map((text) => text.style?.color),
+        contains(primary),
+      );
+    }
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

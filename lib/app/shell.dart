@@ -93,6 +93,8 @@ class AppShell extends ConsumerWidget {
                   horizontalPadding: 16,
                   verticalPadding: 10,
                   iconSize: 23,
+                  selectedIconColor: colors.primary,
+                  selectedLabelColor: colors.primary,
                   tabs: [
                     for (var i = 0; i < labels.length; i++)
                       GlassTab(icon: Icon(icons[i]), label: labels[i]),
