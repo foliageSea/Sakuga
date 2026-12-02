@@ -57,7 +57,7 @@ class LibraryToolbar extends StatelessWidget {
             key: ValueKey(
               showFilters ? 'library-toggle-filters' : 'library-toggle-search',
             ),
-            variant: .outline,
+            variant: .ghost,
             size: .sm,
             selected: filtersVisible,
             semanticsLabel: showFilters ? l.libraryFilters : l.search,
@@ -124,7 +124,7 @@ class LibraryToolbar extends StatelessWidget {
             ],
             builder: (context, controller, _) => FButton.icon(
               key: const ValueKey('library-sort'),
-              variant: .outline,
+              variant: .ghost,
               size: .sm,
               semanticsLabel: l.librarySort,
               onPress: controller.toggle,
