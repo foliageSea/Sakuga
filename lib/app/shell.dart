@@ -114,12 +114,12 @@ class AppShell extends ConsumerWidget {
           final macControlsInSidebar = showTitleBar && window.macOS && !mobile;
           final logoAtWindowTop = showTitleBar && !macControlsInSidebar;
           // The custom title bar remains on desktop below the mobile breakpoint.
-          final immersiveDesktop = showTitleBar && immersiveRoute != null;
+          final immersiveDesktop =
+              showTitleBar && !mobile && immersiveRoute != null;
           final immersiveMobile =
               immersiveRoute != null && mobile && backLocation == null;
-          final overlayHeader = detailSpec != null
-              ? !showTitleBar
-              : immersiveMobile;
+          final overlayHeader =
+              immersiveMobile || (detailSpec != null && !showTitleBar);
           final titleBarInset = immersiveDesktop ? DesktopTitleBar.height : 0.0;
           final refreshHomeButton = FButton.icon(
             key: const ValueKey('home-refresh'),
@@ -147,95 +147,151 @@ class AppShell extends ConsumerWidget {
                     ],
                   ),
                 );
-          final Widget? titleBar = showTitleBar
-              ? DesktopTitleBar(
-                  showMacWindowControls: !macControlsInSidebar,
-                  leading: detailHeading == null
-                      ? null
-                      : Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: mobile ? 8 : 32,
-                            end: 8,
-                          ),
-                          child: detailHeading,
-                        ),
-                  libraryServerMaxWidth: mobile && detailHeading != null
-                      ? 100
-                      : 180,
-                  homeAction: immersiveDesktop && !mobile && canRefreshHome
-                      ? refreshHomeButton
-                      : null,
-                  controller: window,
-                  libraryServerAction: const LibraryServerAction(compact: true),
-                  language: settings.language,
-                  onLanguageChanged: (language) => _update(
-                    context,
-                    ref,
-                    (value) => value.copyWith(language: language),
-                  ),
-                  onToggleTheme: () => _update(
-                    context,
-                    ref,
-                    (value) => value.copyWith(
-                      themeMode:
-                          context.theme.colors.brightness == Brightness.dark
-                          ? ThemeMode.light
-                          : ThemeMode.dark,
-                    ),
-                  ),
-                )
-              : null;
-          Widget pageHeader([
-            Widget? libraryToolbar,
-            bool library = false,
-          ]) => Builder(
-            builder: (headerContext) {
-              final pad = pagePadding(headerContext);
-              return FHeader(
-                key: ValueKey(
-                  mobile ? 'mobile-header' : 'desktop-detail-header',
-                ),
-                style: .delta(
-                  padding: .value(EdgeInsets.fromLTRB(pad, 8, pad, 10)),
-                ),
-                title: library
-                    ? _HeaderTitle(l.library)
-                    : detailHeading ?? _HeaderTitle(labels[shell.currentIndex]),
-                suffixes: [
-                  if (mobile && (!window.available || window.fullScreen))
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: libraryToolbar == null
-                            ? 160
-                            : (constraints.maxWidth * 0.27).clamp(0.0, 160.0),
-                      ),
-                      child: const LibraryServerAction(compact: true),
-                    ),
-                  if (libraryToolbar != null) ...[
-                    libraryToolbar,
-                    const SizedBox(width: 8),
-                  ],
-                  if (library ? serverConfigured : canRefreshHome)
-                    FButton.icon(
-                      key: ValueKey(
-                        canRefreshHome ? 'home-refresh' : 'library-refresh',
-                      ),
-                      variant: .ghost,
-                      size: .sm,
-                      semanticsLabel: l.refresh,
-                      onPress: () {
-                        if (canRefreshHome) {
-                          refreshHome(ref);
-                        } else {
-                          ref.invalidate(libraryViewsProvider);
-                        }
-                      },
-                      child: const Icon(FLucideIcons.refreshCw),
-                    ),
-                ],
-              );
+          FHeaderAction nestedBackButton() => FHeaderAction.back(
+            key: const ValueKey('appbar-back'),
+            semanticsLabel: l.back,
+            semanticsTooltip: l.back,
+            onPress: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go(backLocation!);
+              }
             },
           );
+          Widget? refreshAction(bool library) => library
+              ? serverConfigured
+                    ? FButton.icon(
+                        key: const ValueKey('library-refresh'),
+                        variant: .ghost,
+                        size: .sm,
+                        semanticsLabel: l.refresh,
+                        onPress: () => ref.invalidate(libraryViewsProvider),
+                        child: const Icon(FLucideIcons.refreshCw),
+                      )
+                    : null
+              : canRefreshHome
+              ? refreshHomeButton
+              : null;
+          DesktopTitleBar windowHeader({
+            Widget? libraryToolbar,
+            bool library = false,
+          }) {
+            final title = _HeaderTitle(
+              library ? l.library : labels[shell.currentIndex],
+            );
+            final leading = !library && detailHeading != null
+                ? detailHeading
+                : mobile
+                ? Row(
+                    children: [
+                      if (backLocation != null) nestedBackButton(),
+                      Expanded(
+                        child: IgnorePointer(
+                          child: Builder(
+                            builder: (context) => DefaultTextStyle(
+                              style: context.theme.typography.body.lg.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              child: title,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : null;
+            return DesktopTitleBar(
+              key: mobile && (library || detailHeading == null)
+                  ? const ValueKey('mobile-header')
+                  : null,
+              showMacWindowControls: !macControlsInSidebar,
+              leading: leading == null
+                  ? null
+                  : Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: mobile
+                            ? (window.macOS
+                                  ? 0
+                                  : leading == detailHeading
+                                  ? 8
+                                  : pagePadding(context))
+                            : 32,
+                        end: 8,
+                      ),
+                      child: leading,
+                    ),
+              libraryServerMaxWidth: mobile ? 100 : 180,
+              pageActions: [
+                ?libraryToolbar,
+                if (mobile || immersiveDesktop) ?refreshAction(library),
+              ],
+              controller: window,
+              libraryServerAction: LibraryServerAction(
+                compact: true,
+                iconOnly: mobile && libraryToolbar != null,
+              ),
+              language: settings.language,
+              onLanguageChanged: mobile
+                  ? null
+                  : (language) => _update(
+                      context,
+                      ref,
+                      (value) => value.copyWith(language: language),
+                    ),
+              onToggleTheme: () => _update(
+                context,
+                ref,
+                (value) => value.copyWith(
+                  themeMode: dark ? ThemeMode.light : ThemeMode.dark,
+                ),
+              ),
+            );
+          }
+
+          final wideTitleBar = showTitleBar && !mobile ? windowHeader() : null;
+          Widget pageHeader({Widget? libraryToolbar, bool library = false}) {
+            if (mobile && showTitleBar) {
+              return windowHeader(
+                libraryToolbar: libraryToolbar,
+                library: library,
+              );
+            }
+            return Builder(
+              builder: (headerContext) {
+                final pad = pagePadding(headerContext);
+                return FHeader(
+                  key: ValueKey(
+                    mobile ? 'mobile-header' : 'desktop-detail-header',
+                  ),
+                  style: .delta(
+                    padding: .value(EdgeInsets.fromLTRB(pad, 8, pad, 10)),
+                  ),
+                  title: library
+                      ? _HeaderTitle(l.library)
+                      : detailHeading ??
+                            _HeaderTitle(labels[shell.currentIndex]),
+                  suffixes: [
+                    if (mobile)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: libraryToolbar == null
+                              ? 160
+                              : (constraints.maxWidth * 0.27).clamp(0.0, 160.0),
+                        ),
+                        child: const LibraryServerAction(compact: true),
+                      ),
+                    if (libraryToolbar != null) ...[
+                      libraryToolbar,
+                      const SizedBox(width: 8),
+                    ],
+                    ?refreshAction(library),
+                  ],
+                );
+              },
+            );
+          }
+
           return WindowPosterBackgroundScope(
             active: posterBackground != null,
             shellHosted: true,
@@ -390,10 +446,7 @@ class AppShell extends ConsumerWidget {
                           child: Stack(
                             children: [
                               Positioned.fill(
-                                top:
-                                    titleBar != null &&
-                                        !immersiveDesktop &&
-                                        !mobileLibrary
+                                top: wideTitleBar != null && !immersiveDesktop
                                     ? DesktopTitleBar.height
                                     : 0,
                                 child: FScaffold(
@@ -405,47 +458,33 @@ class AppShell extends ConsumerWidget {
                                   ),
                                   childPad: false,
                                   header: backLocation != null
-                                      ? FHeader.nested(
-                                          title: Text(
-                                            labels[shell.currentIndex],
-                                          ),
-                                          titleAlignment:
-                                              AlignmentDirectional.centerStart,
-                                          suffixes: [
-                                            if (!window.available ||
-                                                window.fullScreen)
-                                              ConstrainedBox(
-                                                constraints:
-                                                    const BoxConstraints(
-                                                      maxWidth: 160,
+                                      ? mobile && showTitleBar
+                                            ? pageHeader()
+                                            : FHeader.nested(
+                                                title: Text(
+                                                  labels[shell.currentIndex],
+                                                ),
+                                                titleAlignment:
+                                                    AlignmentDirectional
+                                                        .centerStart,
+                                                suffixes: [
+                                                  if (!showTitleBar)
+                                                    ConstrainedBox(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                            maxWidth: 160,
+                                                          ),
+                                                      child:
+                                                          const LibraryServerAction(
+                                                            compact: true,
+                                                          ),
                                                     ),
-                                                child:
-                                                    const LibraryServerAction(
-                                                      compact: true,
-                                                    ),
-                                              ),
-                                          ],
-                                          prefixes: [
-                                            FHeaderAction.back(
-                                              key: const ValueKey(
-                                                'appbar-back',
-                                              ),
-                                              semanticsLabel: l.back,
-                                              semanticsTooltip: l.back,
-                                              onPress: () {
-                                                if (context.canPop()) {
-                                                  context.pop();
-                                                } else {
-                                                  context.go(backLocation!);
-                                                }
-                                              },
-                                            ),
-                                          ],
-                                        )
+                                                ],
+                                                prefixes: [nestedBackButton()],
+                                              )
                                       : mobile &&
-                                            !immersiveMobile &&
-                                            !isLibraryRootRoute &&
-                                            detailSpec == null
+                                            !overlayHeader &&
+                                            !isLibraryRootRoute
                                       ? pageHeader()
                                       : null,
                                   child: _BottomNavigationOverlay(
@@ -469,18 +508,9 @@ class AppShell extends ConsumerWidget {
                                       child: LibraryHeaderScope(
                                         mobileHeaderBuilder:
                                             mobile && backLocation == null
-                                            ? (toolbar) => Padding(
-                                                padding: EdgeInsets.only(
-                                                  top:
-                                                      mobileLibrary &&
-                                                          showTitleBar
-                                                      ? DesktopTitleBar.height
-                                                      : 0,
-                                                ),
-                                                child: pageHeader(
-                                                  toolbar,
-                                                  true,
-                                                ),
+                                            ? (toolbar) => pageHeader(
+                                                libraryToolbar: toolbar,
+                                                library: true,
                                               )
                                             : null,
                                         hasServerAction:
@@ -493,7 +523,7 @@ class AppShell extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                              if (titleBar != null)
+                              if (wideTitleBar != null)
                                 Positioned(
                                   top: 0,
                                   left: 0,
@@ -502,9 +532,9 @@ class AppShell extends ConsumerWidget {
                                       ? ImmersiveChrome(
                                           route: immersiveRoute,
                                           overArtworkTheme: overArtworkTheme,
-                                          child: titleBar,
+                                          child: wideTitleBar,
                                         )
-                                      : titleBar,
+                                      : wideTitleBar,
                                 ),
                             ],
                           ),
@@ -696,7 +726,12 @@ class _HeaderTitle extends StatelessWidget {
       alignment: AlignmentDirectional.centerStart,
       children: [...previous, ?current],
     ),
-    child: Text(label, key: ValueKey(label)),
+    child: Text(
+      label,
+      key: ValueKey(label),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
   );
 }
 
@@ -709,7 +744,7 @@ class DesktopTitleBar extends StatelessWidget {
     this.libraryServerAction,
     this.libraryServerMaxWidth = 180,
     this.leading,
-    this.homeAction,
+    this.pageActions = const [],
     this.showMacWindowControls = true,
     super.key,
   });
@@ -720,9 +755,7 @@ class DesktopTitleBar extends StatelessWidget {
   final bool showMacWindowControls;
   final Widget? leading;
 
-  /// Page action hosted in the title bar while the home artwork extends
-  /// underneath it.
-  final Widget? homeAction;
+  final List<Widget> pageActions;
   final String language;
   final Future<void> Function(String language)? onLanguageChanged;
   final Future<void> Function()? onToggleTheme;
@@ -756,7 +789,7 @@ class DesktopTitleBar extends StatelessWidget {
               ],
             ),
           ),
-          if (homeAction case final action?)
+          for (final action in pageActions)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: action,

@@ -1097,8 +1097,11 @@ void main() {
           expect(tester.getRect(homeArt).bottom, greaterThan(bar.bottom));
         }
         if (mobile) {
-          final headerTop = hasTitleBar ? tester.getRect(titleBar).bottom : 0;
-          expect(tester.getRect(header).top, headerTop);
+          expect(tester.getRect(header).top, 0);
+          if (hasTitleBar) {
+            expect(tester.getRect(header), tester.getRect(titleBar));
+            expect(find.byKey(const ValueKey('language-menu')), findsNothing);
+          }
           expect(
             find.descendant(
               of: header,
@@ -1183,7 +1186,7 @@ void main() {
         expect(find.byKey(const ValueKey('home-refresh')), findsOneWidget);
 
         final backings = find.byKey(const ValueKey('immersive-chrome-backing'));
-        expect(backings, findsNWidgets(hasTitleBar && mobile ? 2 : 1));
+        expect(backings, findsOneWidget);
         Iterable<double> backingOpacities() => tester
             .widgetList<AnimatedOpacity>(backings)
             .map((backing) => backing.opacity);

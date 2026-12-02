@@ -35,9 +35,14 @@ class LibraryHeaderScope extends InheritedWidget {
 }
 
 class LibraryServerAction extends ConsumerStatefulWidget {
-  const LibraryServerAction({super.key, this.compact = false});
+  const LibraryServerAction({
+    super.key,
+    this.compact = false,
+    this.iconOnly = false,
+  });
 
   final bool compact;
+  final bool iconOnly;
 
   @override
   ConsumerState<LibraryServerAction> createState() =>
@@ -89,6 +94,7 @@ class _LibraryServerActionState extends ConsumerState<LibraryServerAction> {
       server: current,
       switching: _switching,
       compact: widget.compact,
+      iconOnly: widget.iconOnly,
       onPress: current == null ? null : () => _pick(servers, current.id),
     );
   }
@@ -97,12 +103,14 @@ class _LibraryServerActionState extends ConsumerState<LibraryServerAction> {
 class _LibraryServerButton extends StatelessWidget {
   const _LibraryServerButton({
     required this.compact,
+    required this.iconOnly,
     required this.server,
     required this.switching,
     required this.onPress,
   });
 
   final bool compact;
+  final bool iconOnly;
   final ServerProfile? server;
   final bool switching;
   final VoidCallback? onPress;
@@ -116,12 +124,28 @@ class _LibraryServerButton extends StatelessWidget {
     final icon = type == null
         ? Icon(FLucideIcons.server, size: size)
         : ServerTypeIcon(type: type, size: size);
+    final semanticsLabel = '${context.l10n.librarySwitchServer}: $name';
+    if (iconOnly) {
+      return FButton.icon(
+        key: const ValueKey('library-server-switch'),
+        variant: .ghost,
+        size: .sm,
+        semanticsLabel: semanticsLabel,
+        onPress: switching ? null : onPress,
+        child: switching
+            ? const SizedBox.square(
+                dimension: 16,
+                child: FCircularProgress.loader(),
+              )
+            : icon,
+      );
+    }
     return FButton(
       key: const ValueKey('library-server-switch'),
       variant: compact ? .ghost : .outline,
       size: compact ? .xs : .sm,
       mainAxisSize: MainAxisSize.min,
-      semanticsLabel: '${context.l10n.librarySwitchServer}: $name',
+      semanticsLabel: semanticsLabel,
       onPress: switching ? null : onPress,
       prefix: icon,
       suffix: switching

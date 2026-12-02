@@ -1347,11 +1347,16 @@ void main() {
       final refreshRect = tester.getRect(refreshButton);
       expect(refreshRect.center.dy, closeTo(titleRectOnLibrary.center.dy, 1.0));
       expect(refreshRect.left, greaterThan(titleRectOnLibrary.left));
+      final titleBar = find.byType(DesktopTitleBar);
+      expect(titleBar, findsOneWidget);
+      expect(tester.getRect(titleBar).top, 0);
+      expect(refreshRect.center.dy, tester.getCenter(titleBar).dy);
+      final closeButton = find.byKey(const ValueKey('mac-close'));
       expect(
-        titleRectOnLibrary.left,
-        closeTo(tester.getRect(viewSwitcher).left, 1),
+        tester.getRect(closeButton).right,
+        lessThan(titleRectOnLibrary.left),
       );
-      expect(refreshRect.right, closeTo(tester.getRect(rightCard).right, 1));
+      expect(refreshRect.right, lessThan(tester.getRect(rightCard).right));
       final filterButton = find.byKey(const ValueKey('library-toggle-filters'));
       final sortButton = find.byKey(const ValueKey('library-sort'));
       final filterRect = tester.getRect(filterButton);

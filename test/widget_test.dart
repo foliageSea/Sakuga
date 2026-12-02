@@ -189,6 +189,51 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('narrow desktop uses one draggable bar and hides language', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(480, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final window = FakeWindow(available: true);
+    addTearDown(window.dispose);
+    final container = appContainer(window: window);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const SakugaApp()),
+    );
+    container.read(routerProvider).go('/settings');
+    await settle(tester);
+
+    final bar = find.byType(DesktopTitleBar);
+    final title = find.descendant(of: bar, matching: find.text('Settings'));
+    final minimize = find.descendant(
+      of: bar,
+      matching: find.byIcon(FLucideIcons.minus),
+    );
+    final language = find.byKey(const ValueKey('language-menu'));
+    expect(bar, findsOneWidget);
+    expect(
+      tester.getRect(bar),
+      const Rect.fromLTWH(0, 0, 480, DesktopTitleBar.height),
+    );
+    expect(tester.getCenter(title).dy, tester.getCenter(minimize).dy);
+    expect(language, findsNothing);
+    await tester.dragFrom(tester.getCenter(title), const Offset(45, 0));
+    expect(window.drags, 1);
+    await tester.tap(minimize);
+    expect(window.minimizes, 1);
+
+    tester.view.physicalSize = const Size(900, 800);
+    await settle(tester);
+    expect(language, findsOneWidget);
+    expect(find.byType(FSidebar), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+  });
+
   testWidgets('sidebar logo follows the effective app theme', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
