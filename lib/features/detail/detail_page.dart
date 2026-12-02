@@ -650,8 +650,13 @@ class _Hero extends StatelessWidget {
     final pageInset = pagePadding(context);
     final artHeight = headerArtworkHeight(context);
     if (mobile) {
-      // Phones: edge-to-edge artwork fading into the page, with the centered
-      // title art, facts, play action and synopsis stacked beneath it.
+      // Keep the backdrop independent of the 2:3 poster flight. The poster
+      // has a stable slot above the title, even while metadata is loading.
+      const posterBottom = 88.0; // The 80 px title slot and an 8 px gap.
+      final posterWidth = ((artHeight - posterBottom - 96) * 2 / 3).clamp(
+        36.0,
+        80.0,
+      );
       final topBleed = inset == null ? pageInset : 0.0;
       final mobileArt =
           item.backdrop ??
@@ -671,8 +676,6 @@ class _Hero extends StatelessWidget {
                   right: -pageInset,
                   bottom: 0,
                   child: BannerBottomFade(
-                    // No poster hero here: flying a 2:3 card into this wide
-                    // frame and then swapping in the backdrop made it jump.
                     child: mobileArt == null
                         ? const SizedBox.shrink()
                         : MediaImage(
@@ -684,6 +687,14 @@ class _Hero extends StatelessWidget {
                 ),
                 if (inset != null)
                   BannerChromeScrim(inset: inset, horizontalBleed: pageInset),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: posterBottom,
+                  child: Center(
+                    child: SizedBox(width: posterWidth, child: poster),
+                  ),
+                ),
                 Positioned(
                   left: 0,
                   right: 0,

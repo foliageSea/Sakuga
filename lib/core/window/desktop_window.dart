@@ -41,9 +41,12 @@ class NativeDesktopWindowController extends DesktopWindowController
     await windowManager.ensureInitialized();
     windowManager.addListener(this);
     await windowManager.waitUntilReadyToShow(
-      const WindowOptions(
-        size: Size(1280, 800),
-        minimumSize: Size(480, 600),
+      WindowOptions(
+        // Open below the responsive breakpoint for Linux debug testing.
+        size: kDebugMode && Platform.isLinux
+            ? const Size(500, 800)
+            : const Size(1280, 800),
+        minimumSize: const Size(480, 600),
         center: true,
         title: 'Sakuga',
         titleBarStyle: TitleBarStyle.hidden,

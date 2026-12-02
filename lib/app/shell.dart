@@ -45,13 +45,13 @@ class AppShell extends ConsumerWidget {
         : isHomeRoute || isLibraryRootRoute
         ? watchHomePosterBackground(ref)
         : null;
-    final activeServer = isLibraryRootRoute || isHomeRoute
+    final activeServer =
+        isLibraryRootRoute || isHomeRoute || detailBackgroundSpec != null
         ? ref.watch(activeServerProvider)
         : null;
     final serverConfigured =
         activeServer != null &&
         ref.watch(mediaServerClientProvider(activeServer)).isConfigured;
-    final canRefreshLibrary = isLibraryRootRoute && serverConfigured;
     final canRefreshHome = isHomeRoute && serverConfigured;
     final detailSpec = detailBackgroundSpec;
     final immersiveRoute = detailSpec != null
@@ -72,6 +72,12 @@ class AppShell extends ConsumerWidget {
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) {
           final mobile = constraints.maxWidth < mobileBreakpoint;
+          // Keep the library navigator origin fixed across detail transitions.
+          // The library page reserves its own chrome space on narrow layouts.
+          final mobileLibrary =
+              mobile &&
+              backLocation == null &&
+              (isLibraryRootRoute || detailBackgroundSpec != null);
           final compact =
               constraints.maxWidth < 1024 || settings.compactSidebar;
           final sidebarWidth = mobile
@@ -177,7 +183,10 @@ class AppShell extends ConsumerWidget {
                   ),
                 )
               : null;
-          Widget pageHeader([Widget? libraryToolbar]) => Builder(
+          Widget pageHeader([
+            Widget? libraryToolbar,
+            bool library = false,
+          ]) => Builder(
             builder: (headerContext) {
               final pad = pagePadding(headerContext);
               return FHeader(
@@ -187,8 +196,9 @@ class AppShell extends ConsumerWidget {
                 style: .delta(
                   padding: .value(EdgeInsets.fromLTRB(pad, 8, pad, 10)),
                 ),
-                title:
-                    detailHeading ?? _HeaderTitle(labels[shell.currentIndex]),
+                title: library
+                    ? _HeaderTitle(l.library)
+                    : detailHeading ?? _HeaderTitle(labels[shell.currentIndex]),
                 suffixes: [
                   if (mobile && (!window.available || window.fullScreen))
                     ConstrainedBox(
@@ -203,7 +213,7 @@ class AppShell extends ConsumerWidget {
                     libraryToolbar,
                     const SizedBox(width: 8),
                   ],
-                  if (canRefreshLibrary || canRefreshHome)
+                  if (library ? serverConfigured : canRefreshHome)
                     FButton.icon(
                       key: ValueKey(
                         canRefreshHome ? 'home-refresh' : 'library-refresh',
@@ -238,7 +248,7 @@ class AppShell extends ConsumerWidget {
                   routeRadius: routeRadius,
                 ),
                 SafeArea(
-                  top: !window.available && !immersiveMobile,
+                  top: !window.available && !immersiveMobile && !mobileLibrary,
                   child: Row(
                     children: [
                       AnimatedSize(
@@ -378,7 +388,10 @@ class AppShell extends ConsumerWidget {
                           child: Stack(
                             children: [
                               Positioned.fill(
-                                top: titleBar != null && !immersiveDesktop
+                                top:
+                                    titleBar != null &&
+                                        !immersiveDesktop &&
+                                        !mobileLibrary
                                     ? DesktopTitleBar.height
                                     : 0,
                                 child: FScaffold(
@@ -441,6 +454,7 @@ class AppShell extends ConsumerWidget {
                                           ? immersiveRoute
                                           : null,
                                       titleBarInset: titleBarInset,
+                                      keepImmersiveLayout: mobileLibrary,
                                       header: overlayHeader
                                           ? ImmersiveChrome(
                                               route: immersiveRoute!,
@@ -452,17 +466,25 @@ class AppShell extends ConsumerWidget {
                                           : null,
                                       child: LibraryHeaderScope(
                                         mobileHeaderBuilder:
-                                            mobile &&
-                                                isLibraryRootRoute &&
-                                                backLocation == null
-                                            ? pageHeader
+                                            mobile && backLocation == null
+                                            ? (toolbar) => Padding(
+                                                padding: EdgeInsets.only(
+                                                  top:
+                                                      mobileLibrary &&
+                                                          showTitleBar
+                                                      ? DesktopTitleBar.height
+                                                      : 0,
+                                                ),
+                                                child: pageHeader(
+                                                  toolbar,
+                                                  true,
+                                                ),
+                                              )
                                             : null,
                                         hasServerAction:
-                                            isLibraryRootRoute &&
-                                            ((window.available &&
-                                                    !window.fullScreen) ||
-                                                mobile ||
-                                                backLocation != null),
+                                            showTitleBar ||
+                                            mobile ||
+                                            backLocation != null,
                                         child: shell,
                                       ),
                                     ),
@@ -544,6 +566,7 @@ Widget _immersiveContent(
   WidgetRef ref, {
   required String? route,
   required double titleBarInset,
+  required bool keepImmersiveLayout,
   required Widget? header,
   required Widget child,
 }) {
@@ -563,7 +586,7 @@ Widget _immersiveContent(
   // Keep the routed subtree in the same position even when chrome changes;
   // replacing it mid-transition would interrupt a poster Hero flight.
   return _OverlaidHeader(
-    active: route != null,
+    active: route != null || keepImmersiveLayout,
     header: header,
     top: titleBarInset,
     child: tracked,

@@ -1113,51 +1113,72 @@ void main() {
     },
   );
 
-  testWidgets('mobile series detail fades in without a jumping poster flight', (
-    tester,
-  ) async {
-    final item = Completer<MediaItem>();
-    await _pumpRoutedLibrary(
-      tester,
-      size: const Size(390, 900),
-      loadItem: (id) => item.future,
-    );
+  testWidgets(
+    'mobile series poster flies in both directions without replacing the backdrop',
+    (tester) async {
+      final item = Completer<MediaItem>();
+      await _pumpRoutedLibrary(
+        tester,
+        size: const Size(390, 900),
+        loadItem: (id) => item.future,
+      );
 
-    final posterFrame = _posterFrameFinder('b');
-    final cardRect = tester.getRect(posterFrame);
-    expect(cardRect.width / cardRect.height, closeTo(2 / 3, 0.01));
+      final posterFrame = _posterFrameFinder('b');
+      final cardRect = tester.getRect(posterFrame);
+      expect(cardRect.width / cardRect.height, closeTo(2 / 3, 0.01));
 
-    await tester.tap(find.text('Series b'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-    // The card poster stays in place under the fade; nothing flies into
-    // the wide phone artwork.
-    expect(tester.getRect(posterFrame), cardRect);
-    // The preview has no backdrop, so the artwork waits for full metadata
-    // instead of showing the poster and swapping it out.
-    expect(find.byKey(const ValueKey('detail-mobile-art')), findsNothing);
+      await tester.tapAt(cardRect.center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final pushMidRect = tester.getRect(posterFrame);
+      await tester.pump(const Duration(milliseconds: 300));
+      final detailRect = tester.getRect(posterFrame);
+      expect(detailRect.width / detailRect.height, closeTo(2 / 3, 0.01));
+      expect(
+        _isStrictlyBetween(pushMidRect.left, cardRect.left, detailRect.left),
+        isTrue,
+      );
+      expect(
+        _isStrictlyBetween(pushMidRect.width, cardRect.width, detailRect.width),
+        isTrue,
+      );
+      // The preview has no backdrop, so the artwork waits for full metadata
+      // instead of showing the poster and swapping it out.
+      expect(find.byKey(const ValueKey('detail-mobile-art')), findsNothing);
 
-    item.complete(
-      const MediaItem(
-        id: 'b',
-        name: 'Series b',
-        type: MediaType.series,
-        backdrop: MediaImageResource(
-          urlTemplate:
-              'http://127.0.0.1:8096/Items/b/Images/Backdrop?maxWidth={width}',
-          cacheKey: 'b-backdrop',
+      item.complete(
+        const MediaItem(
+          id: 'b',
+          name: 'Series b',
+          type: MediaType.series,
+          backdrop: MediaImageResource(
+            urlTemplate: 'http://127.0.0.1:8096/Items/b/Images/Backdrop?maxWidth={width}',
+            cacheKey: 'b-backdrop',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('detail-mobile-art')), findsOneWidget);
-    expect(find.byKey(const ValueKey('detail-banner-title')), findsOneWidget);
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('detail-mobile-art')), findsOneWidget);
+      expect(find.byKey(const ValueKey('detail-banner-title')), findsOneWidget);
+      expect(tester.getRect(posterFrame), detailRect);
 
-    await tester.tap(find.byKey(const ValueKey('detail-back')));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(posterFrame), cardRect);
-    expect(tester.takeException(), isNull);
-  });
+      await tester.tap(find.byKey(const ValueKey('detail-back')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final popMidRect = tester.getRect(posterFrame);
+      expect(
+        _isStrictlyBetween(popMidRect.left, cardRect.left, detailRect.left),
+        isTrue,
+      );
+      expect(
+        _isStrictlyBetween(popMidRect.width, cardRect.width, detailRect.width),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(posterFrame), cardRect);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'app shell library branch animates poster hero on enter, mid-flight cancel and return',
@@ -1352,8 +1373,18 @@ void main() {
 
       // This narrow desktop window moves the detail heading and its back
       // button into the desktop title bar.
-      await tester.tap(find.text('Series a'));
+      final posterFrame = _posterFrameFinder('a');
+      final cardRect = tester.getRect(posterFrame);
+      await tester.tapAt(cardRect.center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final incomingRect = tester.getRect(posterFrame);
       await tester.pumpAndSettle();
+      final detailRect = tester.getRect(posterFrame);
+      expect(
+        _isStrictlyBetween(incomingRect.top, cardRect.top, detailRect.top),
+        isTrue,
+      );
 
       expect(refreshButton, findsNothing);
       expect(backButton, findsOneWidget);
@@ -1369,8 +1400,16 @@ void main() {
       expect(backRect.right, lessThanOrEqualTo(titleRectOnDetail.left));
 
       await tester.tap(backButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final returningRect = tester.getRect(posterFrame);
+      expect(
+        _isStrictlyBetween(returningRect.top, cardRect.top, detailRect.top),
+        isTrue,
+      );
       await tester.pumpAndSettle();
 
+      expect(tester.getRect(posterFrame), cardRect);
       expect(backButton, findsNothing);
       expect(refreshButton, findsOneWidget);
       expect(tester.takeException(), isNull);
