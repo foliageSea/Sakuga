@@ -51,7 +51,7 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) => FTheme(
               data: FTheme.neutral.light.touch,
-              child: FTooltipGroup(child: child!),
+              child: FToaster(child: FTooltipGroup(child: child!)),
             ),
             home: const Scaffold(
               body: SingleChildScrollView(child: ServersSection()),

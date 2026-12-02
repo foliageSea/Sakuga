@@ -111,7 +111,7 @@ Future<void> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, child) => FTheme(
           data: FTheme.neutral.light.touch,
-          child: FTooltipGroup(child: child!),
+          child: FToaster(child: FTooltipGroup(child: child!)),
         ),
         home: const Scaffold(
           body: SingleChildScrollView(child: ServersSection()),
@@ -155,6 +155,79 @@ Future<void> _edit(WidgetTester tester, String id) =>
     _tap(tester, 'edit-server-row-$id');
 
 void main() {
+  for (final width in [320.0, 1100.0]) {
+    testWidgets('server dialogs place Test at the top right at width $width', (
+      tester,
+    ) async {
+      final repo = MemoryServerRepository()..items = [_saved];
+      await _pump(tester, repo, _Auth());
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpAndSettle();
+
+      for (final (entry, title) in [
+        ('add-server', 'Add server'),
+        ('edit-server-row-${_saved.id}', 'Edit server'),
+      ]) {
+        await _tap(tester, entry);
+        final titleRect = tester.getRect(find.text(title).last);
+        final testRect = tester.getRect(_key('server-test'));
+        final typeRect = tester.getRect(_key('server-type'));
+        expect(_key('server-test').hitTestable(), findsOneWidget);
+        expect(testRect.left, greaterThan(titleRect.right));
+        expect(testRect.right, closeTo(typeRect.right, 0.01));
+        expect(testRect.bottom, lessThan(typeRect.top));
+
+        final formHeight =
+            tester.getRect(_key('server-save')).bottom -
+            tester.getRect(_key('server-type')).top;
+        await tester.tap(_key('server-test'));
+        await tester.pumpAndSettle();
+        final feedback = _key(
+          entry == 'add-server' ? 'server-test-error' : 'server-test-result',
+        );
+        final toast = find.byType(FToast);
+        expect(find.descendant(of: toast, matching: feedback), findsOneWidget);
+        final failed = entry == 'add-server';
+        expect(
+          tester.widget<FToast>(toast).variant,
+          failed ? FToastVariant.destructive : FToastVariant.primary,
+        );
+        final icon = find.descendant(
+          of: toast,
+          matching: find.byIcon(
+            failed ? FLucideIcons.circleAlert : FLucideIcons.circleCheck,
+          ),
+        );
+        final iconContext = tester.element(icon);
+        expect(
+          IconTheme.of(iconContext).color,
+          failed
+              ? FTheme.of(iconContext).colors.destructive
+              : const Color(0xff15803d),
+        );
+        expect(
+          tester.getRect(_key('server-save')).bottom -
+              tester.getRect(_key('server-type')).top,
+          closeTo(formHeight, 0.01),
+        );
+
+        if (entry == 'add-server') {
+          await tester.pump(const Duration(seconds: 6));
+        } else {
+          await _enter(tester, 'server-url', 'changed.example');
+        }
+        await tester.pumpAndSettle();
+        expect(feedback, findsNothing);
+
+        final cancel = find.text('Cancel');
+        await tester.ensureVisible(cancel);
+        await tester.tap(cancel);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('settings list shows the saved server brand icon', (
     tester,
   ) async {

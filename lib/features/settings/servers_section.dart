@@ -18,6 +18,7 @@ import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
 import '../../data/ugreen/ugreen_auth.dart';
 import '../../data/ugreen/ugreen_transport.dart';
+import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/server_brand.dart';
@@ -353,7 +354,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   bool _sessionRejected = false;
   int _revision = 0;
   String? _error;
-  String? _result;
+  FToasterEntry? _testToast;
   ServerProfile? _authenticated;
 
   @override
@@ -385,10 +386,10 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   }
 
   void _inputsChanged() {
+    _testToast?.dismiss();
     setState(() {
       _revision++;
       _authenticated = null;
-      _result = null;
       _error = null;
     });
   }
@@ -447,6 +448,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
 
   Future<void> _fetchFingerprint() async {
     if (_busy || !_isUgreen) return;
+    _testToast?.dismiss();
     final l = context.l10n;
     final String baseUrl;
     try {
@@ -486,11 +488,26 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     }
   }
 
+  void _showTestToast(String message, {bool failed = false}) {
+    _testToast = showAppToast(
+      context,
+      message,
+      type: failed ? .error : .success,
+      messageKey: ValueKey(failed ? 'server-test-error' : 'server-test-result'),
+    );
+  }
+
   Future<void> _submit({required bool save}) async {
     if (_busy) return;
+    _testToast?.dismiss();
     final l = context.l10n;
+    void reportFailure(String message) {
+      setState(() => _error = save ? message : null);
+      if (!save) _showTestToast(message, failed: true);
+    }
+
     if (save && _name.text.trim().isEmpty) {
-      setState(() => _error = l.serverNameRequired);
+      reportFailure(l.serverNameRequired);
       return;
     }
     String baseUrl;
@@ -499,7 +516,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
       try {
         fingerprint = normalizeUgreenFingerprint(_fingerprint.text);
       } on FormatException {
-        setState(() => _error = l.ugreenFingerprintInvalid);
+        reportFailure(l.ugreenFingerprintInvalid);
         return;
       }
     }
@@ -508,7 +525,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
           ? normalizeUgreenBaseUrl(_url.text)
           : composeBaseUrl(_url.text, secure: _secure);
     } on FormatException {
-      setState(() => _error = l.serverUrlInvalid);
+      reportFailure(l.serverUrlInvalid);
       return;
     }
     final revision = _revision;
@@ -532,15 +549,15 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
             old.accessToken.isEmpty ||
             old.userId.isEmpty);
     if (needsLogin && username.isEmpty) {
-      setState(() => _error = l.serverUsernameRequired);
+      reportFailure(l.serverUsernameRequired);
       return;
     }
     setState(() {
       _busy = true;
       _saving = save;
       _error = null;
-      _result = null;
     });
+    String? testedServer;
     try {
       var profile = ServerProfile(
         id: identityChanged
@@ -665,7 +682,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
             .read(serverProbeProvider(_type))
             .probe(baseUrl, apiKey: profile.apiKey);
         if (!_acceptsResponse(revision)) return;
-        _result = result.version.isEmpty
+        testedServer = result.version.isEmpty
             ? result.name
             : '${result.name} ${result.version}';
       }
@@ -679,22 +696,25 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         }
         if (mounted) Navigator.of(context).pop();
       } else {
-        setState(() => _result ??= profile.username);
+        final server = testedServer ?? profile.username;
+        _showTestToast(
+          server.isEmpty ? l.connectedServer : '${l.connectedServer} · $server',
+        );
       }
     } catch (error) {
-      if (_acceptsResponse(revision)) {
+      if (mounted && _acceptsResponse(revision)) {
         final rejected =
             account &&
             (error is AppException &&
                     error.kind == FailureKind.auth &&
                     error.cause != 403 ||
                 error is DioException && error.response?.statusCode == 401);
-        setState(() {
-          if (rejected) {
-            _sessionRejected = true;
-            _authenticated = null;
-          }
-          _error = rejected
+        if (rejected) {
+          _sessionRejected = true;
+          _authenticated = null;
+        }
+        reportFailure(
+          rejected
               ? l.serverLoginRequired
               : _isUgreen &&
                     (error is TlsException ||
@@ -702,8 +722,8 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                             error.error is TlsException) ||
                         (error is AppException && error.cause is TlsException))
               ? l.ugreenCertificateError
-              : failureMessage(context, error);
-        });
+              : failureMessage(context, error),
+        );
       }
     } finally {
       if (mounted) {
@@ -724,11 +744,30 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.server == null ? l.addServer : l.editServer,
-            style: context.theme.typography.body.lg.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                flex: 2,
+                child: Text(
+                  widget.server == null ? l.addServer : l.editServer,
+                  style: context.theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: FButton(
+                  key: const ValueKey('server-test'),
+                  builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: .outline,
+                  onPress: _busy ? null : () => _submit(save: false),
+                  child: Text(l.testConnection),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           Text(l.serverType, style: context.theme.typography.body.sm),
@@ -870,16 +909,6 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                       _inputsChanged();
                     },
             ),
-          if (_result != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              '${l.connectedServer} · $_result',
-              key: const ValueKey('server-test-result'),
-              style: context.theme.typography.body.sm.copyWith(
-                color: context.theme.colors.primary,
-              ),
-            ),
-          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(
@@ -901,14 +930,6 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                 variant: .ghost,
                 onPress: _saving ? null : () => Navigator.of(context).pop(),
                 child: Text(l.cancel),
-              ),
-              FButton(
-                key: const ValueKey('server-test'),
-                builder: responsiveButtonContent,
-                mainAxisSize: MainAxisSize.min,
-                variant: .outline,
-                onPress: _busy ? null : () => _submit(save: false),
-                child: Text(l.testConnection),
               ),
               FButton(
                 key: const ValueKey('server-save'),

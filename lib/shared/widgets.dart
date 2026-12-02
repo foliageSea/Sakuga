@@ -9,6 +9,7 @@ import 'package:forui/forui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_exception.dart';
+import 'app_toast.dart';
 import 'localization.dart';
 import 'poster_background.dart';
 
@@ -458,11 +459,10 @@ class EmptyNotice extends StatelessWidget {
   );
 }
 
-void notifyUser(BuildContext context, String message) => showFToast(
-  context: context,
-  title: Text(message),
-  alignment: FToastAlignment.topCenter,
-);
+void notifyUser(BuildContext context, String message) {
+  showAppToast(context, message);
+}
+
 Future<void> openDocumentation(BuildContext context, String url) async {
   try {
     if (!await launchUrl(
