@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
 import 'package:sakuga/core/settings/settings.dart';
+import 'package:sakuga/shared/widgets.dart' show Surface;
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
@@ -112,6 +113,22 @@ void main() {
       await tester.ensureVisible(general);
       await tester.tap(general);
       await settle(tester);
+
+      Rect cardRect(String controlKey) => tester.getRect(
+        find
+            .ancestor(
+              of: find.byKey(ValueKey(controlKey)),
+              matching: find.byType(Surface),
+            )
+            .first,
+      );
+      final languageCard = cardRect('language-select');
+      final avatarsCard = cardRect('show-cast-avatars');
+      final playbackCard = cardRect('playback-buffer-select');
+      expect(languageCard.bottom, lessThan(avatarsCard.top));
+      expect(avatarsCard.left, languageCard.left);
+      expect(avatarsCard.width, languageCard.width);
+      expect(avatarsCard.overlaps(playbackCard), isFalse);
 
       final language = tester.getRect(
         find.byKey(const ValueKey('language-select')),

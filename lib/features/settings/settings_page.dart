@@ -165,68 +165,63 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 constraints.maxWidth >=
                 760 * MediaQuery.textScalerOf(context).scale(14) / 14;
             final padding = constraints.maxWidth < 480 ? 16.0 : 24.0;
-            final preferences = Surface(
+            final language = Surface(
               padding: padding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: FSelect<String>.rich(
+                key: const ValueKey('language-select'),
+                label: Text(l.language),
+                enabled: !_saving,
+                format: (value) =>
+                    options.firstWhere((option) => option.$1 == value).$2,
+                control: .lifted(
+                  value: settings.language,
+                  onChange: (value) {
+                    if (value != null && value != settings.language) {
+                      _update((s) => s.copyWith(language: value));
+                    }
+                  },
+                ),
                 children: [
-                  FSelect<String>.rich(
-                    key: const ValueKey('language-select'),
-                    label: Text(l.language),
-                    enabled: !_saving,
-                    format: (value) =>
-                        options.firstWhere((option) => option.$1 == value).$2,
-                    control: .lifted(
-                      value: settings.language,
-                      onChange: (value) {
-                        if (value != null && value != settings.language) {
-                          _update((s) => s.copyWith(language: value));
-                        }
-                      },
-                    ),
-                    children: [
-                      for (final (value, label) in options)
-                        FSelectItem(title: Text(label), value: value),
-                    ],
-                  ),
-                  const Divider(height: 28),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onTap: _saving
-                        ? null
-                        : () => _update(
-                            (s) =>
-                                s.copyWith(showCastAvatars: !s.showCastAvatars),
-                          ),
-                    child: Row(
-                      spacing: 12,
-                      children: [
-                        Expanded(
-                          child: ExcludeSemantics(
-                            child: Text(
-                              l.showCastAvatars,
-                              style: context.theme.typography.body.sm,
-                            ),
-                          ),
-                        ),
-                        Transform.scale(
-                          scale: 0.75,
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: FSwitch(
-                            key: const ValueKey('show-cast-avatars'),
-                            semanticsLabel: l.showCastAvatars,
-                            value: settings.showCastAvatars,
-                            enabled: !_saving,
-                            onChange: (value) => _update(
-                              (s) => s.copyWith(showCastAvatars: value),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  for (final (value, label) in options)
+                    FSelectItem(title: Text(label), value: value),
                 ],
+              ),
+            );
+            final avatars = Surface(
+              padding: padding,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: _saving
+                    ? null
+                    : () => _update(
+                        (s) => s.copyWith(showCastAvatars: !s.showCastAvatars),
+                      ),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          l.showCastAvatars,
+                          style: context.theme.typography.body.sm,
+                        ),
+                      ),
+                    ),
+                    Transform.scale(
+                      scale: 0.75,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FSwitch(
+                        key: const ValueKey('show-cast-avatars'),
+                        semanticsLabel: l.showCastAvatars,
+                        value: settings.showCastAvatars,
+                        enabled: !_saving,
+                        onChange: (value) =>
+                            _update((s) => s.copyWith(showCastAvatars: value)),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
             final playback = Surface(
@@ -267,7 +262,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 spacing: 16,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: preferences),
+                  Expanded(
+                    child: Column(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [language, avatars],
+                    ),
+                  ),
                   Expanded(child: playback),
                 ],
               );
@@ -275,7 +276,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             return Column(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [preferences, playback],
+              children: [language, avatars, playback],
             );
           },
         ),
