@@ -1175,7 +1175,7 @@ class _ServerTile extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              server.baseUrl,
+                              stripBaseUrlScheme(server.baseUrl),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: context.theme.typography.body.sm.copyWith(

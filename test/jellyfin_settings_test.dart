@@ -188,6 +188,25 @@ void main() {
     apiKey: 'legacy-key',
   );
 
+  testWidgets('server rows display addresses without their schemes', (
+    tester,
+  ) async {
+    const secureProfile = ServerProfile(
+      id: 'secure-saved',
+      name: 'Secure Home',
+      baseUrl: 'https://media.example:8920/jellyfin',
+      apiKey: 'secure-key',
+    );
+    final repo = MemoryServerRepository()..items = [apiProfile, secureProfile];
+    await _pump(tester, repo, _Auth());
+
+    expect(find.text('media.example'), findsOneWidget);
+    expect(find.text('media.example:8920/jellyfin'), findsOneWidget);
+    expect(find.text(apiProfile.baseUrl), findsNothing);
+    expect(find.text(secureProfile.baseUrl), findsNothing);
+    expect(repo.items, [apiProfile, secureProfile]);
+  });
+
   testWidgets('server row edits and red delete requires confirmation', (
     tester,
   ) async {

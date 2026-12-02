@@ -40,7 +40,7 @@ String composeBaseUrl(String input, {required bool secure}) {
   return normalizeBaseUrl('${secure ? 'https' : 'http'}://$value');
 }
 
-/// Hides the scheme of [baseUrl] so the editor can show only host and port.
+/// Removes the scheme prefix of [baseUrl] for display.
 String stripBaseUrlScheme(String baseUrl) =>
     baseUrl.trim().replaceFirst(RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*://'), '');
 
