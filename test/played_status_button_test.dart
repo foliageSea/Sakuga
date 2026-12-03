@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,6 +83,8 @@ Future<void> _pump(
   ProviderContainer container,
   _Client client, {
   bool played = false,
+  bool iconOnly = false,
+  Brightness brightness = Brightness.light,
   String language = 'en',
 }) async {
   await tester.pumpWidget(
@@ -97,7 +100,7 @@ Future<void> _pump(
         builder: (context, child) => FTheme(
           data: createAppTheme(
             const AppSettings(language: 'en'),
-            brightness: Brightness.light,
+            brightness: brightness,
             touch: false,
           ),
           child: child!,
@@ -109,6 +112,7 @@ Future<void> _pump(
               client: client,
               userId: 'user',
               item: _item(played: played),
+              iconOnly: iconOnly,
             ),
           ),
         ),
@@ -142,6 +146,68 @@ Future<void> _markPlayed(WidgetTester tester) async {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'poster check uses Ghost foreground on hover and press ($brightness)',
+      (tester) async {
+        final client = _Client();
+        await _pump(
+          tester,
+          _container(client, _Progress()),
+          client,
+          iconOnly: true,
+          brightness: brightness,
+        );
+        final button = find.byKey(const ValueKey('played-status-movie'));
+        final check = find.descendant(
+          of: button,
+          matching: find.byIcon(FLucideIcons.check),
+        );
+        Color? checkColor() =>
+            tester.widget<Icon>(check).color ??
+            IconTheme.of(tester.element(check)).color;
+        final colors = tester.element(button).theme.colors;
+        final foreground = colors.secondaryForeground;
+        final buttonData = find.descendant(
+          of: button,
+          matching: find.byType(FButtonData),
+        );
+        ShapeDecoration background() =>
+            tester
+                    .element(buttonData)
+                    .findAncestorWidgetOfExactType<DecoratedBox>()!
+                    .decoration
+                as ShapeDecoration;
+        const white = Color(0xFFFFFFFF);
+        final center = tester.getCenter(button);
+        expect(checkColor(), white);
+        expect(background().color, isNull);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(center);
+        await tester.pump();
+        expect(checkColor(), foreground);
+        expect(background().color, colors.secondary);
+        expect(background().shape, isA<RoundedSuperellipseBorder>());
+        await mouse.moveTo(Offset.zero);
+        await mouse.removePointer();
+        // Let the tooltip’s delayed hover callbacks finish.
+        await tester.pump(const Duration(seconds: 1));
+        expect(checkColor(), white);
+        expect(background().color, isNull);
+
+        final touch = await tester.startGesture(center);
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(checkColor(), foreground);
+        await touch.cancel();
+        await tester.pumpAndSettle();
+        expect(checkColor(), white);
+        expect(client.calls, isEmpty);
+      },
+    );
+  }
+
   for (final dismiss in [false, true]) {
     testWidgets(
       'mark played waits for confirmation and cancellation preserves progress ($dismiss)',

@@ -214,23 +214,32 @@ class _PlayedStatusButtonState extends ConsumerState<PlayedStatusButton> {
             size: .sm,
             onPress: _busy || _confirming ? null : _toggle,
             semanticsLabel: '${widget.item.name}: $hint',
-            child: _busy
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: FCircularProgress(),
-                  )
-                : Icon(
-                    _error != null
-                        ? FLucideIcons.circleAlert
-                        : FLucideIcons.check,
-                    color: _error != null
-                        ? context.theme.colors.destructive
-                        : const Color(0xFFFFFFFF),
-                    shadows: const [
-                      Shadow(color: Color(0xCC000000), blurRadius: 4),
-                    ],
-                  ),
+            builder: (context, _, _, _) {
+              if (_busy) {
+                return const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: FCircularProgress(),
+                );
+              }
+              final variants = FButtonData.of(context).variants;
+              // Use the Ghost foreground over its hover/press fill, and keep
+              // the white, shadowed icon legible over artwork at rest.
+              final filled =
+                  variants.contains(FTappableVariant.hovered) ||
+                  variants.contains(FTappableVariant.pressed);
+              return Icon(
+                _error != null ? FLucideIcons.circleAlert : FLucideIcons.check,
+                color: _error != null
+                    ? context.theme.colors.destructive
+                    : filled
+                    ? null
+                    : const Color(0xFFFFFFFF),
+                shadows: filled
+                    ? null
+                    : const [Shadow(color: Color(0xCC000000), blurRadius: 4)],
+              );
+            },
           ),
         ),
       );
