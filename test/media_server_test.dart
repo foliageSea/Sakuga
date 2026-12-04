@@ -257,7 +257,7 @@ void main() {
   }
 
   test(
-    'seasons requests one series and maps season numbers and counts',
+    'seasons requests one series and maps season numbers, counts and overview',
     () async {
       final adapter = _BrowseAdapter({
         'Items': [
@@ -265,6 +265,7 @@ void main() {
             {
               'Id': 'season-$number',
               'Name': 'Season $number',
+              'Overview': 'Overview for season $number',
               'Type': 'Season',
               'IndexNumber': number,
               'SeriesId': 'series-1',
@@ -298,6 +299,7 @@ void main() {
           'UserData',
           'ChildCount',
           'RecursiveItemCount',
+          'Overview',
         ]),
       );
       expect(seasons.map((season) => season.id), [
@@ -306,6 +308,11 @@ void main() {
         'season-2',
       ]);
       expect(seasons.map((season) => season.indexNumber), [0, 1, 2]);
+      expect(seasons.map((season) => season.overview), [
+        'Overview for season 0',
+        'Overview for season 1',
+        'Overview for season 2',
+      ]);
       expect(seasons.map((season) => season.childCount), [2, 12, 12]);
       expect(seasons.map((season) => season.recursiveItemCount), [2, 12, 12]);
       for (final season in seasons) {
