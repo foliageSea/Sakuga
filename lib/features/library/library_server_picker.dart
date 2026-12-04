@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
@@ -17,12 +16,10 @@ import 'library_providers.dart';
 class LibraryHeaderScope extends InheritedWidget {
   const LibraryHeaderScope({
     super.key,
-    required this.hasServerAction,
     this.mobileHeaderBuilder,
     required super.child,
   });
 
-  final bool hasServerAction;
   final Widget Function(Widget? toolbar)? mobileHeaderBuilder;
 
   static LibraryHeaderScope? maybeOf(BuildContext context) =>
@@ -30,19 +27,13 @@ class LibraryHeaderScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(LibraryHeaderScope oldWidget) =>
-      hasServerAction != oldWidget.hasServerAction ||
       mobileHeaderBuilder != oldWidget.mobileHeaderBuilder;
 }
 
 class LibraryServerAction extends ConsumerStatefulWidget {
-  const LibraryServerAction({
-    super.key,
-    this.compact = false,
-    this.iconOnly = false,
-  });
+  const LibraryServerAction({super.key, this.compact = false});
 
   final bool compact;
-  final bool iconOnly;
 
   @override
   ConsumerState<LibraryServerAction> createState() =>
@@ -73,12 +64,6 @@ class _LibraryServerActionState extends ConsumerState<LibraryServerAction> {
     setState(() => _switching = true);
     try {
       await ref.read(serversProvider.notifier).setActive(id);
-      if (!mounted || ref.read(activeServerProvider)?.id != id) return;
-      final router = GoRouter.maybeOf(context);
-      // Item IDs belong to the old server, even if the new server reuses them.
-      if (router != null && router.state.fullPath == '/library/:itemId') {
-        router.go('/library');
-      }
     } catch (error) {
       if (mounted) notifyUser(context, failureMessage(context, error));
     } finally {
@@ -94,7 +79,6 @@ class _LibraryServerActionState extends ConsumerState<LibraryServerAction> {
       server: current,
       switching: _switching,
       compact: widget.compact,
-      iconOnly: widget.iconOnly,
       onPress: current == null ? null : () => _pick(servers, current.id),
     );
   }
@@ -103,14 +87,12 @@ class _LibraryServerActionState extends ConsumerState<LibraryServerAction> {
 class _LibraryServerButton extends StatelessWidget {
   const _LibraryServerButton({
     required this.compact,
-    required this.iconOnly,
     required this.server,
     required this.switching,
     required this.onPress,
   });
 
   final bool compact;
-  final bool iconOnly;
   final ServerProfile? server;
   final bool switching;
   final VoidCallback? onPress;
@@ -125,21 +107,6 @@ class _LibraryServerButton extends StatelessWidget {
         ? Icon(FLucideIcons.server, size: size)
         : ServerTypeIcon(type: type, size: size);
     final semanticsLabel = '${context.l10n.librarySwitchServer}: $name';
-    if (iconOnly) {
-      return FButton.icon(
-        key: const ValueKey('library-server-switch'),
-        variant: .ghost,
-        size: .sm,
-        semanticsLabel: semanticsLabel,
-        onPress: switching ? null : onPress,
-        child: switching
-            ? const SizedBox.square(
-                dimension: 16,
-                child: FCircularProgress.loader(),
-              )
-            : icon,
-      );
-    }
     return FButton(
       key: const ValueKey('library-server-switch'),
       variant: compact ? .ghost : .outline,

@@ -227,10 +227,9 @@ class AppShell extends ConsumerWidget {
                 if (mobile || immersiveDesktop) ?refreshAction(library),
               ],
               controller: window,
-              libraryServerAction: LibraryServerAction(
-                compact: true,
-                iconOnly: mobile && libraryToolbar != null,
-              ),
+              libraryServerAction: isHomeRoute && !library
+                  ? const LibraryServerAction(compact: true)
+                  : null,
               language: settings.language,
               onLanguageChanged: mobile
                   ? null
@@ -272,13 +271,9 @@ class AppShell extends ConsumerWidget {
                       : detailHeading ??
                             _HeaderTitle(labels[shell.currentIndex]),
                   suffixes: [
-                    if (mobile)
+                    if (mobile && isHomeRoute && !library)
                       ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: libraryToolbar == null
-                              ? 160
-                              : (constraints.maxWidth * 0.27).clamp(0.0, 160.0),
-                        ),
+                        constraints: const BoxConstraints(maxWidth: 160),
                         child: const LibraryServerAction(compact: true),
                       ),
                     if (libraryToolbar != null) ...[
@@ -467,19 +462,6 @@ class AppShell extends ConsumerWidget {
                                                 titleAlignment:
                                                     AlignmentDirectional
                                                         .centerStart,
-                                                suffixes: [
-                                                  if (!showTitleBar)
-                                                    ConstrainedBox(
-                                                      constraints:
-                                                          const BoxConstraints(
-                                                            maxWidth: 160,
-                                                          ),
-                                                      child:
-                                                          const LibraryServerAction(
-                                                            compact: true,
-                                                          ),
-                                                    ),
-                                                ],
                                                 prefixes: [nestedBackButton()],
                                               )
                                       : mobile &&
@@ -513,10 +495,6 @@ class AppShell extends ConsumerWidget {
                                                 library: true,
                                               )
                                             : null,
-                                        hasServerAction:
-                                            showTitleBar ||
-                                            mobile ||
-                                            backLocation != null,
                                         child: shell,
                                       ),
                                     ),

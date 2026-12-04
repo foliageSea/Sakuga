@@ -177,20 +177,10 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     }
     final mobile = isMobileLayout(context);
     final mobileShell = mobile && WindowPosterBackgroundScope.hasShell(context);
-    final serverButton = headerScope?.hasServerAction == true
-        ? null
-        : LibraryServerAction(compact: mobile);
     if (!ref.watch(mediaServerClientProvider(server)).isConfigured) {
       final content = PageContent(
         children: [
           PageHeading(l.library, hideTitleOnMobile: true),
-          if (serverButton != null) ...[
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: serverButton,
-            ),
-            const SizedBox(height: 12),
-          ],
           EmptyNotice(
             server.usesAccount ? l.serverLoginRequired : l.noApiKey,
             child: FButton(
@@ -273,18 +263,6 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    if (serverButton != null) ...[
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 280),
-                            child: serverButton,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
                     if (toolbar != null) ...[toolbar, const SizedBox(width: 8)],
                     FButton.icon(
                       key: const ValueKey('library-refresh'),
@@ -297,13 +275,6 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   ],
                 ),
               ),
-            if (mobileShell && serverButton != null) ...[
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: serverButton,
-              ),
-              const SizedBox(height: 12),
-            ],
             ?viewSwitcher,
             if (searchVisible) ...[
               const SizedBox(height: 12),

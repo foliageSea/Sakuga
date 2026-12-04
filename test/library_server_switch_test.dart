@@ -222,7 +222,7 @@ Finder _option(Finder dialog, ServerProfile server) => find.descendant(
 
 void main() {
   for (final width in [390.0, 1280.0]) {
-    testWidgets('switching servers exits series details at width $width', (
+    testWidgets('server picker only appears on home at width $width', (
       tester,
     ) async {
       final repository = MemoryServerRepository()..items = [_a, _b];
@@ -231,39 +231,35 @@ void main() {
         'b': _SeriesClient(_b),
       }, width: width);
       final router = container.read(routerProvider);
+      final button = _key('library-server-switch');
+      expect(button, findsNothing);
+
       final cardLayout = width < 600 ? 'mobile' : 'desktop';
       await tester.tap(_key('library-$cardLayout-card-same-item-id'));
       await tester.pumpAndSettle();
-      expect(router.state.uri.path, '/library/same-item-id');
       expect(find.byType(DetailPage), findsOneWidget);
+      expect(button, findsNothing);
 
-      var dialog = await _openPicker(tester);
-      await tester.tap(_option(dialog, _a));
+      router.go('/home');
       await tester.pumpAndSettle();
-      expect(router.state.uri.path, '/library/same-item-id');
+      expect(button, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: button,
+          matching: width >= 600
+              ? find.byType(DesktopTitleBar)
+              : _key('mobile-header'),
+        ),
+        findsOneWidget,
+      );
 
-      repository.fail = true;
-      dialog = await _openPicker(tester);
-      await tester.tap(_option(dialog, _b));
+      router.go('/settings?tab=servers');
       await tester.pumpAndSettle();
-      expect(container.read(activeServerProvider), _a);
-      expect(router.state.uri.path, '/library/same-item-id');
-
-      // Let the error toast clear the mobile header before retrying.
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      repository.fail = false;
-      dialog = await _openPicker(tester);
-      await tester.tap(_option(dialog, _b));
-      await tester.pumpAndSettle();
-      expect(container.read(activeServerProvider), _b);
-      expect(router.state.uri.path, '/library');
-      expect(find.byType(DetailPage), findsNothing);
-      expect(find.text('Server B feature'), findsOneWidget);
+      expect(button, findsNothing);
     });
 
     testWidgets(
-      'approved library switch resets browsing state at width $width',
+      'switching servers from home resets library browsing at width $width',
       (tester) async {
         final repository = MemoryServerRepository()..items = [_a, _b];
         final a = _WidgetClient(_a);
@@ -275,7 +271,6 @@ void main() {
         final router = container.read(routerProvider);
         final libraryPage = find.byType(LibraryPage);
         final page = tester.element(libraryPage);
-        final switchButton = _key('library-server-switch');
         if (width >= 600) {
           final sidebar = tester.getRect(find.byType(FSidebar));
           final titleBar = tester.getRect(find.byType(DesktopTitleBar));
@@ -286,23 +281,6 @@ void main() {
           expect(library.left, titleBar.left);
           expect(library.top, titleBar.bottom);
         }
-        expect(switchButton, findsOneWidget);
-        expect(
-          find.ancestor(
-            of: switchButton,
-            matching: width >= 600
-                ? find.byType(DesktopTitleBar)
-                : _key('mobile-header'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: switchButton,
-            matching: find.byIcon(FLucideIcons.arrowRightLeft),
-          ),
-          findsNothing,
-        );
         final search = _key('library-search');
         final filters = _key('library-toggle-filters');
 
@@ -341,6 +319,8 @@ void main() {
         expect(a.searchTerms, ['old query']);
         expect(find.text('Server A search hit'), findsOneWidget);
 
+        router.go('/home');
+        await tester.pumpAndSettle();
         var dialog = await _openPicker(tester);
         expect(tester.widget<FButton>(_option(dialog, _a)).selected, isTrue);
         expect(tester.widget<FButton>(_option(dialog, _b)).selected, isFalse);
@@ -351,15 +331,21 @@ void main() {
         await tester.pumpAndSettle();
         expect(dialog, findsNothing);
         expect(repository.items, [_a, _b]);
+        router.go('/library');
+        await tester.pumpAndSettle();
         expect(find.text('Server A search hit'), findsOneWidget);
 
+        router.go('/home');
+        await tester.pumpAndSettle();
         dialog = await _openPicker(tester);
         await tester.tap(_option(dialog, _b));
         await tester.pumpAndSettle();
         expect(dialog, findsNothing);
         expect(container.read(activeServerProvider), _b);
         expect(repository.items, [_b, _a]);
-        expect(router.routeInformationProvider.value.uri.path, '/library');
+        expect(router.state.uri.path, '/home');
+        router.go('/library');
+        await tester.pumpAndSettle();
         expect(tester.element(find.byType(LibraryPage)), same(page));
         expect(
           b.queries.last,
@@ -394,7 +380,7 @@ void main() {
   }
 
   testWidgets(
-    'failed library switch keeps the original server and shows the error',
+    'failed home switch keeps the original server and shows the error',
     (tester) async {
       final repository = MemoryServerRepository()
         ..items = [_a, _b]
@@ -409,70 +395,78 @@ void main() {
       await tester.tap(find.text('Server A Shows'));
       await tester.pumpAndSettle();
 
+      router.go('/home');
+      await tester.pumpAndSettle();
       final dialog = await _openPicker(tester);
       await tester.tap(_option(dialog, _b));
       await tester.pumpAndSettle();
 
-      expect(router.routeInformationProvider.value.uri.path, '/library');
+      expect(router.state.uri.path, '/home');
+      expect(
+        find.textContaining('Could not save or read local data.'),
+        findsOneWidget,
+      );
+      router.go('/library');
+      await tester.pumpAndSettle();
       expect(container.read(activeServerProvider), _a);
       expect(repository.items, [_a, _b]);
       expect(a.queries.last.viewId, 'second');
       expect(b.queries, isEmpty);
       expect(find.text('Server A feature'), findsOneWidget);
       expect(find.text('Server B feature'), findsNothing);
-      expect(
-        find.textContaining('Could not save or read local data.'),
-        findsOneWidget,
-      );
     },
   );
 
-  testWidgets('desktop full screen falls back to a single page action', (
+  testWidgets('full-screen desktop shows a single picker on home only', (
     tester,
   ) async {
     final repository = MemoryServerRepository()..items = [_a, _b];
-    await _pumpLibrary(tester, repository, {
+    final container = await _pumpLibrary(tester, repository, {
       'a': _WidgetClient(_a),
       'b': _WidgetClient(_b),
     }, fullScreen: true);
     expect(find.byType(DesktopTitleBar), findsNothing);
     final button = _key('library-server-switch');
+    expect(button, findsNothing);
+    container.read(routerProvider).go('/home');
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopTitleBar), findsNothing);
     expect(button, findsOneWidget);
-    expect(
-      find.ancestor(of: button, matching: find.byType(LibraryPage)),
-      findsOneWidget,
-    );
     await _openPicker(tester);
   });
 
-  testWidgets('single server action stays visible on home and settings', (
-    tester,
-  ) async {
+  testWidgets('single server action stays visible on home', (tester) async {
     final repository = MemoryServerRepository()..items = [_a];
     final container = await _pumpLibrary(tester, repository, {
       'a': _WidgetClient(_a),
     }, width: 390);
-    final router = container.read(routerProvider);
-    for (final route in ['/library', '/home', '/settings']) {
-      router.go(route);
-      await tester.pumpAndSettle();
-      final button = _key('library-server-switch');
-      expect(button, findsOneWidget);
-      expect(
-        find.descendant(of: button, matching: find.text(_a.name)),
-        findsOneWidget,
-      );
-      final dialog = await _openPicker(tester);
-      expect(tester.widget<FButton>(_option(dialog, _a)).selected, isTrue);
-      await tester.tap(_option(dialog, _a));
-      await tester.pumpAndSettle();
-      expect(dialog, findsNothing);
-      expect(repository.items, [_a]);
-    }
+    container.read(routerProvider).go('/home');
+    await tester.pumpAndSettle();
+    final button = _key('library-server-switch');
+    expect(button, findsOneWidget);
+    expect(
+      find.descendant(of: button, matching: find.text(_a.name)),
+      findsOneWidget,
+    );
+    final dialog = await _openPicker(tester);
+    expect(tester.widget<FButton>(_option(dialog, _a)).selected, isTrue);
+    await tester.tap(_option(dialog, _a));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(repository.items, [_a]);
   });
 
-  testWidgets('empty server action stays visible but disabled', (tester) async {
-    await _pumpLibrary(tester, MemoryServerRepository(), {}, width: 390);
+  testWidgets('empty home server action stays visible but disabled', (
+    tester,
+  ) async {
+    final container = await _pumpLibrary(
+      tester,
+      MemoryServerRepository(),
+      {},
+      width: 390,
+    );
+    container.read(routerProvider).go('/home');
+    await tester.pumpAndSettle();
     final button = _key('library-server-switch');
     expect(button, findsOneWidget);
     expect(tester.widget<FButton>(button).onPress, isNull);

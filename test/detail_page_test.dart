@@ -1458,19 +1458,14 @@ void main() {
       expect(bar.left, art.left);
       expect(bar.top, 0);
       expect(bar.bottom, lessThan(art.bottom));
+      expect(find.byKey(const ValueKey('library-server-switch')), findsNothing);
       if (desktop) {
         expect(mobileHeader, findsNothing);
         expect(bar.height, DesktopTitleBar.height);
         final title = find.byKey(const ValueKey('detail-title'));
-        final server = find.byKey(const ValueKey('library-server-switch'));
         expect(find.descendant(of: titleBar, matching: title), findsOneWidget);
         expect(tester.getCenter(_backButton).dy, bar.center.dy);
-        expect(tester.getCenter(server).dy, bar.center.dy);
         expect(tester.getSize(title).width, greaterThan(0));
-        expect(
-          tester.getRect(title).right,
-          lessThanOrEqualTo(tester.getRect(server).left),
-        );
         await tester.dragFrom(tester.getCenter(title), const Offset(45, 0));
         expect(window.drags, 1);
       }

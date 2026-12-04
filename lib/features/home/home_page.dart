@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/window/desktop_window.dart';
 import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/media_server_factory.dart';
 import '../../data/media_server/media_models.dart';
@@ -22,6 +23,7 @@ import '../detail/detail_page.dart';
 import '../detail/media_header.dart';
 import '../detail/played_status_button.dart';
 import '../library/library_providers.dart';
+import '../library/library_server_picker.dart';
 import '../player/player_route.dart';
 import 'home_providers.dart';
 
@@ -46,14 +48,7 @@ class HomePage extends ConsumerWidget {
           : PageHeading(
               l.home,
               hideTitleOnMobile: true,
-              action: FButton.icon(
-                key: const ValueKey('home-refresh'),
-                variant: .ghost,
-                size: .sm,
-                semanticsLabel: l.refresh,
-                onPress: () => refreshHome(ref),
-                child: const Icon(FLucideIcons.refreshCw),
-              ),
+              action: _HomeHeadingActions(onRefresh: () => refreshHome(ref)),
             ),
       slivers: [
         SliverToBoxAdapter(
@@ -151,6 +146,42 @@ class HomePage extends ConsumerWidget {
         children: [
           PosterWindowBackground(background: background),
           content,
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeHeadingActions extends ConsumerWidget {
+  const _HomeHeadingActions({required this.onRefresh});
+
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final window = ref.watch(desktopWindowProvider);
+    final mobile = isMobileLayout(context);
+    final hasShell = WindowPosterBackgroundScope.hasShell(context);
+    final refresh = FButton.icon(
+      key: const ValueKey('home-refresh'),
+      variant: .ghost,
+      size: .sm,
+      semanticsLabel: context.l10n.refresh,
+      onPress: onRefresh,
+      child: const Icon(FLucideIcons.refreshCw),
+    );
+    return ListenableBuilder(
+      listenable: window,
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!hasShell ||
+              (!mobile && (!window.available || window.fullScreen)))
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: const LibraryServerAction(compact: true),
+            ),
+          refresh,
         ],
       ),
     );
