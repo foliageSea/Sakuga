@@ -203,7 +203,8 @@ void main() {
         ServerProfile.fromJson(profile.toJson()).certificateFingerprint,
         canonical,
       );
-      expect(find.text('UGREEN Theater · alice'), findsOneWidget);
+      expect(profile.username, 'alice');
+      expect(find.text('UGREEN Theater · alice'), findsNothing);
 
       await tap('edit-server-row-${profile.id}');
       await tap('ugreen-relogin');

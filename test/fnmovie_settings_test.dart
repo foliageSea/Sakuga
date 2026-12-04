@@ -97,7 +97,8 @@ void main() {
       expect(profile.accessToken, 'token-1');
       expect(profile.userId, profile.id);
       expect(profile.toJson().values, isNot(contains('nas-secret')));
-      expect(find.text('fnOS Media · alice'), findsOneWidget);
+      expect(profile.username, 'alice');
+      expect(find.text('fnOS Media · alice'), findsNothing);
 
       await tap('edit-server-row-${profile.id}');
       await enter('server-password', 'new-secret');

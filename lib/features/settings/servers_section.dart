@@ -1174,7 +1174,10 @@ class _ServerTile extends StatelessWidget {
                   child: Row(
                     spacing: 18,
                     children: [
-                      ServerTypeIcon(type: server.type, size: 20),
+                      Semantics(
+                        label: serverTypeLabel(context, server.type),
+                        child: ServerTypeIcon(type: server.type, size: 20),
+                      ),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1186,13 +1189,6 @@ class _ServerTile extends StatelessWidget {
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),
-                            ),
-                            Text(
-                              '${serverTypeLabel(context, server.type)}'
-                              '${server.usesAccount ? ' · ${server.username}' : ''}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.theme.typography.body.sm,
                             ),
                             const SizedBox(height: 2),
                             Text(

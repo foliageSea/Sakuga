@@ -188,6 +188,22 @@ void main() {
     apiKey: 'legacy-key',
   );
 
+  testWidgets('narrow server row shows only its name and address', (
+    tester,
+  ) async {
+    final repo = MemoryServerRepository()..items = [_saved];
+    await _pump(tester, repo, _Auth());
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+
+    final row = _key('edit-server-row-${_saved.id}');
+    final labels = tester.widgetList<Text>(
+      find.descendant(of: row, matching: find.byType(Text)),
+    );
+    expect(labels.map((label) => label.data), [_saved.name, 'media.example']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('server rows display addresses without their schemes', (
     tester,
   ) async {
@@ -402,7 +418,8 @@ void main() {
     expect(repo.items.single.accessToken, 'new-token');
     expect(repo.items.single.userId, 'alice-id');
     expect(repo.items.single.apiKey, isEmpty);
-    expect(find.text('Jellyfin · alice'), findsOneWidget);
+    expect(repo.items.single.username, 'alice');
+    expect(find.text('Jellyfin · alice'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

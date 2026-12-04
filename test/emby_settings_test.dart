@@ -317,7 +317,8 @@ void main() {
     expect(repo.items.single.accessToken, 'new-token');
     expect(repo.items.single.userId, 'alice-id');
     expect(repo.items.single.apiKey, isEmpty);
-    expect(find.text('Emby · alice'), findsOneWidget);
+    expect(repo.items.single.username, 'alice');
+    expect(find.text('Emby · alice'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
