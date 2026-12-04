@@ -13,6 +13,48 @@ import 'package:sakuga/l10n/generated/app_localizations.dart';
 
 import 'fakes.dart';
 
+Future<void> _openSubtitleStyle(
+  WidgetTester tester,
+  MemorySettings repository,
+) async {
+  final container = ProviderContainer(
+    overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+  );
+  addTearDown(container.dispose);
+  final theme = createAppTheme(
+    const AppSettings(),
+    brightness: Brightness.dark,
+    touch: false,
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...FLocalizations.localizationsDelegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => FTheme(
+          data: theme,
+          child: FToaster(child: child!),
+        ),
+        home: Builder(
+          builder: (context) => Center(
+            child: FButton(
+              onPress: () => showSubtitleStyleDialog(context),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   test('ASS, SSA and bitmap subtitle tracks use native rendering', () {
     for (final codec in [
@@ -103,42 +145,7 @@ void main() {
     'subtitle style saves changes for the next session without a preview',
     (tester) async {
       final repository = MemorySettings();
-      final container = ProviderContainer(
-        overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
-      );
-      addTearDown(container.dispose);
-      final theme = createAppTheme(
-        const AppSettings(),
-        brightness: Brightness.dark,
-        touch: false,
-      );
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            locale: const Locale('en'),
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              ...FLocalizations.localizationsDelegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            builder: (context, child) => FTheme(
-              data: theme,
-              child: FToaster(child: child!),
-            ),
-            home: Builder(
-              builder: (context) => Center(
-                child: FButton(
-                  onPress: () => showSubtitleStyleDialog(context),
-                  child: const Text('Open'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+      await _openSubtitleStyle(tester, repository);
       expect(find.byType(SubtitleCaption), findsNothing);
       final fontSlider = tester.widget<PlayerSlider>(
         find.byKey(const ValueKey('subtitle-font-size')),
@@ -187,6 +194,31 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('subtitle style title stays fixed when the sliders scroll', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(455, 220);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _openSubtitleStyle(tester, MemorySettings());
+
+    final title = find.text('Subtitle style');
+    final titlePosition = tester.getTopLeft(title);
+    final shadowSlider = find.byKey(const ValueKey('subtitle-shadow-strength'));
+    final scrollable = find.descendant(
+      of: find.byType(FDialog),
+      matching: find.byType(Scrollable),
+    );
+    expect(shadowSlider.hitTestable(), findsNothing);
+    await tester.drag(scrollable, const Offset(0, -180));
+    await tester.pumpAndSettle();
+
+    expect(shadowSlider.hitTestable(), findsOneWidget);
+    expect(title.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(title), titlePosition);
+  });
 
   for (final aspect in [16 / 9, 4 / 3, 9 / 16]) {
     testWidgets(

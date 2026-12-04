@@ -263,62 +263,78 @@ class _SubtitleStyleSettingsState
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+          child: Text(
             l.subtitleStyle,
             style: context.theme.dialogStyle.titleTextStyle,
           ),
-          const SizedBox(height: 20),
-          Text('${l.fontSize} · ${_fontSize.round()}'),
-          const SizedBox(height: 8),
-          PlayerSlider(
-            inactiveColor: context.theme.colors.mutedForeground,
-            key: const ValueKey('subtitle-font-size'),
-            value: (_fontSize - 16) / 48,
-            tooltipBuilder: (value) => Text('${(16 + value * 48).round()}'),
-            onChange: (value) =>
-                setState(() => _fontSize = (16 + value * 48).roundToDouble()),
-            onEnd: (_) => _save(),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('${l.fontSize} · ${_fontSize.round()}'),
+                const SizedBox(height: 8),
+                PlayerSlider(
+                  inactiveColor: context.theme.colors.mutedForeground,
+                  key: const ValueKey('subtitle-font-size'),
+                  value: (_fontSize - 16) / 48,
+                  tooltipBuilder: (value) =>
+                      Text('${(16 + value * 48).round()}'),
+                  onChange: (value) => setState(
+                    () => _fontSize = (16 + value * 48).roundToDouble(),
+                  ),
+                  onEnd: (_) => _save(),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '${l.subtitleBackgroundOpacity} · ${(_opacity * 100).round()}%',
+                ),
+                const SizedBox(height: 8),
+                PlayerSlider(
+                  inactiveColor: context.theme.colors.mutedForeground,
+                  key: const ValueKey('subtitle-background-opacity'),
+                  value: _opacity,
+                  onChange: (value) => setState(() => _opacity = value),
+                  onEnd: (_) => _save(),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '${l.subtitleVerticalPosition} · ${(_verticalPosition * 100).round()}%',
+                ),
+                const SizedBox(height: 8),
+                PlayerSlider(
+                  inactiveColor: context.theme.colors.mutedForeground,
+                  key: const ValueKey('subtitle-vertical-position'),
+                  value: _verticalPosition,
+                  onChange: (value) =>
+                      setState(() => _verticalPosition = value),
+                  onEnd: (_) => _save(),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '${l.subtitleShadow} · ${(_shadowStrength * 100).round()}%',
+                ),
+                const SizedBox(height: 8),
+                PlayerSlider(
+                  inactiveColor: context.theme.colors.mutedForeground,
+                  key: const ValueKey('subtitle-shadow-strength'),
+                  value: _shadowStrength,
+                  onChange: (value) => setState(() => _shadowStrength = value),
+                  onEnd: (_) => _save(),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
-          Text('${l.subtitleBackgroundOpacity} · ${(_opacity * 100).round()}%'),
-          const SizedBox(height: 8),
-          PlayerSlider(
-            inactiveColor: context.theme.colors.mutedForeground,
-            key: const ValueKey('subtitle-background-opacity'),
-            value: _opacity,
-            onChange: (value) => setState(() => _opacity = value),
-            onEnd: (_) => _save(),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            '${l.subtitleVerticalPosition} · ${(_verticalPosition * 100).round()}%',
-          ),
-          const SizedBox(height: 8),
-          PlayerSlider(
-            inactiveColor: context.theme.colors.mutedForeground,
-            key: const ValueKey('subtitle-vertical-position'),
-            value: _verticalPosition,
-            onChange: (value) => setState(() => _verticalPosition = value),
-            onEnd: (_) => _save(),
-          ),
-          const SizedBox(height: 16),
-          Text('${l.subtitleShadow} · ${(_shadowStrength * 100).round()}%'),
-          const SizedBox(height: 8),
-          PlayerSlider(
-            inactiveColor: context.theme.colors.mutedForeground,
-            key: const ValueKey('subtitle-shadow-strength'),
-            value: _shadowStrength,
-            onChange: (value) => setState(() => _shadowStrength = value),
-            onEnd: (_) => _save(),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
