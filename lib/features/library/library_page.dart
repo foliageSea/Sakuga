@@ -206,9 +206,13 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final query = activeViewId == null
         ? null
         : _query(data.requireValue, activeViewId);
-    final viewSwitcher = activeViewId != null && _searchTerm.isEmpty
+    final viewSwitcher =
+        views != null &&
+            views.length > 1 &&
+            activeViewId != null &&
+            _searchTerm.isEmpty
         ? _LibraryViewSwitcher(
-            views: views!,
+            views: views,
             selectedId: activeViewId,
             onSelect: _selectView,
           )

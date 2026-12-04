@@ -36,6 +36,17 @@ const _server = ServerProfile(
   apiKey: 'test-key',
 );
 
+const _showsView = MediaLibrary(
+  id: 'view',
+  name: 'Shows',
+  type: MediaLibraryType.tvShows,
+);
+
+const _switchableViews = [
+  _showsView,
+  MediaLibrary(id: 'movies', name: 'Movies', type: MediaLibraryType.movies),
+];
+
 const _gridOverview =
     'A long synopsis that should fit in at most two lines instead of pushing surrounding media out of the list.';
 
@@ -174,15 +185,7 @@ Future<ProviderContainer> _pumpLibrary(
         (ref) async => LibraryData(
           client: client ?? FakeMediaServerClient(server: _server),
           userId: 'user-1',
-          views:
-              views ??
-              const [
-                MediaLibrary(
-                  id: 'view',
-                  name: 'Shows',
-                  type: MediaLibraryType.tvShows,
-                ),
-              ],
+          views: views ?? const [_showsView],
         ),
       ),
       playbackProgressRepositoryProvider.overrideWithValue(_Progress()),
@@ -226,6 +229,21 @@ Future<ProviderContainer> _pumpLibrary(
 }
 
 void main() {
+  for (final size in [const Size(493, 495), const Size(1280, 900)]) {
+    testWidgets('single library hides the switcher at width ${size.width}', (
+      tester,
+    ) async {
+      final client = _GenreClient();
+      await _pumpLibrary(tester, size, client: client, useRealItems: true);
+
+      expect(find.byKey(const ValueKey('library-view-switcher')), findsNothing);
+      expect(find.text('Shows'), findsNothing);
+      expect(find.text('All title 0'), findsOneWidget);
+      expect(client.requests.single.viewId, 'view');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final width in [327.0, 640.0, 1280.0]) {
     testWidgets('library uses one pill without a count at width $width', (
       tester,
@@ -636,7 +654,7 @@ void main() {
       tester,
     ) async {
       final client = _SearchClient();
-      await _pumpLibrary(tester, size, client: client);
+      await _pumpLibrary(tester, size, client: client, views: _switchableViews);
       final toggle = find.byKey(const ValueKey('library-toggle-filters'));
       expect(find.byKey(const ValueKey('library-search')), findsNothing);
       await tester.tap(toggle);
@@ -830,6 +848,7 @@ void main() {
       tester,
       size: const Size(1280, 900),
       client: _SearchClient(),
+      views: _switchableViews,
       loadItem: (id) async => _item(id, 0.7),
     );
     await tester.tap(find.byKey(const ValueKey('library-toggle-filters')));
@@ -910,7 +929,12 @@ void main() {
   testWidgets(
     'library scrolls inside the grid while keeping heading and view switcher pinned',
     (tester) async {
-      await _pumpLibrary(tester, const Size(1000, 560), items: _scrollItems());
+      await _pumpLibrary(
+        tester,
+        const Size(1000, 560),
+        items: _scrollItems(),
+        views: _switchableViews,
+      );
 
       final headingFinder = find.text('Library');
       final viewLabelFinder = find.text('Shows');
@@ -1339,7 +1363,6 @@ void main() {
       );
       final refreshButton = find.byKey(const ValueKey('library-refresh'));
       final backButton = find.byKey(const ValueKey('detail-back'));
-      final viewSwitcher = find.byKey(const ValueKey('library-view-switcher'));
       final rightCard = find.byKey(const ValueKey('library-mobile-card-b'));
 
       expect(headerTitle, findsOneWidget);
@@ -1368,7 +1391,7 @@ void main() {
       expect(sortRect.center.dy, closeTo(refreshRect.center.dy, 1));
       expect(filterRect.right, lessThan(sortRect.left));
       expect(sortRect.right, lessThan(refreshRect.left));
-      expect(refreshRect.bottom, lessThan(tester.getTopLeft(viewSwitcher).dy));
+      expect(refreshRect.bottom, lessThan(tester.getTopLeft(rightCard).dy));
 
       final search = find.byKey(const ValueKey('library-search'));
       expect(search, findsNothing);
@@ -1464,6 +1487,7 @@ Future<void> _pumpRoutedLibrary(
   required Size size,
   required FutureOr<MediaItem> Function(String itemId) loadItem,
   FakeMediaServerClient? client,
+  List<MediaLibrary> views = const [_showsView],
   List<MediaItem>? items,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -1496,13 +1520,7 @@ Future<void> _pumpRoutedLibrary(
         (ref) async => LibraryData(
           client: client ?? FakeMediaServerClient(server: _server),
           userId: 'user-1',
-          views: const [
-            MediaLibrary(
-              id: 'view',
-              name: 'Shows',
-              type: MediaLibraryType.tvShows,
-            ),
-          ],
+          views: views,
         ),
       ),
       libraryItemsProvider.overrideWith2(
