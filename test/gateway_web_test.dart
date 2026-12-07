@@ -338,6 +338,7 @@ void main() {
         paths.add(request.url.path);
         final body = jsonDecode(request.body) as Map;
         expect(body['name'], 'Media NAS');
+        expect(body['type'], 'emby');
         expect(body['baseUrl'], 'http://nas.invalid:8096');
         expect(body['username'], 'viewer');
         expect(body['password'], 'media password');
@@ -351,7 +352,7 @@ void main() {
         return json({
           'id': 'profile',
           'name': 'Media NAS',
-          'type': 'jellyfin',
+          'type': 'emby',
           'baseUrl': body['baseUrl'],
           'username': 'viewer',
           'authMode': 'account',
@@ -394,6 +395,19 @@ void main() {
     }
 
     await tap('add-server');
+    await tap('server-type');
+    expect(key('server-type-dialog'), findsOneWidget);
+    for (final type in MediaServerType.values) {
+      expect(key('pick-server-type-${type.name}'), findsOneWidget);
+    }
+    await tap('cancel-server-type');
+    expect(find.text('Jellyfin'), findsOneWidget);
+    await tap('server-type');
+    await tap('pick-server-type-emby');
+    expect(key('server-type-dialog'), findsNothing);
+    expect(find.text('Emby'), findsOneWidget);
+    expect(key('server-auth-method'), findsNothing);
+
     for (final (id, text) in [
       ('server-name', 'Media NAS'),
       ('server-url', 'http://nas.invalid:8096'),

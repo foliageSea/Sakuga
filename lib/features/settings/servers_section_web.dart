@@ -11,9 +11,9 @@ import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
-import '../../shared/server_brand.dart';
 import '../../shared/widgets.dart';
 import 'server_tile.dart';
+import 'server_type_field.dart';
 
 class ServersSection extends ConsumerStatefulWidget {
   const ServersSection({super.key});
@@ -496,32 +496,21 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
               fontWeight: FontWeight.w600,
             ),
           ),
-          FSelect<MediaServerType>.rich(
-            key: const ValueKey('server-type'),
-            label: Text(l.serverType),
-            enabled: !_busy,
-            format: (type) => serverTypeLabel(context, type),
-            control: .lifted(
-              value: _type,
-              onChange: (type) {
-                if (type == null || type == _type) return;
-                _password.clear();
-                _apiKey.clear();
-                _fingerprint.clear();
-                setState(() {
-                  _type = type;
-                  _account = true;
-                  _clearTest(users: true);
-                });
-              },
-            ),
-            children: [
-              for (final type in MediaServerType.values)
-                FSelectItem(
-                  title: Text(serverTypeLabel(context, type)),
-                  value: type,
-                ),
-            ],
+          ServerTypeField(
+            value: _type,
+            onChanged: _busy
+                ? null
+                : (type) {
+                    if (_busy || type == _type) return;
+                    _password.clear();
+                    _apiKey.clear();
+                    _fingerprint.clear();
+                    setState(() {
+                      _type = type;
+                      _account = true;
+                      _clearTest(users: true);
+                    });
+                  },
           ),
           if (_type == MediaServerType.jellyfin)
             FSelect<bool>.rich(

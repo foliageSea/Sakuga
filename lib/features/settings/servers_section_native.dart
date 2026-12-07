@@ -21,11 +21,11 @@ import '../../data/ugreen/ugreen_transport.dart';
 import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
-import '../../shared/server_brand.dart';
 import '../../shared/widgets.dart';
 import 'server_config_dialogs.dart';
 import 'server_config_files.dart';
 import 'server_tile.dart';
+import 'server_type_field.dart';
 
 final ugreenFingerprintProbeProvider =
     Provider<Future<String> Function(String)>(
@@ -395,22 +395,8 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     });
   }
 
-  Future<void> _selectServerType() async {
-    if (_busy) return;
-    FocusScope.of(context).unfocus();
-    final selected = await showFDialog<MediaServerType>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      builder: (context, style, animation) => FDialog(
-        key: const ValueKey('server-type-dialog'),
-        animation: animation,
-        semanticsLabel: context.l10n.serverType,
-        constraints: const BoxConstraints(minWidth: 280, maxWidth: 420),
-        builder: (context, style) => _ServerTypePicker(selected: _type),
-      ),
-    );
-    if (!mounted || selected == null || selected == _type) return;
+  void _selectServerType(MediaServerType selected) {
+    if (_busy || selected == _type) return;
     _type = selected;
     _changeAuthentication(true);
   }
@@ -771,22 +757,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
             ],
           ),
           const SizedBox(height: 16),
-          Text(l.serverType, style: context.theme.typography.body.sm),
-          const SizedBox(height: 4),
-          FButton(
-            key: const ValueKey('server-type'),
-            variant: .outline,
-            mainAxisAlignment: MainAxisAlignment.start,
-            onPress: _busy ? null : _selectServerType,
-            semanticsLabel:
-                '${l.serverType}: ${serverTypeLabel(context, _type)}',
-            prefix: ServerTypeIcon(type: _type, size: 20),
-            suffix: const Icon(FLucideIcons.chevronRight),
-            builder: responsiveButtonContent,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(serverTypeLabel(context, _type)),
-            ),
+          ServerTypeField(
+            value: _type,
+            onChanged: _busy ? null : _selectServerType,
           ),
           if (_type == MediaServerType.jellyfin) ...[
             const SizedBox(height: 12),
@@ -940,66 +913,6 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                 child: Text(l.save),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ServerTypePicker extends StatelessWidget {
-  const _ServerTypePicker({required this.selected});
-
-  final MediaServerType selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final theme = context.theme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l.serverType,
-            style: theme.typography.body.lg.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 16),
-          for (final type in MediaServerType.values) ...[
-            if (type != MediaServerType.values.first) const SizedBox(height: 8),
-            FButton(
-              key: ValueKey('pick-server-type-${type.name}'),
-              variant: type == selected ? .secondary : .outline,
-              size: .lg,
-              selected: type == selected,
-              mainAxisAlignment: MainAxisAlignment.start,
-              onPress: () => Navigator.of(context).pop(type),
-              prefix: ServerTypeIcon(type: type, size: 24),
-              suffix: type == selected
-                  ? Icon(FLucideIcons.check, color: theme.colors.primary)
-                  : null,
-              builder: responsiveButtonContent,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(serverTypeLabel(context, type)),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: FButton(
-              key: const ValueKey('cancel-server-type'),
-              variant: .ghost,
-              mainAxisSize: MainAxisSize.min,
-              builder: responsiveButtonContent,
-              onPress: () => Navigator.of(context).pop(),
-              child: Text(l.cancel),
-            ),
           ),
         ],
       ),
