@@ -22,11 +22,13 @@ const _certificateError = SecurityException(
 final class OutboundPolicy {
   OutboundPolicy({
     required Iterable<Uri> allowedOrigins,
+    bool allowWebAuthorization = false,
     bool allowLoopbackForTesting = false,
     Future<List<InternetAddress>> Function(String host)? lookupForTesting,
   }) : _allowed = Set.unmodifiable(
          allowedOrigins.map((uri) => _webOrigin(uri, originOnly: true)),
        ),
+       _allowWebAuthorization = allowWebAuthorization,
        _allowLoopback = allowLoopbackForTesting,
        _lookup = lookupForTesting ?? InternetAddress.lookup;
 
@@ -47,16 +49,43 @@ final class OutboundPolicy {
   };
 
   final Set<Uri> _allowed;
+  final _webAuthorized = <Uri>{};
+  final bool _allowWebAuthorization;
   final bool _allowLoopback;
   final Future<List<InternetAddress>> Function(String) _lookup;
 
-  Uri requireAllowed(Uri target, {Uri? origin}) {
+  bool get webAuthorizationEnabled =>
+      _allowWebAuthorization && _allowed.isEmpty;
+
+  bool _contains(Uri origin) =>
+      _allowed.contains(origin) ||
+      (webAuthorizationEnabled && _webAuthorized.contains(origin));
+
+  /// Returns the canonical origin that needs operator consent. Does not grant
+  /// access, resolve DNS, or make a connection.
+  Uri? originRequiringAuthorization(Uri target) {
+    final actual = _validatedOrigin(target);
+    if (_contains(actual)) return null;
+    if (!webAuthorizationEnabled) throw _outboundError;
+    return actual;
+  }
+
+  /// Check the destination after consent but before persisting the grant.
+  /// This performs DNS resolution only; requests still check and pin each dial.
+  Future<void> validateWebAuthorization(Uri origin) async {
+    if (!webAuthorizationEnabled) throw _outboundError;
+    await _resolveValidated(_validatedOrigin(origin, originOnly: true));
+  }
+
+  /// Only used for origins already committed to durable storage.
+  void activateWebAuthorization(Uri origin) {
+    if (!webAuthorizationEnabled) throw _outboundError;
+    _webAuthorized.add(_validatedOrigin(origin, originOnly: true));
+  }
+
+  Uri _validatedOrigin(Uri target, {bool originOnly = false}) {
     try {
-      final actual = _webOrigin(target);
-      if (!_allowed.contains(actual) ||
-          (origin != null && actual != _webOrigin(origin))) {
-        throw _outboundError;
-      }
+      final actual = _webOrigin(target, originOnly: originOnly);
       final literal = InternetAddress.tryParse(actual.host);
       if ((literal != null && !_allowedAddress(literal)) ||
           (_blockedNames.contains(actual.host) &&
@@ -64,10 +93,19 @@ final class OutboundPolicy {
           (actual.host.endsWith('.localhost') && !_allowLoopback)) {
         throw _outboundError;
       }
-      return target;
+      return actual;
     } on SecurityException {
       throw _outboundError;
     }
+  }
+
+  Uri requireAllowed(Uri target, {Uri? origin}) {
+    final actual = _validatedOrigin(target);
+    if (!_contains(actual) ||
+        (origin != null && actual != _validatedOrigin(origin))) {
+      throw _outboundError;
+    }
+    return target;
   }
 
   Uri redirectTarget(Uri from, String location, {required Uri origin}) {
@@ -87,8 +125,12 @@ final class OutboundPolicy {
   Future<InternetAddress> resolveAddress(Uri target, {Uri? origin}) async =>
       (await _resolve(target, origin: origin)).first;
 
-  Future<List<InternetAddress>> _resolve(Uri target, {Uri? origin}) async {
+  Future<List<InternetAddress>> _resolve(Uri target, {Uri? origin}) {
     requireAllowed(target, origin: origin);
+    return _resolveValidated(target);
+  }
+
+  Future<List<InternetAddress>> _resolveValidated(Uri target) async {
     final literal = InternetAddress.tryParse(target.host);
     if (literal != null) return [literal];
     try {

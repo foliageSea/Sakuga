@@ -91,12 +91,21 @@ class ServerDirectory {
     ResourceService resources,
   ) async {
     final saved = await store.loadAll('servers');
-    return ServerDirectory._(
+    final directory = ServerDirectory._(
       store,
       policy,
       resources,
       saved.map((id, value) => MapEntry(id, BoundServer.fromStorage(value))),
     );
+    if (policy.webAuthorizationEnabled) {
+      final savedOrigins = await store.loadAll(_originsNamespace);
+      for (final raw in savedOrigins.values) {
+        final origin = Uri.parse(raw);
+        policy.activateWebAuthorization(origin);
+        directory._authorizedOrigins.add(origin);
+      }
+    }
+    return directory;
   }
 
   final EncryptedStore _store;
@@ -104,7 +113,11 @@ class ServerDirectory {
   final ResourceService _resources;
   final Map<String, BoundServer> _servers;
   final _browsers = <String, AdapterScope>{};
+  static const _originsNamespace = 'authorizedOrigins';
+  static const _maxWebOrigins = 128;
+
   final _writes = SerialQueue();
+  final _authorizedOrigins = <Uri>{};
   int _verifications = 0;
 
   Future<T> _bounded<T>(Future<T> Function() operation) async {
@@ -224,6 +237,36 @@ class ServerDirectory {
       );
   }
 
+  Future<String?> authorizeOrigin(
+    JsonObject input, {
+    required void Function() checkOwner,
+  }) async {
+    checkOwner();
+    final type = _serverType(str(input, 'type'));
+    final target = Uri.parse(
+      _baseUrl(str(input, 'baseUrl', max: 2048) ?? '', type),
+    );
+    final confirmation = str(input, 'confirmedOrigin');
+    final origin = _policy.originRequiringAuthorization(target);
+    if (origin == null) return null;
+    final canonical = origin.toString();
+    if (confirmation == null) return canonical;
+    if (confirmation != canonical) throw ApiError.invalid;
+    await _bounded(() => _policy.validateWebAuthorization(origin));
+
+    return _writes.run(() async {
+      checkOwner();
+      if (_authorizedOrigins.contains(origin)) return null;
+      if (_authorizedOrigins.length >= _maxWebOrigins) {
+        throw const ApiError(429, 'rateLimited');
+      }
+      await _store.save(_originsNamespace, newToken(), canonical);
+      _policy.activateWebAuthorization(origin);
+      _authorizedOrigins.add(origin);
+      return null;
+    });
+  }
+
   Future<String> fingerprint(JsonObject input) => _bounded(() async {
     final url = normalizeUgreenBaseUrl(str(input, 'baseUrl', max: 2048) ?? '');
     final origin = Uri.parse(url);
@@ -318,11 +361,7 @@ class ServerDirectory {
   >
   _verify(JsonObject input, BoundServer? prior, {required bool test}) async {
     final previous = prior?.profile;
-    final typeName = str(input, 'type') ?? previous?.type.name;
-    final type = MediaServerType.values
-        .where((e) => e.name == typeName)
-        .firstOrNull;
-    if (type == null) throw ApiError.invalid;
+    final type = _serverType(str(input, 'type') ?? previous?.type.name);
     final baseUrl = _baseUrl(
       str(input, 'baseUrl', max: 2048) ?? previous?.baseUrl ?? '',
       type,
@@ -472,6 +511,10 @@ class ServerDirectory {
       dio.close(force: true);
     }
   }
+
+  static MediaServerType _serverType(String? name) =>
+      MediaServerType.values.where((type) => type.name == name).firstOrNull ??
+      (throw ApiError.invalid);
 
   static String _baseUrl(String raw, MediaServerType type) {
     if (type == MediaServerType.ugreen) return normalizeUgreenBaseUrl(raw);

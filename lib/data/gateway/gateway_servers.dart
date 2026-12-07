@@ -123,6 +123,29 @@ class GatewayServerDirectory {
     }
   }
 
+  /// Returns the exact origin to confirm, or null when already authorized.
+  Future<String?> authorize({
+    required String baseUrl,
+    required MediaServerType type,
+    String? confirmedOrigin,
+  }) async {
+    final result = await api.request(
+      'POST',
+      ['servers', 'authorize'],
+      body: {
+        'baseUrl': baseUrl,
+        'type': type.name,
+        'confirmedOrigin': ?confirmedOrigin,
+      },
+    );
+    if (result case {'origin': null}) return null;
+    if (result case {'origin': final String origin}
+        when confirmedOrigin == null && origin.isNotEmpty) {
+      return origin;
+    }
+    throw const GatewayFailure('invalidData');
+  }
+
   Future<List<MediaUser>> test(
     GatewayServerDraft draft, {
     GatewayServerRecord? existing,

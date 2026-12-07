@@ -27,7 +27,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webConnectionNotAllowed =>
-      'This server origin is not approved. Check the gateway’s allowed origins.';
+      'The gateway blocks this server address. Check the URL and the gateway’s network policy.';
+
+  @override
+  String get webAuthorizeOriginTitle => 'Allow this server origin?';
+
+  @override
+  String get webAuthorizeOriginBody =>
+      'Allow the gateway to connect to this origin now and in the future. Continue only if you recognize and trust it.';
+
+  @override
+  String get webAuthorizeOriginAllow => 'Allow origin';
 
   @override
   String get webServerConflict =>

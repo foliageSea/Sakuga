@@ -25,7 +25,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webSignInRateLimited => '尝试次数过多，请稍后再试。';
 
   @override
-  String get webConnectionNotAllowed => '此服务器地址不在允许列表中，请检查网关的部署配置。';
+  String get webConnectionNotAllowed => '网关阻止了此服务器地址。请检查网址和网关的网络访问策略。';
+
+  @override
+  String get webAuthorizeOriginTitle => '允许访问此服务器来源？';
+
+  @override
+  String get webAuthorizeOriginBody => '允许网关现在及以后连接到此来源。请仅在确认并信任此来源时继续。';
+
+  @override
+  String get webAuthorizeOriginAllow => '允许此来源';
 
   @override
   String get webServerConflict => '服务器配置已更改，请重新打开编辑窗口再试。';

@@ -21,10 +21,121 @@ Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。
 | --- | --- |
 | Android 8.0+（arm64-v8a） | 下载 `.apk` 并安装。若旧版 APK 使用不同的签名，不能直接覆盖；先[备份服务器配置](docs/servers.md)，再卸载旧版并安装。 |
 | macOS 13+（Apple Silicon） | 打开 `.dmg`，把 Sakuga 拖到「应用程序」。当前打包流程不做 Developer ID 签名或 Apple 公证，下载的应用可能受到 Gatekeeper 限制。 |
-| Web（自托管） | [用 Docker Compose 部署](docs/web.md)，再通过浏览器访问；无须安装客户端。现有旧版部署请先看[升级步骤](docs/web.md#从旧版部署升级)。 |
+| Web（自托管） | [用 Docker 或 Docker Compose 部署](#web-自托管)，再通过浏览器访问；无须安装客户端。现有旧版部署请先看[升级步骤](docs/web.md#从旧版部署升级)。 |
 | Windows 10/11（x64） | 有 `-setup.exe` 时可按提示安装（不需要管理员权限）；也可以解压整个 ZIP 后运行 `Sakuga.exe`，不要单独移动 EXE。libmpv 已随包提供；若系统提示缺少运行库，请安装[微软官方 Visual C++ Redistributable（x64）](https://aka.ms/vc14/vc_redist.x64.exe)。当前安装包和便携包未签名，可能触发 SmartScreen 提示。 |
 
 Linux 仅用于[本地开发与验证](docs/development.md)，不提供正式安装包。
+
+## Web 自托管
+
+直接从 GHCR 拉取 Sakuga Web 镜像，**无需克隆仓库或构建镜像**。镜像支持 Linux AMD64 / ARM64；从 [GitHub Packages](https://github.com/foliageSea?tab=packages&repo_name=sakuga) 选择 `ghcr.io/foliagesea/sakuga` 已发布的标签替换下文的 `vX.Y.Z`（没有 `latest`）。若镜像包为私有，请先用有读取权限的账号执行 `docker login ghcr.io`。**已部署旧版的用户**请先看[升级步骤](docs/web.md#从旧版部署升级)，不要重新生成密码和密钥。
+
+### 1. 准备部署目录
+
+在部署主机安装 Docker Engine 或 Docker Desktop 和 OpenSSL（使用 Compose 还需 Compose v2）。以下命令仅在首次部署时执行：
+
+```sh
+mkdir -p sakuga && cd sakuga && (
+  set -eu
+  umask 077
+  mkdir -m 700 secrets
+  openssl rand -base64 32 > secrets/storage.key
+  openssl rand -hex 24 > secrets/site.password
+  chmod 0444 secrets/storage.key secrets/site.password
+)
+```
+
+在同一目录创建 `.env`，把镜像标签替换为实际值。**使用支持网页授权的镜像版本时**，`SAKUGA_ALLOWED_ORIGINS` 可以留空或省略，无需预先填写媒体服务器地址：
+
+```dotenv
+SAKUGA_IMAGE_TAG=vX.Y.Z
+SAKUGA_ALLOWED_ORIGINS=
+```
+
+旧镜像仍需要非空白名单才能连接上游。如需由部署者锁定可访问的地址，也请设置非空的 `SAKUGA_ALLOWED_ORIGINS`（例如 `http://192.168.1.22:8096,https://emby.example.net`）启用严格模式：只允许列出的 origin，网页不能放宽白名单。每项只填协议、主机和端口，不带路径，多项用逗号分隔。
+
+### 2. 启动容器（二选一）
+
+#### Docker Compose（推荐）
+
+将以下内容保存为同一目录下的 `compose.yaml`：
+
+```yaml
+name: sakuga
+
+services:
+  sakuga:
+    image: ghcr.io/foliagesea/sakuga:${SAKUGA_IMAGE_TAG:?Set SAKUGA_IMAGE_TAG in .env}
+    ports:
+      - "127.0.0.1:${SAKUGA_WEB_PORT:-8080}:8080"
+    environment:
+      SAKUGA_HOST: 0.0.0.0
+      SAKUGA_PORT: "8080"
+      SAKUGA_LOG_LEVEL: "${SAKUGA_LOG_LEVEL:-INFO}"
+      SAKUGA_DATA_DIR: /var/lib/sakuga
+      SAKUGA_KEY_FILE: /run/secrets/sakuga_key
+      SAKUGA_PASSWORD_FILE: /run/secrets/sakuga_password
+      SAKUGA_PUBLIC_ORIGIN: "${SAKUGA_PUBLIC_ORIGIN:-http://127.0.0.1:${SAKUGA_WEB_PORT:-8080}}"
+      SAKUGA_ALLOWED_ORIGINS: "${SAKUGA_ALLOWED_ORIGINS:-}"
+    secrets: [sakuga_key, sakuga_password]
+    volumes:
+      - sakuga_data:/var/lib/sakuga
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  sakuga_data:
+
+secrets:
+  sakuga_key:
+    file: "./secrets/storage.key"
+  sakuga_password:
+    file: "./secrets/site.password"
+```
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+#### Docker CLI
+
+在部署目录执行以下命令。不需要创建 Compose 配置：
+
+```sh
+. ./.env
+image="ghcr.io/foliagesea/sakuga:$SAKUGA_IMAGE_TAG"
+docker pull "$image"
+docker run -d --name sakuga --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  -e SAKUGA_HOST=0.0.0.0 -e SAKUGA_PORT=8080 \
+  -e SAKUGA_PUBLIC_ORIGIN=http://127.0.0.1:8080 \
+  -e SAKUGA_ALLOWED_ORIGINS="${SAKUGA_ALLOWED_ORIGINS:-}" \
+  -e SAKUGA_DATA_DIR=/var/lib/sakuga \
+  -e SAKUGA_KEY_FILE=/run/secrets/sakuga_key \
+  -e SAKUGA_PASSWORD_FILE=/run/secrets/sakuga_password \
+  --mount type=volume,src=sakuga_data,dst=/var/lib/sakuga \
+  --mount "type=bind,src=$PWD/secrets/storage.key,dst=/run/secrets/sakuga_key,readonly" \
+  --mount "type=bind,src=$PWD/secrets/site.password,dst=/run/secrets/sakuga_password,readonly" \
+  "$image"
+```
+
+### 3. 验证与登录
+
+1. 运行 `curl -fsS http://127.0.0.1:8080/api/v1/health` 检查网关是否就绪。启动失败可用 `docker compose logs --tail=100 sakuga` 或 `docker logs --tail=100 sakuga` 排查。
+2. 在部署主机的浏览器打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，用 `secrets/site.password` 中的站点密码登录，再到「设置 → 服务器」添加媒体服务器。
+3. `SAKUGA_ALLOWED_ORIGINS` 未设置或留空时，测试尚未授权的服务器会先显示要授权的精确 origin（协议、主机和端口）。核对并确认后，网关会先持久化授权，再测试连接，无需改配置或重启。
+
+默认模式下，任何持有共享站点密码的人都能授权新地址，因此只应与可信用户共享密码。授权不会解除对敏感地址和其他出站请求的限制，详见 [Web 自托管指南](docs/web.md#上游地址与-https)。
+
+默认只将端口发布到部署主机的回环地址。若需从其他设备访问，请在部署主机配置 HTTPS 反向代理，并将 `SAKUGA_PUBLIC_ORIGIN` 设为浏览器实际访问的地址（Compose 在 `.env` 中设置，Docker CLI 修改 `-e` 参数）；不要直接对外开放 HTTP 端口。
+
+更新时，修改 `.env` 中的镜像标签后重新拉取。Compose 再执行 `docker compose up -d --wait`；Docker CLI 先用 `docker stop sakuga` 和 `docker rm sakuga` 移除旧容器，再用新镜像执行上述 `docker run`。保留原数据卷和 `secrets/`，不要重新初始化或执行 `docker compose down -v`。配置、备份和旧版迁移详见 [Web 自托管指南](docs/web.md)。
 
 ## 连接媒体服务器
 

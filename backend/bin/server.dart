@@ -45,12 +45,16 @@ Future<void> main(List<String> args) async {
     final webRoot = env['SAKUGA_WEB_ROOT'];
     final host = env['SAKUGA_HOST'] ?? '0.0.0.0';
     final dataDir = env['SAKUGA_DATA_DIR'] ?? '/var/lib/sakuga';
-    final configuredOrigins = (env['SAKUGA_ALLOWED_ORIGINS'] ?? '')
+    final originsSetting = (env['SAKUGA_ALLOWED_ORIGINS'] ?? '').trim();
+    final configuredOrigins = originsSetting
         .split(',')
         .map((origin) => origin.trim())
         .where((origin) => origin.isNotEmpty)
         .map(Uri.parse);
-    final policy = OutboundPolicy(allowedOrigins: configuredOrigins);
+    final policy = OutboundPolicy(
+      allowedOrigins: configuredOrigins,
+      allowWebAuthorization: originsSetting.isEmpty,
+    );
     stage = _StartupStage.webRoot;
     final web = webRoot == null ? null : await WebHost.open(webRoot);
     stage = _StartupStage.authentication;

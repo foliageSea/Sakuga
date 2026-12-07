@@ -131,8 +131,26 @@ abstract class AppLocalizations {
   /// No description provided for @webConnectionNotAllowed.
   ///
   /// In en, this message translates to:
-  /// **'This server origin is not approved. Check the gateway’s allowed origins.'**
+  /// **'The gateway blocks this server address. Check the URL and the gateway’s network policy.'**
   String get webConnectionNotAllowed;
+
+  /// No description provided for @webAuthorizeOriginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow this server origin?'**
+  String get webAuthorizeOriginTitle;
+
+  /// No description provided for @webAuthorizeOriginBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the gateway to connect to this origin now and in the future. Continue only if you recognize and trust it.'**
+  String get webAuthorizeOriginBody;
+
+  /// No description provided for @webAuthorizeOriginAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow origin'**
+  String get webAuthorizeOriginAllow;
 
   /// No description provided for @webServerConflict.
   ///

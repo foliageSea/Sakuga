@@ -422,8 +422,17 @@ void main() {
     expect(find.text('That site password was not accepted.'), findsOneWidget);
   });
 
-  testWidgets('Web connection test does not save until Save is pressed', (
-    tester,
+  Finder key(String id) => find.byKey(ValueKey(id));
+
+  Future<void> tap(WidgetTester tester, String id) async {
+    await tester.ensureVisible(key(id));
+    await tester.tap(key(id));
+    await tester.pumpAndSettle();
+  }
+
+  Future<GatewayServerDirectory> openServers(
+    WidgetTester tester,
+    GatewayApi gateway,
   ) async {
     tester.view.physicalSize = const Size(1100, 1000);
     tester.view.devicePixelRatio = 1;
@@ -433,37 +442,7 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
-    final paths = <String>[];
-    final directory = GatewayServerDirectory(
-      api((request) async {
-        paths.add(request.url.path);
-        final body = jsonDecode(request.body) as Map;
-        expect(body['name'], 'Media NAS');
-        expect(body['type'], 'emby');
-        expect(body['baseUrl'], 'http://nas.invalid:8096');
-        expect(body['username'], 'viewer');
-        expect(body['password'], 'media password');
-        if (request.url.path.endsWith('/test')) {
-          return json({
-            'users': [
-              {'id': 'viewer', 'name': 'Viewer'},
-            ],
-          });
-        }
-        return json({
-          'id': 'profile',
-          'name': 'Media NAS',
-          'type': 'emby',
-          'baseUrl': body['baseUrl'],
-          'username': 'viewer',
-          'authMode': 'account',
-          'revision': 1,
-          'configured': true,
-          'userId': 'viewer',
-        }, 201);
-      }),
-      SharedPreferencesAsync(),
-    );
+    final directory = GatewayServerDirectory(gateway, SharedPreferencesAsync());
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -488,23 +467,68 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    Finder key(String id) => find.byKey(ValueKey(id));
-    Future<void> tap(String id) async {
-      await tester.ensureVisible(key(id));
-      await tester.tap(key(id));
-      await tester.pumpAndSettle();
-    }
+    return directory;
+  }
 
-    await tap('add-server');
-    await tap('server-type');
+  testWidgets('Web Test and Save honor the exact origin confirmation', (
+    tester,
+  ) async {
+    const baseUrl = 'http://nas.invalid:8096';
+    const origin = 'http://canonical-nas.invalid:8096';
+    const authorize = '/api/v1/servers/authorize';
+    final paths = <String>[];
+    var authorized = false;
+    final gateway = api((request) async {
+      paths.add(request.url.path);
+      final body = jsonDecode(request.body) as Map;
+      if (request.url.path == authorize) {
+        expect(request.method, 'POST');
+        final confirmation = body['confirmedOrigin'];
+        expect(body, {
+          'baseUrl': baseUrl,
+          'type': 'emby',
+          if (confirmation != null) 'confirmedOrigin': origin,
+        });
+        if (confirmation != null) authorized = true;
+        return json({'origin': authorized ? null : origin});
+      }
+      expect(authorized, isTrue);
+      expect(body['name'], 'Media NAS');
+      expect(body['type'], 'emby');
+      expect(body['baseUrl'], 'http://nas.invalid:8096');
+      expect(body['username'], 'viewer');
+      expect(body['password'], 'media password');
+      if (request.url.path.endsWith('/test')) {
+        return json({
+          'users': [
+            {'id': 'viewer', 'name': 'Viewer'},
+          ],
+        });
+      }
+      return json({
+        'id': 'profile',
+        'name': 'Media NAS',
+        'type': 'emby',
+        'baseUrl': body['baseUrl'],
+        'username': 'viewer',
+        'authMode': 'account',
+        'revision': 1,
+        'configured': true,
+        'userId': 'viewer',
+      }, 201);
+    });
+    final directory = await openServers(tester, gateway);
+
+    await tap(tester, 'add-server');
+    await tap(tester, 'server-type');
     expect(key('server-type-dialog'), findsOneWidget);
     for (final type in MediaServerType.values) {
       expect(key('pick-server-type-${type.name}'), findsOneWidget);
     }
-    await tap('cancel-server-type');
+    await tap(tester, 'cancel-server-type');
     expect(find.text('Jellyfin'), findsOneWidget);
-    await tap('server-type');
-    await tap('pick-server-type-emby');
+    await tap(tester, 'server-type');
+    await tap(tester, 'pick-server-type-emby');
     expect(key('server-type-dialog'), findsNothing);
     expect(find.text('Emby'), findsOneWidget);
     expect(key('server-auth-method'), findsNothing);
@@ -521,13 +545,102 @@ void main() {
       );
       await tester.pump();
     }
-    await tap('test-server');
-    expect(paths, ['/api/v1/servers/test']);
+    await tap(tester, 'save-server');
+    expect(find.text(origin), findsOneWidget);
+    expect(paths, [authorize]);
+    await tap(tester, 'cancel-server-origin');
+    expect(paths, [authorize]);
+    expect(key('save-server'), findsOneWidget);
+
+    await tap(tester, 'test-server');
+    expect(find.text(origin), findsOneWidget);
+    await tap(tester, 'cancel-server-origin');
+    expect(paths, [authorize, authorize]);
+    expect(find.text('Connected'), findsNothing);
+
+    await tap(tester, 'test-server');
+    expect(find.text(origin), findsOneWidget);
+    expect(paths, [authorize, authorize, authorize]);
+    await tap(tester, 'confirm-server-origin');
+    expect(paths, [
+      authorize,
+      authorize,
+      authorize,
+      authorize,
+      '/api/v1/servers/test',
+    ]);
     expect(find.text('Connected'), findsOneWidget);
-    await tap('save-server');
-    expect(paths, ['/api/v1/servers/test', '/api/v1/servers']);
+    await tap(tester, 'save-server');
+    expect(paths, [
+      authorize,
+      authorize,
+      authorize,
+      authorize,
+      '/api/v1/servers/test',
+      authorize,
+      '/api/v1/servers',
+    ]);
     expect(key('save-server'), findsNothing);
     expect(directory.recordFor('profile')!.profile.accessToken, isEmpty);
+  });
+
+  testWidgets('Ugreen fingerprint waits for origin approval', (tester) async {
+    const baseUrl = 'https://nas.invalid:9443/';
+    const origin = 'https://nas.invalid:9443';
+    const authorize = '/api/v1/servers/authorize';
+    const fingerprint = '/api/v1/servers/fingerprint';
+    final paths = <String>[];
+    var approved = false;
+    var forbidden = true;
+    final gateway = api((request) async {
+      paths.add(request.url.path);
+      final body = jsonDecode(request.body) as Map;
+      if (request.url.path == authorize) {
+        expect(body, {
+          'baseUrl': baseUrl,
+          'type': 'ugreen',
+          if (body.containsKey('confirmedOrigin')) 'confirmedOrigin': origin,
+        });
+        if (forbidden) return json({'error': 'forbidden'}, 403);
+        if (body.containsKey('confirmedOrigin')) approved = true;
+        return json({'origin': approved ? null : origin});
+      }
+      expect(request.url.path, fingerprint);
+      expect(body, {'baseUrl': baseUrl});
+      expect(approved, isTrue);
+      return json({'fingerprint': 'CA:FE'});
+    });
+    await openServers(tester, gateway);
+    await tap(tester, 'add-server');
+    await tap(tester, 'server-type');
+    await tap(tester, 'pick-server-type-ugreen');
+    await tester.enterText(
+      find.descendant(
+        of: key('server-url'),
+        matching: find.byType(EditableText),
+      ),
+      baseUrl,
+    );
+    await tester.pump();
+
+    await tap(tester, 'ugreen-fetch-fingerprint');
+    expect(
+      find.textContaining('The gateway blocks this server address'),
+      findsOneWidget,
+    );
+    expect(key('confirm-server-origin'), findsNothing);
+    expect(paths, [authorize]);
+
+    forbidden = false;
+    await tap(tester, 'ugreen-fetch-fingerprint');
+    expect(find.text(origin), findsOneWidget);
+    await tap(tester, 'cancel-server-origin');
+    expect(paths, [authorize, authorize]);
+
+    await tap(tester, 'ugreen-fetch-fingerprint');
+    await tap(tester, 'confirm-server-origin');
+    expect(paths, [authorize, authorize, authorize, authorize, fingerprint]);
+    expect(find.text('CA:FE'), findsOneWidget);
   });
 
   test('late 401 cannot sign a user out of a newer session', () async {

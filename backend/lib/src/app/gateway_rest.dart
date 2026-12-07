@@ -173,7 +173,8 @@ String _loggedRestPath(List<String>? path) => switch (path) {
   ['auth', final action && ('session' || 'login' || 'logout')] =>
     'auth/$action',
   ['servers'] => 'servers',
-  ['servers', final action && ('test' || 'fingerprint')] => 'servers/$action',
+  ['servers', final action && ('authorize' || 'test' || 'fingerprint')] =>
+    'servers/$action',
   ['servers', _] => 'servers/:serverId',
   [
     'servers',

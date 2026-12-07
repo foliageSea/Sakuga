@@ -370,6 +370,81 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
     );
   }
 
+  // Mounted alone is not enough: a dismissed editor can stay mounted during
+  // its exit animation. Do not advance the handshake from that route.
+  bool get _editorIsCurrent => ModalRoute.of(context)?.isCurrent == true;
+
+  Future<bool> _authorize(
+    GatewayServerDirectory directory, {
+    required String baseUrl,
+    required MediaServerType type,
+  }) async {
+    final origin = await directory.authorize(baseUrl: baseUrl, type: type);
+    if (!mounted || !_editorIsCurrent) return false;
+    if (origin == null) return true;
+
+    final l = context.l10n;
+    final confirmed = await showFDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        animation: animation,
+        builder: (context, style) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
+            spacing: 12,
+            children: [
+              Text(
+                l.webAuthorizeOriginTitle,
+                style: context.theme.typography.body.lg.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(l.webAuthorizeOriginBody),
+              Text(
+                origin,
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(fontFamily: 'monospace'),
+              ),
+              Wrap(
+                alignment: .end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FButton(
+                    key: const ValueKey('cancel-server-origin'),
+                    variant: .ghost,
+                    mainAxisSize: .min,
+                    builder: responsiveButtonContent,
+                    onPress: () => Navigator.of(context).pop(false),
+                    child: Text(l.cancel),
+                  ),
+                  FButton(
+                    key: const ValueKey('confirm-server-origin'),
+                    mainAxisSize: .min,
+                    builder: responsiveButtonContent,
+                    onPress: () => Navigator.of(context).pop(true),
+                    child: Text(l.webAuthorizeOriginAllow),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted || !_editorIsCurrent) return false;
+    await directory.authorize(
+      baseUrl: baseUrl,
+      type: type,
+      confirmedOrigin: origin,
+    );
+    return true;
+  }
+
   Future<void> _submit({required bool save}) async {
     if (_busy) return;
     final draft = _draft(save: save);
@@ -380,14 +455,20 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       _clearTest();
     });
     try {
+      final authorized = await _authorize(
+        directory,
+        baseUrl: draft.baseUrl,
+        type: draft.type,
+      );
+      if (!mounted || !authorized || !_editorIsCurrent) return;
       if (save) {
         await directory.save(draft, existing: widget.existing);
-        if (mounted) Navigator.of(context).pop(true);
+        if (mounted && _editorIsCurrent) Navigator.of(context).pop(true);
       } else {
         final users = await directory.test(draft, existing: widget.existing);
         if (!mounted) return;
         setState(() {
-          if (!_account) {
+          if (!draft.accountMode) {
             _users = users;
             // Never silently bind a powerful API key to the first (often
             // administrator) account returned by Jellyfin.
@@ -413,15 +494,23 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
   }
 
   Future<void> _readFingerprint() async {
-    if (_busy || _url.text.trim().isEmpty) return;
+    final baseUrl = _url.text.trim();
+    final type = _type;
+    if (_busy || type != MediaServerType.ugreen || baseUrl.isEmpty) return;
     final directory = ref.read(gatewayServerDirectoryProvider);
     setState(() {
       _busy = true;
       _clearTest();
     });
     try {
-      final fingerprint = await directory.fingerprint(_url.text.trim());
-      if (!mounted) return;
+      final authorized = await _authorize(
+        directory,
+        baseUrl: baseUrl,
+        type: type,
+      );
+      if (!mounted || !authorized || !_editorIsCurrent) return;
+      final fingerprint = await directory.fingerprint(baseUrl);
+      if (!mounted || !_editorIsCurrent) return;
       final l = context.l10n;
       final verified = await showFDialog<bool>(
         context: context,

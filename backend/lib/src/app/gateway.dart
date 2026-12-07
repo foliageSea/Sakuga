@@ -176,6 +176,12 @@ class Gateway {
           invalidate: _playback.revokeServer,
         );
         return _restResponse(201, saved.toPublicJson());
+      case ['servers', 'authorize'] when method == 'POST':
+        final origin = await _directory.authorizeOrigin(
+          await _readRestJson(shelfRequest),
+          checkOwner: checkOwner,
+        );
+        return _restResponse(200, {'origin': origin});
       case ['servers', 'test'] when method == 'POST':
         final users = await _directory.test(
           await _readRestJson(shelfRequest),

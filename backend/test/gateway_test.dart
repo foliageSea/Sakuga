@@ -453,6 +453,180 @@ void main() {
     expect(record.stackTrace, isNull);
   });
 
+  group('POST servers/authorize', () {
+    test('requires a session and a valid site Origin', () async {
+      await app.useWebAuthorization();
+      final data = {
+        'type': 'jellyfin',
+        'baseUrl': app.namedUpstreamUrl,
+        'confirmedOrigin': app.namedUpstreamUrl,
+      };
+      final unauthenticated = await app.api('POST', 'servers/authorize', data);
+      expect(unauthenticated.status, 401);
+      expect(unauthenticated.json, {'error': 'siteAuth'});
+      await app.login();
+      final wrongOrigin = await app.api(
+        'POST',
+        'servers/authorize',
+        data,
+        'http://other.example',
+      );
+      expect(wrongOrigin.status, 403);
+      expect(wrongOrigin.json, {'error': 'forbidden'});
+      final prompt = await app.api(
+        'POST',
+        'servers/authorize',
+        {...data}..remove('confirmedOrigin'),
+      );
+      expect(prompt.json, {'origin': app.namedUpstreamUrl});
+      expect(app.lookups, isEmpty);
+      expect(app.upstreamRequests, 0);
+    });
+
+    test(
+      'prompts, then grants only matching consent and persists it encrypted',
+      () async {
+        await app.useWebAuthorization();
+        await app.login();
+        final canonical = app.namedUpstreamUrl;
+        final data = {
+          'type': 'jellyfin',
+          'baseUrl': 'http://MEDIA.fixture.test:${app.upstream.port}/jellyfin/',
+        };
+        final probeInput = app.input()
+          ..remove('userId')
+          ..['baseUrl'] = canonical;
+
+        final prompt = await app.api('POST', 'servers/authorize', data);
+        expect(prompt.status, 200);
+        expect(prompt.json, {'origin': canonical});
+        expect(app.lookups, isEmpty);
+        expect(app.upstreamRequests, 0);
+        final blockedProbe = await app.api('POST', 'servers/test', probeInput);
+        expect(blockedProbe.status, 502);
+        expect(blockedProbe.json, {'error': 'forbidden'});
+
+        final mismatch = await app.api('POST', 'servers/authorize', {
+          ...data,
+          'confirmedOrigin': 'https://media.fixture.test:${app.upstream.port}',
+        });
+        expect(mismatch.status, 400);
+        expect(mismatch.json, {'error': 'invalidData'});
+        final stillBlocked = await app.api('POST', 'servers/test', probeInput);
+        expect(stillBlocked.status, 502);
+        expect(stillBlocked.json, {'error': 'forbidden'});
+        expect(app.lookups, isEmpty);
+        expect(app.upstreamRequests, 0);
+
+        final confirmed = await app.api('POST', 'servers/authorize', {
+          ...data,
+          'confirmedOrigin': canonical,
+        });
+        expect(confirmed.status, 200);
+        expect(confirmed.json, {'origin': null});
+        expect(app.upstreamRequests, 0);
+
+        final firstProbe = await app.api('POST', 'servers/test', probeInput);
+        expect(firstProbe.status, 200, reason: firstProbe.raw);
+        expect((firstProbe.json as Map)['users'], hasLength(2));
+        expect(app.upstreamRequests, greaterThan(0));
+
+        await app.restart();
+        // Inspect the closed and reopened database, without relying on the
+        // consent table's namespace or choice of record keys.
+        final rawDb = latin1.decode(await File(app.file('db')).readAsBytes());
+        expect(rawDb, isNot(contains(canonical)));
+        expect(rawDb, isNot(contains('media.fixture.test')));
+        await app.login();
+        final saved = await app.api('POST', 'servers/authorize', data);
+        expect(saved.status, 200);
+        expect(saved.json, {'origin': null});
+        final secondProbe = await app.api('POST', 'servers/test', probeInput);
+        expect(secondProbe.status, 200, reason: secondProbe.raw);
+
+        // Reopen the same store with a new, strict policy and no origins.
+        app.createPolicy = () => OutboundPolicy(
+          allowedOrigins: [],
+          allowLoopbackForTesting: true,
+          lookupForTesting: app.lookup,
+        );
+        await app.restart();
+        await app.login();
+        final calls = app.upstreamRequests;
+        final lookups = app.lookups.length;
+        final strict = await app.api('POST', 'servers/authorize', {
+          ...data,
+          'confirmedOrigin': canonical,
+        });
+        expect(strict.status, 502);
+        expect(strict.json, {'error': 'forbidden'});
+        final strictProbe = await app.api('POST', 'servers/test', probeInput);
+        expect(strictProbe.status, 502);
+        expect(strictProbe.json, {'error': 'forbidden'});
+        expect(app.upstreamRequests, calls);
+        expect(app.lookups, hasLength(lookups));
+      },
+    );
+
+    test(
+      'strict default permits listed origins but rejects new origins',
+      () async {
+        await app.login();
+        final listed = await app.api('POST', 'servers/authorize', {
+          'type': 'jellyfin',
+          'baseUrl': app.upstreamUrl,
+        });
+        expect(listed.status, 200);
+        expect(listed.json, {'origin': null});
+        final unlisted = await app.api('POST', 'servers/authorize', {
+          'type': 'jellyfin',
+          'baseUrl': app.namedUpstreamUrl,
+        });
+        expect(unlisted.status, 502);
+        expect(unlisted.json, {'error': 'forbidden'});
+        expect(app.lookups, isEmpty);
+        expect(app.upstreamRequests, 0);
+      },
+    );
+
+    test('automatic mode refuses sensitive destinations even with consent', () async {
+      await app.useWebAuthorization(allowLoopback: false);
+      await app.login();
+      for (final target in [
+        'http://localhost',
+        app.upstreamUrl,
+        'http://169.254.169.254',
+        'http://metadata.google.internal',
+      ]) {
+        for (final confirmed in [false, true]) {
+          final reply = await app.api('POST', 'servers/authorize', {
+            'type': 'jellyfin',
+            'baseUrl': target,
+            if (confirmed) 'confirmedOrigin': target,
+          });
+          expect(reply.status, 502, reason: target);
+          expect(reply.json, {'error': 'forbidden'});
+        }
+      }
+      expect(app.lookups, isEmpty);
+
+      // The unconfirmed call intentionally does not resolve DNS. Confirmation
+      // must still reject a name that resolves to loopback in production mode.
+      final data = {'type': 'jellyfin', 'baseUrl': app.namedUpstreamUrl};
+      final denied = await app.api('POST', 'servers/authorize', {
+        ...data,
+        'confirmedOrigin': app.namedUpstreamUrl,
+      });
+      expect(denied.status, 502);
+      expect(denied.json, {'error': 'forbidden'});
+      expect(app.lookups, ['media.fixture.test']);
+      expect((await app.api('POST', 'servers/authorize', data)).json, {
+        'origin': app.namedUpstreamUrl,
+      });
+      expect(app.upstreamRequests, 0);
+    });
+  });
+
   test(
     'verify user binding and fence stale or identity-changing writes',
     () async {
@@ -992,6 +1166,9 @@ class Fixture {
   Future<void> Function(String?)? beforeCleanup;
   final updated = <int>[];
   Uri? extraOrigin;
+  OutboundPolicy Function()? createPolicy;
+  final lookups = <String>[];
+  int upstreamRequests = 0;
   String? boundUser;
   Map? pInfo;
   String? cookie;
@@ -1002,6 +1179,7 @@ class Fixture {
   late HttpServer server;
 
   String get upstreamUrl => 'http://127.0.0.1:${upstream.port}';
+  String get namedUpstreamUrl => 'http://media.fixture.test:${upstream.port}';
   String file(String name) => '${dir.path}/$name';
 
   static Future<Fixture> open() async {
@@ -1027,13 +1205,13 @@ class Fixture {
       publicOrigin: Uri.parse(origin),
       clockForTesting: authClock,
     );
-    final policy = OutboundPolicy(
-      allowedOrigins: [Uri.parse(upstreamUrl), ?extraOrigin],
-      allowLoopbackForTesting: true,
-      lookupForTesting: (host) async => host == 'media.fixture.test'
-          ? [InternetAddress.loopbackIPv4]
-          : InternetAddress.lookup(host),
-    );
+    final policy =
+        createPolicy?.call() ??
+        OutboundPolicy(
+          allowedOrigins: [Uri.parse(upstreamUrl), ?extraOrigin],
+          allowLoopbackForTesting: true,
+          lookupForTesting: lookup,
+        );
     gateway = await Gateway.open(
       auth: auth,
       store: store,
@@ -1044,6 +1222,23 @@ class Fixture {
     );
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen(gateway.handle);
+  }
+
+  Future<List<InternetAddress>> lookup(String host) async {
+    lookups.add(host);
+    return host == 'media.fixture.test'
+        ? [InternetAddress.loopbackIPv4]
+        : InternetAddress.lookup(host);
+  }
+
+  Future<void> useWebAuthorization({bool allowLoopback = true}) async {
+    createPolicy = () => OutboundPolicy(
+      allowedOrigins: [],
+      allowWebAuthorization: true,
+      allowLoopbackForTesting: allowLoopback,
+      lookupForTesting: lookup,
+    );
+    await restart();
   }
 
   Future<void> stop() async {
@@ -1176,6 +1371,7 @@ class Fixture {
   }
 
   Future<void> handleUpstream(HttpRequest request) async {
+    upstreamRequests++;
     final fullPath = request.uri.path;
     final path = fullPath.startsWith('/emby/')
         ? fullPath.substring(5)

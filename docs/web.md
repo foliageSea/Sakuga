@@ -12,11 +12,10 @@ Sakuga Web 使用一个 Docker 镜像和一个容器（Compose 服务 `sakuga`�
 
 到 [仓库的 Packages 页面](https://github.com/foliageSea?tab=packages&repo_name=sakuga)选择 `ghcr.io/foliagesea/sakuga` 已发布的标签。该镜像同时提供 Linux AMD64 / ARM64，必须指定标签，没有 `latest`。请使用支持单容器的 [Compose 配置](../compose.yaml)及其 [GHCR 覆盖文件](../compose.ghcr.yaml)；旧版仅发布到两个旧包的标签不能直接用于新镜像。
 
-运行以下命令（使用 Docker Compose **v2.24.4+**）。把示例中的 `vX.Y.Z` 和媒体服务器地址换成实际值：
+运行以下命令（使用 Docker Compose **v2.24.4+**）。把示例中的 `vX.Y.Z` 换成实际标签。网页授权需要支持该功能的镜像版本；旧镜像仍需要预先设置非空的 `SAKUGA_ALLOWED_ORIGINS` 才能连接上游：
 
 ```sh
 sh deploy/init-secrets.sh
-export SAKUGA_ALLOWED_ORIGINS='https://jellyfin.example.net,http://192.168.1.22:8096'
 export SAKUGA_IMAGE_TAG='vX.Y.Z'
 docker compose -f compose.yaml -f compose.ghcr.yaml pull
 docker compose -f compose.yaml -f compose.ghcr.yaml up --no-build -d --wait
@@ -30,19 +29,22 @@ docker compose -f compose.yaml -f compose.ghcr.yaml up --no-build -d --wait
 
 ```sh
 sh deploy/init-secrets.sh
-export SAKUGA_ALLOWED_ORIGINS='https://jellyfin.example.net,http://192.168.1.22:8096'
 docker compose up --build -d --wait
 ```
 
 ### 登录与验证
 
-两种部署方式都可以用 `curl -fsS http://127.0.0.1:8080/api/v1/health` 检查就绪状态（修改过端口时请替换）。把示例地址改成实际的上游 origin；也可以先不设置白名单，启动后仍可登录，但不能配置媒体服务器。使用浏览器打开 **http://127.0.0.1:8080**，以秘密目录中的 `site.password`（默认 `deploy/secrets/site.password`）内的一行密码登录，再从「设置 → 服务器」添加媒体服务器，按所选类型输入账号、密码或 API Key。默认站点 origin 是 `127.0.0.1` 而不是 `localhost`。如端口冲突，启动前可设置 `SAKUGA_WEB_PORT=18080`，再访问相应端口。
+两种部署方式都可以用 `curl -fsS http://127.0.0.1:8080/api/v1/health` 检查就绪状态（修改过端口时请替换）。使用浏览器打开 **http://127.0.0.1:8080**，以秘密目录中的 `site.password`（默认 `deploy/secrets/site.password`）内的一行密码登录，再从「设置 → 服务器」添加媒体服务器，按所选类型输入账号、密码或 API Key。默认站点 origin 是 `127.0.0.1` 而不是 `localhost`。如端口冲突，启动前可设置 `SAKUGA_WEB_PORT=18080`，再访问相应端口。
 
-此版采用**单站点密码、单共享权限域**，没有注册、独立用户、管理员/只读角色或独立观看进度空间。拿到站点密码的人能管理网关上的媒体服务器配置和观看内容；只在自己或互相信任的人之间共享。不同家庭/权限组须各自部署；使用独立的 Compose 项目名（`docker compose -p <名称>`）、密码、加密密钥、卷和 origin。给网关配置权限最小的上游账号，不要复用站点密码。
+`SAKUGA_ALLOWED_ORIGINS` 未设置或留空时，添加服务器并测试连接，如果该地址尚未授权，网页会显示要授权的精确 origin（协议、主机和端口）。核对并确认后，网关先将授权持久化到数据卷，再测试连接，无需改部署配置或重启。授权是站点级的，独立于单个服务器条目；删除服务器条目不会撤销授权。如果需要限制网关访问的地址，设置非空的 `SAKUGA_ALLOWED_ORIGINS` 启用严格模式：只允许部署者列出的 origin，网页不能添加例外。
+
+此版采用**单站点密码、单共享权限域**，没有注册、独立用户、管理员/只读角色或独立观看进度空间。拿到站点密码的人能管理网关上的媒体服务器配置和观看内容；在默认模式下还可以授权新地址。因此只应自己使用，或与可信用户共享站点密码。不同家庭/权限组须各自部署；使用独立的 Compose 项目名（`docker compose -p <名称>`）、密码、加密密钥、卷和 origin。给网关配置权限最小的上游账号，不要复用站点密码。
 
 ## 从旧版部署升级
 
 Compose 服务名从 `backend` 改为 `sakuga`，项目名、镜像名、端口和数据卷名不变。无论旧版是单容器 `backend`，还是 `web`（Nginx）加 `backend` 的双容器，都要先停止旧服务再切换。Compose 不会按新服务名自动替换旧容器。
+
+注意：升级后，未设置或留空的 `SAKUGA_ALLOWED_ORIGINS` 不再表示拒绝所有上游，而是允许已登录用户在网页确认后授权新 origin。若要由部署者限定可访问的媒体服务器，请在升级时配置非空白名单。严格模式不使用网页保存的授权；如果从严格模式切换到网页授权模式，原白名单中的地址不会自动授权，可在网页编辑对应服务器并测试连接。
 
 1. **确认项目并备份。** 沿用原 Compose 项目名（未自定义时为 `sakuga`），确认旧网关挂载的数据卷（通常为 `<项目名>_sakuga_data`），停写后备份或使用 SQLite 一致性备份。保留原环境配置、秘密目录、站点密码、`storage.key` 和旧版 Compose 文件及对应镜像。**不要重新初始化秘密或运行 `docker compose down -v`。**
 2. **更新覆盖配置并准备镜像。** 自定义 Compose 文件中的服务键从 `backend:` 改为 `sakuga:`，更新使用旧服务名的运维命令；如果反向代理通过 Docker 网络访问 `backend:8080` 或 `web:8080`，将目标改为 `sakuga:8080`。通过宿主机回环地址访问的反向代理不用改。用新版 Compose 文件执行 `config`，确认仍引用原数据卷、秘密、端口、站点 origin 和上游白名单；源码部署先 `build sakuga`，GHCR 部署先 `pull sakuga`。各命令都带上原项目名、环境文件及更新后的覆盖配置。
@@ -71,9 +73,9 @@ Compose 服务名从 `backend` 改为 `sakuga`，项目名、镜像名、端口�
 | --- | --- |
 | `SAKUGA_WEB_PORT` | `8080`，只发布在宿主机 IPv4 回环（`127.0.0.1`），映射到容器的 `8080`。页面、API 和媒体共用此端口。 |
 | `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。必须与浏览器实际访问的 scheme、主机及端口一致；不要填路径。HTTPS 时使用 Secure 会话 Cookie。 |
-| `SAKUGA_ALLOWED_ORIGINS` | 默认空，拒绝访问所有上游。逗号分隔精确的 scheme、主机及端口；不支持通配符。媒体服务器部署在子路径下时，白名单只填 origin，UI 中填完整服务地址。 |
+| `SAKUGA_ALLOWED_ORIGINS` | 未设置或留空（默认）：在网页确认后授权精确 origin。非空：严格模式，只允许部署者指定的 origin，网页不能放宽；例如 `https://jellyfin.example.net,http://192.168.1.22:8096`。用逗号分隔，每项只填协议、主机和端口，不带路径，不支持通配符。媒体服务器部署在子路径下时，在网页填写完整服务地址。 |
 | `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。站点口令 `site.password` 和存储密钥 `storage.key` 只读挂载到运行中的容器，不参与镜像构建，也不会作为 Web 静态文件提供。 |
-| `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存 SQLite 数据（含加密的上游凭据）及站点数据。 |
+| `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存 SQLite 数据（含加密的上游凭据）及站点数据，包括网页确认的 origin 授权。 |
 
 镜像内的 `SAKUGA_WEB_ROOT=/opt/sakuga/web` 指向随镜像构建的静态文件。使用 Compose 部署时无须在宿主机设置此变量，也不要把数据卷或秘密挂载到静态目录下。
 
@@ -81,8 +83,8 @@ Compose 服务名从 `backend` 改为 `sakuga`，项目名、镜像名、端口�
 
 ### 上游地址与 HTTPS
 
-- 网关容器必须能解析并访问白名单中的媒体服务器。允许明确配置的普通 LAN 地址；回环、链路本地、云元数据及其他特殊地址不允许作为上游，`localhost` 在容器里也不是宿主机。请配置媒体服务器最终地址，尤其是飞牛影视的 HTTPS 地址；网关不会跨 origin 跟随重定向（包括 HTTP 到 HTTPS 的升级）。DNS 解析及连接也受地址策略约束。不要为了连接一个服务而放宽到不相关的 origin。
-- 对上游优先用受信任证书的 HTTPS。内网 HTTP 会以明文在网关与上游之间传输认证信息，仅在受信任隔离网络显式使用。绿联的自签名证书按[服务器指南](servers.md)核验叶证书 SHA-256 指纹后配置；这不会绕过地址白名单。不要关闭 TLS 验证以绕过证书错误。
+- 网关容器必须能解析并访问已授权的媒体服务器。默认模式与严格模式都继续执行出站地址限制：允许已授权的普通 LAN 地址；回环、链路本地、云元数据及其他特殊地址不允许作为上游，`localhost` 在容器里也不是宿主机。请配置媒体服务器最终地址，尤其是飞牛影视的 HTTPS 地址；网关不会跨 origin 跟随重定向（包括 HTTP 到 HTTPS 的升级）。DNS 解析及连接也受地址策略约束。不要为了连接一个服务而放宽到不相关的 origin。
+- 对上游优先用受信任证书的 HTTPS。内网 HTTP 会以明文在网关与上游之间传输认证信息，仅在受信任隔离网络显式使用。绿联的自签名证书按[服务器指南](servers.md)核验叶证书 SHA-256 指纹后配置；这不会绕过 origin 授权或出站限制。不要关闭 TLS 验证以绕过证书错误。
 - 非本机浏览器使用时，把可信的 HTTPS 反向代理放在同一宿主机，指向 `http://127.0.0.1:8080`，设置 `SAKUGA_PUBLIC_ORIGIN=https://sakuga.example.net`。代理整个站点（包括 `/api/v1/` 和 `/media/`）；保留浏览器的 Host / Origin、Cookie、Range、响应状态和长度，不应为 API 或媒体启用响应缓冲、错误页改写或共享缓存，也不要记录含媒体能力令牌的路径/查询。只发布 HTTPS，HTTP 重定向到 HTTPS。不要直接将 Sakuga 的 HTTP 端口公开到局域网或互联网。
 - `GET /api/v1/health` 是不需登录的就绪探针，不表示上游媒体服务器正常。其它 API 和媒体响应不进入浏览器/共享 HTTP 缓存；没有应用 Service Worker。静态启动文件和 Flutter engine 使用稳定 URL，需重新验证；仅版本化 hls.js 文件为长期缓存。
 
