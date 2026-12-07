@@ -74,3 +74,14 @@ tool/release.sh 0.1.6
 - `Sakuga-版本-构建号-windows-x64.zip`
 
 失败时在 Actions 重跑失败任务，不要重打标签。若已有标签未触发构建，可在 **Release → Run workflow** 输入该标签；标签须包含当前构建所需的 Windows 安装器和 Android 签名迁移，不适用于给旧版本补发安装包。
+
+## Web：Docker 镜像
+
+[Docker Images 工作流](../.github/workflows/docker.yml)独立于原生应用发行。推送与源码版本一致的 `vX.Y.Z` 标签后，会分别构建 Linux AMD64 / ARM64 的前端和后端镜像，并向 GitHub Container Registry（GitHub Packages）发布：
+
+- `ghcr.io/foliagesea/sakuga-web`：Flutter Web 和 Nginx。
+- `ghcr.io/foliagesea/sakuga-backend`：Dart 媒体网关。
+
+发布标签包括 `vX.Y.Z` 和 `sha-<完整提交 SHA>`，不发布 `latest`。若某个镜像发布失败，重跑失败的任务；部署前确认两个包都有同一标签。在 **Docker Images → Run workflow** 中可选择分支或标签做构建验证（默认不上传），也可选择默认分支并勾选 `publish_snapshot`，将两个镜像发布为 `sha-<完整提交 SHA>`，方便提前部署验证。
+
+工作流用内置 `GITHUB_TOKEN` 写入 GHCR，无须另外配置发布密钥。如果镜像包已存在且曾手动创建，需在包设置里授权本仓库的 Actions 写入；若要支持匿名拉取，还需在 GitHub Packages 中将两个包设为公开。镜像部署命令见 [Web 自托管](web.md#使用-github-packages-镜像)。

@@ -6,7 +6,27 @@ Sakuga Web 由两个容器组成：Nginx 提供 Flutter JavaScript release 页�
 
 ## 第一次启动
 
-需要 Docker Engine / Docker Desktop、Compose v2（`docker compose`）、OpenSSL 与足够的构建空间。首次构建会从 Docker Hub、Flutter、pub.dev、GitHub、npm 和 Google Fonts 下载依赖；运行时启动不需要外部 CDN。确认在项目根目录后执行：
+需要 Docker Engine / Docker Desktop、Docker Compose v2 和 OpenSSL。可使用 GitHub Packages 预构建镜像，也可从源码构建。两种方式都只在**首次部署**时生成站点口令和独立的存储密钥。
+
+### 使用 GitHub Packages 镜像
+
+到 [仓库的 Packages 页面](https://github.com/foliageSea?tab=packages&repo_name=sakuga)选择一个已发布的标签。前端和后端镜像分别为 `ghcr.io/foliagesea/sakuga-web` 和 `ghcr.io/foliagesea/sakuga-backend`，均提供 Linux AMD64 / ARM64。两个服务必须使用同一个标签，没有 `latest`。
+
+运行以下命令（使用 Docker Compose **v2.24.4+**）。把示例中的 `vX.Y.Z` 和媒体服务器地址换成实际值：
+
+```sh
+sh deploy/init-secrets.sh
+export SAKUGA_ALLOWED_ORIGINS='https://jellyfin.example.net,http://192.168.1.22:8096'
+export SAKUGA_IMAGE_TAG='vX.Y.Z'
+docker compose -f compose.yaml -f compose.ghcr.yaml pull
+docker compose -f compose.yaml -f compose.ghcr.yaml up --no-build -d --wait
+```
+
+私有镜像须先用有包读取权限的账号登录 `ghcr.io`（例如使用带 `read:packages` 的 GitHub PAT classic）；首次发布的新包默认可能是私有的。使用 fork 的镜像时，把 `SAKUGA_IMAGE_REPOSITORY` 设为小写的 `ghcr.io/<owner>/<repository>`，不含 `-web`、`-backend` 或标签。更新时改为新的标签再执行 `pull` 和 `up`，不要重新生成密钥。发布约定见 [GitHub 镜像发布](release.md#webdocker-镜像)。
+
+### 从源码构建
+
+首次构建会从 Docker Hub、Flutter、pub.dev、GitHub、npm 和 Google Fonts 下载依赖；启动后不依赖 CDN。在项目根目录执行：
 
 ```sh
 sh deploy/init-secrets.sh
@@ -29,7 +49,7 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 | `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。两个文件只读挂载到后端，Nginx 和前端构建均看不到。 |
 | `sakuga_data` | Compose 命名卷，挂载到后端 `/var/lib/sakuga`；保存 SQLite 数据（含加密的上游凭据）及站点数据。 |
 
-初始化器只创建新目录，不覆盖旧秘密。默认目录权限为 `0700`、内含两个文件为 `0444`，使本机只有目录所有者可进入，且容器内非 root 用户（UID/GID 10001）能读取单文件挂载。Linux Compose 本地文件秘密通常不支持 uid/gid 映射；若更改权限或使用 ACL、rootless Docker／用户命名空间，需自己确保后端 UID 可读。不要将目录或秘密放进共享路径、Git、镜像或跟踪日志。 `storage.key` 是单独生成的、经 Base64 编码的 32 字节随机密钥，**不是**站点密码。备份时停写或使用 SQLite 一致性备份，并将卷和对应的密钥安全保存；丢失密钥无法解密上游凭据。工作目录下的 `docker compose down` 保留卷； `docker compose down -v` 删除卷。更新用 `docker compose up --build -d --wait`。
+初始化器只创建新目录，不覆盖旧秘密。默认目录权限为 `0700`、内含两个文件为 `0444`，使本机只有目录所有者可进入，且容器内非 root 用户（UID/GID 10001）能读取单文件挂载。Linux Compose 本地文件秘密通常不支持 uid/gid 映射；若更改权限或使用 ACL、rootless Docker／用户命名空间，需自己确保后端 UID 可读。不要将目录或秘密放进共享路径、Git、镜像或跟踪日志。 `storage.key` 是单独生成的、经 Base64 编码的 32 字节随机密钥，**不是**站点密码。备份时停写或使用 SQLite 一致性备份，并将卷和对应的密钥安全保存；丢失密钥无法解密上游凭据。工作目录下的 `docker compose down` 保留卷； `docker compose down -v` 删除卷。源码部署更新用 `docker compose up --build -d --wait`；镜像部署按上面的 GHCR 步骤更新。
 
 ### 上游地址与 HTTPS
 

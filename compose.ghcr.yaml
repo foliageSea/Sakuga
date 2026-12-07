@@ -1,0 +1,9 @@
+# Use the same published tag for both images: docker compose -f compose.yaml
+# -f compose.ghcr.yaml up --no-build -d --wait
+services:
+  web:
+    build: !reset null
+    image: ${SAKUGA_IMAGE_REPOSITORY:-ghcr.io/foliagesea/sakuga}-web:${SAKUGA_IMAGE_TAG:?Set SAKUGA_IMAGE_TAG to a published tag}
+  backend:
+    build: !reset null
+    image: ${SAKUGA_IMAGE_REPOSITORY:-ghcr.io/foliagesea/sakuga}-backend:${SAKUGA_IMAGE_TAG:?Set SAKUGA_IMAGE_TAG to a published tag}
