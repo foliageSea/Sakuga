@@ -1,8 +1,7 @@
 name: sakuga
 
 services:
-  # Keep the existing service name for deployments with network overrides.
-  backend:
+  sakuga:
     image: sakuga:latest
     build:
       context: .

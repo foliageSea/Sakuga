@@ -21,7 +21,7 @@ Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。
 | --- | --- |
 | Android 8.0+（arm64-v8a） | 下载 `.apk` 并安装。若旧版 APK 使用不同的签名，不能直接覆盖；先[备份服务器配置](docs/servers.md)，再卸载旧版并安装。 |
 | macOS 13+（Apple Silicon） | 打开 `.dmg`，把 Sakuga 拖到「应用程序」。当前打包流程不做 Developer ID 签名或 Apple 公证，下载的应用可能受到 Gatekeeper 限制。 |
-| Web（自托管） | [用 Docker Compose 部署](docs/web.md)，再通过浏览器访问；无须安装客户端。现有双容器部署请先看[升级步骤](docs/web.md#从旧版双容器部署升级)。 |
+| Web（自托管） | [用 Docker Compose 部署](docs/web.md)，再通过浏览器访问；无须安装客户端。现有旧版部署请先看[升级步骤](docs/web.md#从旧版部署升级)。 |
 | Windows 10/11（x64） | 有 `-setup.exe` 时可按提示安装（不需要管理员权限）；也可以解压整个 ZIP 后运行 `Sakuga.exe`，不要单独移动 EXE。libmpv 已随包提供；若系统提示缺少运行库，请安装[微软官方 Visual C++ Redistributable（x64）](https://aka.ms/vc14/vc_redist.x64.exe)。当前安装包和便携包未签名，可能触发 SmartScreen 提示。 |
 
 Linux 仅用于[本地开发与验证](docs/development.md)，不提供正式安装包。

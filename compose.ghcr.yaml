@@ -1,5 +1,5 @@
 # Set SAKUGA_IMAGE_TAG to a published tag (there is no latest tag).
 services:
-  backend:
+  sakuga:
     build: !reset null
     image: ${SAKUGA_IMAGE_REPOSITORY:-ghcr.io/foliagesea/sakuga}:${SAKUGA_IMAGE_TAG:?Set SAKUGA_IMAGE_TAG to a published tag}
