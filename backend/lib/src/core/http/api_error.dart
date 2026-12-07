@@ -6,7 +6,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:sakuga_media/core/app_exception.dart';
 
-import 'security.dart';
+import '../security/security.dart';
 
 class ApiError implements Exception {
   const ApiError(this.status, this.code);
@@ -16,6 +16,9 @@ class ApiError implements Exception {
   static const conflict = ApiError(409, 'conflict');
   static const unsupported = ApiError(400, 'unsupported');
   static const siteAuth = ApiError(401, 'siteAuth');
+  static const unexpected = ApiError._unexpected();
+
+  const ApiError._unexpected() : status = 500, code = 'server';
 
   final int status;
   final String code;
@@ -82,32 +85,12 @@ class ApiError implements Exception {
       SocketException() || HttpException() => const ApiError(502, 'network'),
       UnsupportedError() => unsupported,
       FormatException() => invalid,
-      _ => const ApiError(500, 'server'),
+      _ => unexpected,
     };
   }
 }
 
 typedef JsonObject = Map<String, dynamic>;
-
-Future<JsonObject> readJson(HttpRequest request) async {
-  const maximum = 16 * 1024;
-  if (request.contentLength > maximum) {
-    throw const ApiError(413, 'invalidData');
-  }
-  if (request.headers.contentType?.mimeType != 'application/json') {
-    throw const ApiError(415, 'invalidData');
-  }
-  final bytes = <int>[];
-  await for (final block in request.timeout(const Duration(seconds: 10))) {
-    if (bytes.length + block.length > maximum) {
-      throw const ApiError(413, 'invalidData');
-    }
-    bytes.addAll(block);
-  }
-  final data = jsonDecode(utf8.decode(bytes));
-  if (data is! JsonObject) throw ApiError.invalid;
-  return data;
-}
 
 String? str(JsonObject body, String key, {int max = 512}) {
   final value = body[key];

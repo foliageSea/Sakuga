@@ -89,6 +89,14 @@ docker compose up --build -d --wait
 - 非本机浏览器使用时，把可信的 HTTPS 反向代理放在同一宿主机，指向 `http://127.0.0.1:8080`，设置 `SAKUGA_PUBLIC_ORIGIN=https://sakuga.example.net`。代理整个站点（包括 `/api/v1/` 和 `/media/`）；保留浏览器的 Host / Origin、Cookie、Range、响应状态和长度，不应为 API 或媒体启用响应缓冲、错误页改写或共享缓存，也不要记录含媒体能力令牌的路径/查询。只发布 HTTPS，HTTP 重定向到 HTTPS。不要直接将 Sakuga 的 HTTP 端口公开到局域网或互联网。
 - `GET /api/v1/health` 是不需登录的就绪探针，不表示上游媒体服务器正常。其它 API 和媒体响应不进入浏览器/共享 HTTP 缓存；没有应用 Service Worker。静态启动文件和 Flutter engine 使用稳定 URL，需重新验证；仅版本化 hls.js 文件为长期缓存。
 
+## 排查后端问题
+
+用 `docker compose logs --tail=100 backend` 查看近期日志（镜像部署使用相同的 Compose 配置参数）。API 请求日志使用 Shelf 的 `时间 耗时 方法 [状态码] /路由类别` 格式；其他日志使用 `级别: 时间: [组件] [文件:行] 消息`。两者都由容器收集，不写应用日志文件。如果查看工具显示了两个时间，关闭其 Docker 时间戳选项（命令行不加 `--timestamps`），即可只看应用时间。
+
+`SAKUGA_LOG_LEVEL` 默认为 `INFO`，可设为 `FINE`（增加 API 请求摘要和媒体取消信息）、`WARNING` 或 `SEVERE`。成功的健康探针、静态文件和媒体请求不记录。媒体传输开始后出错，客户端可能仍看到原先的 `200` 或 `206`；此时请查看 `Media` 组件日志。同类媒体告警限频，日志行数不代表故障次数。
+
+后端不记录原始请求路径、查询、头、请求体或未经处理的异常。反向代理也不要记录包含令牌的媒体路径或查询。
+
 ## 浏览器和媒体限制
 
 已在 Chromium 上做端到端验证。Safari（含 iOS）和 Firefox 未实测，可按浏览器媒体能力尝试。播放器优先用原生 HLS（例如 Safari），没有原生 HLS 时使用镜像附带的 hls.js 和 MSE。浏览器/系统必须支持视频编码和音频轨道，通常选择 **H.264 + AAC / MP4 或 HLS** 最稳妥。HEVC、AV1、HDR、DTS、TrueHD、多声道音频和 MKV 支持因浏览器、系统与硬件而异；能看见媒体条目不表示能解码。进入播放器后默认暂停，点击左下角的播放键开始。

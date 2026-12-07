@@ -67,12 +67,46 @@ void _protect(HttpResponse response) {
   response.headers.set('referrer-policy', 'no-referrer');
 }
 
+enum _MediaPhase { open, validate, read, stream, write }
+
+enum _MediaOutcome {
+  upstream_failure,
+  invalid_content,
+  browser_disconnect,
+  revoked,
+}
+
 class _Transfer {
+  _Transfer(this.startedAt);
+
+  final Duration startedAt;
+  _MediaPhase phase = _MediaPhase.open;
+  (_MediaPhase, _MediaOutcome)? event;
   HttpClient? client;
   _Upstream? upstream;
   Socket? downstream;
   bool cancelled = false;
   bool started = false;
+
+  void record(_MediaOutcome outcome, {_MediaPhase? phase}) {
+    event ??= (phase ?? this.phase, outcome);
+  }
+
+  void recordFailure() => record(switch (phase) {
+    _MediaPhase.open ||
+    _MediaPhase.read ||
+    _MediaPhase.stream => _MediaOutcome.upstream_failure,
+    _MediaPhase.validate => _MediaOutcome.invalid_content,
+    _MediaPhase.write => _MediaOutcome.browser_disconnect,
+  });
+
+  void abort(_MediaOutcome outcome, {_MediaPhase? phase}) {
+    // Teardown can itself trigger another socket callback. Record only the
+    // cause that actually interrupted a live transfer, not that side effect.
+    if (cancelled) return;
+    record(outcome, phase: phase);
+    cancel();
+  }
 
   void cancel() {
     if (cancelled) return;
@@ -216,6 +250,7 @@ Future<void> _serveResource(
     _Upstream? open;
     Uri? retry;
     try {
+      transfer.phase = _MediaPhase.open;
       open = await _openResource(
         service,
         request,
@@ -243,9 +278,10 @@ Future<void> _serveResource(
           'Direct link does not support the requested range',
         );
       }
+      if (transformed && status != 200)
+        throw const HttpException('Unexpected transformed media status');
+      transfer.phase = _MediaPhase.validate;
       if (transformed) {
-        if (status != 200)
-          throw const HttpException('Unexpected transformed media status');
         _requireIdentity(incoming);
         await _serveTransformed(service, request, resource, open, transfer);
         return;
@@ -291,8 +327,10 @@ Future<void> _serveResource(
         final image =
             resource.kind == _ResourceKind.image ||
             _imageTypes.contains(declared);
+        transfer.phase = _MediaPhase.read;
         (chunks, prefix) = await _readPrefix(open, image ? 12 : 8);
         transfer.check();
+        transfer.phase = _MediaPhase.validate;
         if (prefix.isEmpty || (startsAtZero && _looksActive(prefix))) {
           throw const FormatException('Invalid media bytes');
         }
@@ -351,6 +389,7 @@ Future<void> _serveResource(
           transfer.cancelled ||
           (committed == source) ||
           (committed == null && (alternate == null || alternate == source))) {
+        transfer.recordFailure();
         rethrow;
       }
       retry = committed ?? alternate;
@@ -377,38 +416,52 @@ Future<void> _sendStream(
   response.headers.chunkedTransferEncoding = chunked;
   response.persistentConnection = false;
   response.bufferOutput = false;
+  transfer.phase = _MediaPhase.write;
   final socket = await response.detachSocket();
   if (transfer.cancelled) {
     socket.destroy();
     return;
   }
   transfer.downstream = socket;
+  void browserDisconnected() => transfer.abort(
+    _MediaOutcome.browser_disconnect,
+    phase: _MediaPhase.write,
+  );
   final disconnect = socket.listen(
     (_) {},
-    onDone: transfer.cancel,
-    onError: (Object _) => transfer.cancel(),
+    onDone: browserDisconnected,
+    onError: (Object _) => browserDisconnected(),
     cancelOnError: true,
   );
   unawaited(
     socket.done.then<void>(
       (_) {},
-      onError: (Object _, StackTrace _) => transfer.cancel(),
+      onError: (Object _, StackTrace _) => browserDisconnected(),
     ),
   );
   try {
+    transfer.phase = _MediaPhase.stream;
     await for (final bytes in stream) {
       if (transfer.cancelled) return;
       if (bytes.isEmpty) continue;
+      transfer.phase = _MediaPhase.write;
       if (chunked) socket.write('${bytes.length.toRadixString(16)}\r\n');
       socket.add(bytes);
       if (chunked) socket.add(const [13, 10]);
       // Respect downstream backpressure before pulling another origin chunk.
       await socket.flush();
+      transfer.phase = _MediaPhase.stream;
     }
     if (chunked && !transfer.cancelled) {
+      transfer.phase = _MediaPhase.write;
       socket.add(const [48, 13, 10, 13, 10]);
       await socket.flush();
     }
+  } catch (_) {
+    // The phase distinguishes a stream read error from a socket write/flush
+    // error. Capture it before the finally block closes both sides.
+    transfer.recordFailure();
+    rethrow;
   } finally {
     transfer.cancel();
     await disconnect.cancel();
@@ -426,11 +479,13 @@ Stream<List<int>> _relay(
   void check(List<int> chunk) {
     transfer.check();
     if (expected >= 0 && chunk.length > expected - read) {
+      transfer.record(_MediaOutcome.invalid_content, phase: _MediaPhase.stream);
       throw const FormatException(
         'Media response exceeded its expected length',
       );
     }
     if (maxBytes != null && chunk.length > maxBytes - read) {
+      transfer.record(_MediaOutcome.invalid_content, phase: _MediaPhase.stream);
       throw const FormatException('Subtitle segment too large');
     }
     read += chunk.length;
@@ -446,6 +501,7 @@ Stream<List<int>> _relay(
     yield chunk;
   }
   if (!transfer.cancelled && expected >= 0 && read != expected) {
+    transfer.record(_MediaOutcome.upstream_failure, phase: _MediaPhase.stream);
     throw const FormatException('Incomplete media response');
   }
 }
@@ -602,14 +658,18 @@ Future<void> _serveTransformed(
   if (source.response.contentLength > limit)
     throw const FormatException('Media document too large');
   final data = BytesBuilder(copy: false);
-  while (await source.bytes.moveNext()) {
+  while (true) {
+    transfer.phase = _MediaPhase.read;
+    if (!await source.bytes.moveNext()) break;
     transfer.check();
+    transfer.phase = _MediaPhase.validate;
     final chunk = source.bytes.current;
     if (chunk.length > limit - data.length)
       throw const FormatException('Media document too large');
     data.add(chunk);
   }
   transfer.check();
+  transfer.phase = _MediaPhase.validate;
   final bytes = data.takeBytes();
   final String outputType;
   final List<int> output;
@@ -650,7 +710,10 @@ Future<void> _serveTransformed(
   }
   response.headers.contentType = ContentType.parse(outputType);
   response.contentLength = output.length;
-  if (request.method == 'GET') response.add(output);
+  if (request.method == 'GET') {
+    transfer.phase = _MediaPhase.write;
+    response.add(output);
+  }
 }
 
 String _asVtt(String text) {

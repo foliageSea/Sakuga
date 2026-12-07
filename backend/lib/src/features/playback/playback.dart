@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:sakuga_media/data/media_server/playback_models.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 
-import 'api_error.dart';
+import '../../core/http/api_error.dart';
+import '../media/resources.dart';
+import '../servers/server_directory.dart';
 import 'progress_store.dart';
-import 'resources.dart';
-import 'server_directory.dart';
 
 class PlaybackManager {
   PlaybackManager({

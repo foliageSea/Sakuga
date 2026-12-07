@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:logging/logging.dart';
 import 'package:sakuga_media/core/app_exception.dart';
 import 'package:sakuga_media/data/emby/emby_protocol.dart';
 import 'package:sakuga_media/data/fnmovie/fnmovie_protocol.dart';
@@ -15,10 +16,13 @@ import 'package:sakuga_media/data/media_server/playback_resource.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
 
-import 'security.dart';
+import '../../core/security/security.dart';
 
 part 'stream_hls.dart';
 part 'stream_http.dart';
+
+final _mediaLog = Logger('sakuga.backend.Media');
+const _warningWindow = Duration(seconds: 30);
 
 class RegisteredPlayback implements PlaybackResource {
   RegisteredPlayback._(this.url, this.format, this.subtitles, this._close);
@@ -43,7 +47,9 @@ class ResourceService {
     this.idleTimeout = const Duration(hours: 12),
     this.maxGroups = 4096,
     this.maxGroupResources = 8192,
-  }) : assert(manifestLimit > 0),
+    Duration Function()? monotonicNow,
+  }) : _monotonicNow = monotonicNow,
+       assert(manifestLimit > 0),
        assert(subtitleLimit > 0),
        assert(maxGroups > 0),
        assert(maxGroupResources > 0);
@@ -54,6 +60,10 @@ class ResourceService {
   final Duration idleTimeout;
   final int maxGroups;
   final int maxGroupResources;
+  final Duration Function()? _monotonicNow;
+  final _stopwatch = Stopwatch()..start();
+  final _lastWarning =
+      <(_ResourceKind, _MediaPhase, _MediaOutcome), Duration>{};
   final _random = Random.secure();
   final _groups = <String, _ResourceGroup>{};
   final _resources = <String, _Resource>{};
@@ -272,17 +282,21 @@ class ResourceService {
       return true;
     }
     _touch(target.group);
-    final transfer = _Transfer();
+    final transfer = _Transfer(_now());
     target.group.transfers.add(transfer);
     unawaited(
       response.done.then<void>(
         (_) {},
-        onError: (Object _, StackTrace _) => transfer.cancel(),
+        onError: (Object _, StackTrace _) => transfer.abort(
+          _MediaOutcome.browser_disconnect,
+          phase: _MediaPhase.write,
+        ),
       ),
     );
     try {
       await _serveResource(this, request, target, transfer);
     } catch (_) {
+      transfer.recordFailure();
       // Never mirror upstream error pages, redirect locations, credentials or
       // exceptions. A transfer that has already begun cannot change status.
       if (!transfer.started) {
@@ -297,9 +311,45 @@ class ResourceService {
         await response.close();
       } catch (_) {
         // The downstream player can abandon a seek or close the page.
+        if (!transfer.started) {
+          transfer.record(
+            _MediaOutcome.browser_disconnect,
+            phase: _MediaPhase.write,
+          );
+        }
       }
+      _logTransfer(target.kind, transfer);
     }
     return true;
+  }
+
+  Duration _now() => _monotonicNow?.call() ?? _stopwatch.elapsed;
+
+  void _logTransfer(_ResourceKind kind, _Transfer transfer) {
+    final event = transfer.event;
+    if (event == null) return;
+    final (phase, outcome) = event;
+    final level = switch (outcome) {
+      _MediaOutcome.upstream_failure ||
+      _MediaOutcome.invalid_content => Level.WARNING,
+      _MediaOutcome.browser_disconnect || _MediaOutcome.revoked => Level.FINE,
+    };
+    if (!_mediaLog.isLoggable(level)) return;
+    final now = _now();
+    if (level == Level.WARNING) {
+      // All three dimensions are fixed enums, so the map cannot grow with
+      // origins, users, resource IDs, or repeated requests.
+      final key = (kind, phase, outcome);
+      final last = _lastWarning[key];
+      if (last != null && now - last < _warningWindow) return;
+      _lastWarning[key] = now;
+    }
+    _mediaLog.log(
+      level,
+      'kind=${kind.name} phase=${phase.name} '
+      'elapsed_ms=${(now - transfer.startedAt).inMilliseconds} '
+      'outcome=${outcome.name}',
+    );
   }
 
   void revokeOwner(String owner) {
@@ -421,7 +471,7 @@ class ResourceService {
       _resources.remove(child.url);
     }
     for (final transfer in group.transfers) {
-      transfer.cancel();
+      transfer.abort(_MediaOutcome.revoked);
     }
   }
 }

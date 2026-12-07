@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:sakuga_backend/src/gateway.dart';
-import 'package:sakuga_backend/src/security.dart';
+import 'package:logging/logging.dart';
+import 'package:sakuga_backend/src/app/gateway.dart';
+import 'package:sakuga_backend/src/core/security/security.dart';
 import 'package:test/test.dart';
 
 import 'security_tls_fixture.dart';
@@ -121,6 +122,334 @@ void main() {
     expect((await app.api('GET', 'auth/session')).json, {
       'authenticated': false,
     });
+  });
+
+  test('REST enforces byte and MIME limits on actual HTTP bodies', () async {
+    const login = '/api/v1/auth/login';
+    const body = '{"password":"site"}';
+    final atLimit = utf8.encode(body.padRight(16 * 1024));
+    final overLimit = [...atLimit, 32];
+    for (final chunked in [false, true]) {
+      final tooLarge = await app.wire(
+        'POST',
+        login,
+        body: overLimit,
+        mime: ContentType.json,
+        chunked: chunked,
+      );
+      expect(tooLarge.status, 413, reason: 'chunked=$chunked');
+      expect(tooLarge.json, {'error': 'invalidData'});
+      expect(tooLarge.persistentConnection, isFalse);
+    }
+    final unsupported = await app.wire(
+      'POST',
+      login,
+      body: utf8.encode(body),
+      mime: ContentType.text,
+    );
+    expect(unsupported.status, 415);
+    expect(unsupported.json, {'error': 'invalidData'});
+    expect(unsupported.persistentConnection, isFalse);
+    for (final invalid in [
+      utf8.encode('{"password":"PRIVATE-PARSE'),
+      [255],
+      utf8.encode('[]'),
+    ]) {
+      final malformed = await app.wire(
+        'POST',
+        login,
+        body: invalid,
+        mime: ContentType.json,
+      );
+      expect(malformed.status, 400);
+      expect(malformed.raw, '{"error":"invalidData"}');
+      expect(malformed.persistentConnection, isFalse);
+    }
+    final accepted = await app.wire(
+      'POST',
+      login,
+      body: atLimit,
+      mime: ContentType.json,
+    );
+    expect(accepted.status, 200);
+    expect(accepted.json, {'authenticated': true});
+  });
+
+  test('REST preserves auth, Origin, query, and fallback precedence', () async {
+    expect((await app.api('GET', 'health?ignored=%ff')).status, 200);
+    expect((await app.call('GET', '/%61pi/%76%31/health')).status, 200);
+    expect((await app.api('GET', 'auth/session?ignored=%ff')).json, {
+      'authenticated': false,
+    });
+    expect((await app.api('GET', '%ff')).json, {'error': 'invalidData'});
+    expect((await app.api('GET', 'servers?ignored=%ff')).status, 401);
+    expect((await app.api('OPTIONS', 'private-unknown')).status, 401);
+    expect((await app.call('GET', '/api/v1')).status, 404);
+    expect((await app.call('GET', '/private-native?ignored=%ff')).json, {
+      'error': 'notFound',
+    });
+
+    final login = await app.api('POST', 'auth/login?ignored=%ff', {
+      'password': 'site',
+    });
+    expect(login.status, 200);
+    app.cookie = '${login.cookies.single.name}=${login.cookies.single.value}';
+    final badOrigin = await app.wire(
+      'POST',
+      '/api/v1/servers?ignored=%ff',
+      origins: ['http://[bad'],
+      body: [255],
+      mime: ContentType.text,
+    );
+    expect(badOrigin.status, 403);
+    expect(badOrigin.json, {'error': 'forbidden'});
+    final badQuery = await app.wire(
+      'POST',
+      '/api/v1/servers?ignored=%ff',
+      body: [255],
+      mime: ContentType.text,
+    );
+    expect(badQuery.status, 400);
+    expect(badQuery.json, {'error': 'invalidData'});
+    expect((await app.api('DELETE', 'servers/id?revision=1&revision=2')).json, {
+      'error': 'invalidData',
+    });
+    expect((await app.api('DELETE', 'servers/id')).json, {'error': 'conflict'});
+    expect(
+      (await app.api(
+        'POST',
+        'private-unknown',
+        {},
+        'http://other.example',
+      )).status,
+      403,
+    );
+    expect((await app.api('GET', 'private-unknown?ignored=%ff')).status, 400);
+    expect((await app.api('OPTIONS', 'private-unknown')).status, 404);
+    final unsupported = await app.api('HEAD', 'health');
+    expect(unsupported.status, 404);
+    expect(unsupported.raw, isEmpty);
+    expect(unsupported.headers.value(HttpHeaders.allowHeader), isNull);
+  });
+
+  test('REST keeps native cookies and security headers', () async {
+    final login = await app.api('POST', 'auth/login', {'password': 'site'});
+    expect(login.status, 200);
+    final session = login.cookies.single;
+    expect(session.name, SiteAuth.cookieName);
+    expect(session.path, '/');
+    expect(session.sameSite, SameSite.strict);
+    expect(session.httpOnly, isTrue);
+    expect(session.secure, isFalse);
+    expect(session.maxAge, const Duration(hours: 12).inSeconds);
+    expect(login.headers.contentType?.mimeType, 'application/json');
+    expect(login.headers.contentType?.charset, 'utf-8');
+    app.cookie = '${session.name}=${session.value}';
+    expect((await app.api('GET', 'auth/session')).json, {
+      'authenticated': true,
+    });
+    expect(
+      (await app.wire(
+        'GET',
+        '/api/v1/auth/session',
+        headers: {'Cookie': '${app.cookie}; ${app.cookie}'},
+      )).json,
+      {'authenticated': false},
+    );
+    final logout = await app.api('POST', 'auth/logout?ignored=%ff', {});
+    expect(logout.status, 204);
+    expect(logout.raw, isEmpty);
+    expect(logout.headers.contentType?.mimeType, 'text/plain');
+    expect(logout.cookies.single.name, SiteAuth.cookieName);
+    expect(logout.cookies.single.value, isEmpty);
+    expect(logout.cookies.single.maxAge, 0);
+    expect((await app.api('GET', 'auth/session')).json, {
+      'authenticated': false,
+    });
+    // dart:io omits Content-Length: 0 for GET, which the native Gateway
+    // conservatively treats as unknown length for connection reuse.
+    final error = await app.wire('POST', '/api/v1/servers', body: []);
+    expect(error.json, {'error': 'siteAuth'});
+    expect(error.persistentConnection, isTrue);
+    for (final reply in [login, logout, error]) {
+      expect(reply.headers.value('cache-control'), 'no-store');
+      expect(reply.headers.value('x-content-type-options'), 'nosniff');
+      expect(reply.headers.value('referrer-policy'), 'no-referrer');
+      expect(reply.headers.value('x-powered-by'), isNull);
+      expect(reply.headers.value('x-request-id'), isNull);
+    }
+  });
+
+  test(
+    'REST rejects duplicate Origin and ignores forwarding headers',
+    () async {
+      const login = '/api/v1/auth/login';
+      final body = utf8.encode('{"password":"bad-password"}');
+      for (final values in [
+        <String>[],
+        [origin, origin],
+        [origin, 'http://other.example'],
+        ['$origin, $origin'],
+        ['http://[bad'],
+        ['$origin/'],
+      ]) {
+        final rejected = await app.wire(
+          'POST',
+          login,
+          origins: values,
+          body: body,
+          mime: ContentType.json,
+        );
+        expect(rejected.status, 403, reason: '$values');
+      }
+      for (var i = 0; i < 9; i++) {
+        final reply = await app.wire(
+          'POST',
+          login,
+          body: body,
+          mime: ContentType.json,
+          headers: {
+            'Host': 'malformed.example',
+            'Forwarded': 'for="unterminated;host=[bad;proto=?!',
+            'X-Forwarded-For': '192.0.2.$i',
+            'X-Forwarded-Host': '[bad',
+            'X-Forwarded-Proto': 'not a scheme',
+          },
+        );
+        expect(reply.status, i < 8 ? 401 : 429);
+        expect(reply.json, {'error': i < 8 ? 'siteAuth' : 'rateLimited'});
+      }
+    },
+  );
+
+  test('REST logs Shelf request lines with safe methods and routes', () async {
+    final logger = Logger.root;
+    final previous = logger.level;
+    final records = <LogRecord>[];
+    final sub = logger.onRecord
+        .where((r) => r.loggerName == 'sakuga.backend.Api')
+        .listen(records.add);
+    logger.level = Level.FINE;
+    addTearDown(() async {
+      logger.level = previous;
+      await sub.cancel();
+    });
+
+    await app.api('GET', 'health?QUERY_MARKER=secret');
+    await app.call('GET', '/NATIVE_MARKER');
+    await app.call('GET', '/media/MEDIA_MARKER');
+    expect(records, isEmpty);
+    await app.login();
+    final id = await app.addServer();
+    final lease = await app.play(id);
+    expect(lease.status, 200);
+    final leaseId = (lease.json as Map)['sessionId'] as String;
+    records.clear();
+
+    final unknown = await app.wire(
+      'METHOD_MARKER',
+      '/api/v1/PATH_MARKER?QUERY_MARKER=secret',
+      headers: {
+        'Authorization': 'Bearer AUTHORIZATION_MARKER',
+        'Origin': 'http://origin-marker.example',
+        'X-Forwarded-For': '192.0.2.55',
+        'X-Request-Id': 'REQUEST_ID_MARKER',
+      },
+    );
+    expect(unknown.status, 403);
+    expect(unknown.headers.value('x-request-id'), isNull);
+    expect(
+      (await app.wire(
+        'POST',
+        '/api/v1/servers',
+        body: utf8.encode('{"BODY_MARKER":'),
+        mime: ContentType.json,
+      )).status,
+      400,
+    );
+    expect((await app.api('GET', 'servers/$id/libraries')).status, 200);
+    expect((await app.api('DELETE', 'playback/$leaseId')).status, 204);
+    expect(
+      (await app.api('GET', 'servers/$id/items/UPSTREAM_MARKER')).status,
+      404,
+    );
+    final upstream = await app.api('GET', 'servers/$id/items/failure');
+    expect(upstream.status, 502);
+    expect(upstream.json, {'error': 'server'});
+    for (var i = 1; i < 8; i++) {
+      expect(
+        (await app.api('POST', 'auth/login', {
+          'password': 'PASSWORD_MARKER',
+        })).status,
+        401,
+      );
+    }
+    expect(
+      (await app.api('POST', 'auth/login', {'password': 'site'})).status,
+      429,
+    );
+    expect(records.length, 14);
+
+    final syntax = RegExp(
+      r'^\d{4}-\d\d-\d\dT\S+ +\d+:\d\d:\d\d\.\d{6} '
+      r'(GET {5}|POST {4}|DELETE {2}|OTHER {3})\[(\d{3})\] '
+      r'/(auth|servers|browse|playback|unknown)$',
+    );
+    for (final record in records) {
+      final match = syntax.firstMatch(record.message);
+      expect(match, isNotNull, reason: record.message);
+      final status = int.parse(match!.group(2)!);
+      expect(
+        record.level,
+        status == 429 || status >= 500 ? Level.WARNING : Level.FINE,
+      );
+      expect(record.error, isNull);
+      expect(record.stackTrace, isNull);
+      expect(record.message, isNot(contains(secret)));
+      expect(record.message, isNot(contains('MARKER')));
+      expect(record.message, isNot(contains(id)));
+      expect(record.message, isNot(contains(leaseId)));
+      expect(record.message, isNot(contains(app.cookie!)));
+    }
+    expect(records.first.message, endsWith('OTHER   [403] /unknown'));
+    expect(
+      records.map((r) => r.message),
+      contains(endsWith('POST    [400] /servers')),
+    );
+    expect(
+      records.map((r) => r.message),
+      contains(endsWith('GET     [200] /browse')),
+    );
+    expect(
+      records.map((r) => r.message),
+      contains(endsWith('DELETE  [204] /playback')),
+    );
+  });
+
+  test('REST reports an unexpected error without rendering it', () async {
+    app.authClock = () =>
+        throw StateError('EXCEPTION_MARKER /url?token=secret');
+    await app.restart();
+    final records = <LogRecord>[];
+    final sub = Logger.root.onRecord
+        .where((r) => r.loggerName == 'sakuga.backend.Api')
+        .listen(records.add);
+    addTearDown(sub.cancel);
+    final response = await app.api('POST', 'auth/login', {
+      'password': 'BODY_MARKER',
+    });
+    expect(response.status, 500);
+    expect(response.raw, '{"error":"server"}');
+    final record = records.single;
+    expect(record.level, Level.SEVERE);
+    expect(
+      record.message,
+      matches(
+        r'^\d{4}-\d\d-\d\dT\S+ +\d+:\d\d:\d\d\.\d{6} POST {4}\[500\] /auth$',
+      ),
+    );
+    expect(record.error, isNull);
+    expect(record.stackTrace, isNull);
   });
 
   test(
@@ -639,7 +968,14 @@ void main() {
   });
 }
 
-typedef Reply = ({int status, String raw, Object? json, List<Cookie> cookies});
+typedef Reply = ({
+  int status,
+  String raw,
+  Object? json,
+  List<Cookie> cookies,
+  HttpHeaders headers,
+  bool persistentConnection,
+});
 
 class Fixture {
   Fixture(this.dir, this.upstream);
@@ -659,6 +995,7 @@ class Fixture {
   Map? pInfo;
   String? cookie;
   DateTime now = DateTime.utc(2026);
+  DateTime Function()? authClock;
   late EncryptedStore store;
   late Gateway gateway;
   late HttpServer server;
@@ -687,6 +1024,7 @@ class Fixture {
     final auth = await SiteAuth.fromPasswordFile(
       passwordFile: file('password'),
       publicOrigin: Uri.parse(origin),
+      clockForTesting: authClock,
     );
     final policy = OutboundPolicy(
       allowedOrigins: [Uri.parse(upstreamUrl), ?extraOrigin],
@@ -788,16 +1126,37 @@ class Fixture {
     String path, [
     Map? data,
     String from = origin,
-  ]) async {
+  ]) => wire(
+    method,
+    path,
+    origins: [from],
+    body: data == null ? null : utf8.encode(jsonEncode(data)),
+    mime: data == null ? null : ContentType.json,
+  );
+
+  Future<Reply> wire(
+    String method,
+    String path, {
+    List<String> origins = const [origin],
+    List<int>? body,
+    ContentType? mime,
+    bool chunked = false,
+    Map<String, String> headers = const {},
+  }) async {
     final request = await client.openUrl(
       method,
       Uri.parse('http://127.0.0.1:${server.port}$path'),
     );
-    request.headers.set('Origin', from);
+    request.headers.noFolding('Origin');
+    for (final value in origins) {
+      request.headers.add('Origin', value);
+    }
     if (cookie != null) request.headers.set('Cookie', cookie!);
-    if (data != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(data));
+    headers.forEach((name, value) => request.headers.set(name, value));
+    if (mime != null) request.headers.contentType = mime;
+    if (body != null) {
+      request.contentLength = chunked ? -1 : body.length;
+      request.add(body);
     }
     final response = await request.close();
     final raw = await utf8.decoder.bind(response).join();
@@ -805,6 +1164,8 @@ class Fixture {
       status: response.statusCode,
       raw: raw,
       cookies: response.cookies,
+      headers: response.headers,
+      persistentConnection: response.persistentConnection,
       json:
           raw.isNotEmpty &&
               response.headers.contentType?.mimeType == 'application/json'
@@ -864,6 +1225,8 @@ class Fixture {
           });
         case '/Items/movie':
           json(movie);
+        case '/Items/failure':
+          json({'private': 'UPSTREAM_BODY_MARKER'}, status: 503);
         case '/Users/viewer/Items/Resume':
           json({'Items': []});
         case '/Items/movie/PlaybackInfo':

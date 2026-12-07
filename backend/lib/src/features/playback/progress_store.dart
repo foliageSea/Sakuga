@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:sakuga_media/core/app_exception.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 
-import 'api_error.dart';
-import 'security.dart';
-import 'server_directory.dart';
+import '../../core/http/api_error.dart';
+import '../../core/security/security.dart';
+import '../servers/server_directory.dart';
 
 class ProgressEntry {
   const ProgressEntry(this.position, this.completed, this.updatedAt);

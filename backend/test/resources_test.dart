@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:sakuga_backend/src/resources.dart';
-import 'package:sakuga_backend/src/security.dart';
+import 'package:logging/logging.dart';
+import 'package:sakuga_backend/src/core/security/security.dart';
+import 'package:sakuga_backend/src/features/media/resources.dart';
 import 'package:sakuga_media/data/fnmovie/fnmovie_protocol.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/playback_models.dart';
@@ -32,6 +33,8 @@ void main() {
   late int otherRequests;
   late Uri pinnedBase;
   late List<Uri> lookups;
+  late Future<bool> handled;
+  late Duration mediaTime;
 
   setUp(() async {
     origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -43,6 +46,7 @@ void main() {
     local = Uri.parse('http://127.0.0.1:${gateway.port}');
     client = HttpClient();
     lookups = [];
+    mediaTime = Duration.zero;
     resources = ResourceService(
       policy: OutboundPolicy(
         allowedOrigins: [base, otherBase, pinnedBase],
@@ -54,6 +58,7 @@ void main() {
       ),
       manifestLimit: 1024,
       subtitleLimit: 128,
+      monotonicNow: () => mediaTime,
     );
     profile = ServerProfile(
       id: 'one',
@@ -81,7 +86,7 @@ void main() {
       if (owner == null) {
         req.response.statusCode = 401;
         await req.response.close();
-      } else if (!await resources.handle(req, owner: owner)) {
+      } else if (!await (handled = resources.handle(req, owner: owner))) {
         req.response.statusCode = 404;
         await req.response.close();
       }
@@ -134,6 +139,7 @@ void main() {
   }
 
   test('opaque URL is owner bound, does not accept browser target, and revokes on close', () async {
+    final logs = _captureMediaLogs();
     var hits = 0;
     serve = (req) async {
       hits++;
@@ -161,6 +167,8 @@ void main() {
     await ref.close();
     expect((await request(ref.url)).status, 404);
     expect(hits, 1);
+    await handled;
+    expect(logs, isEmpty);
   });
 
   test('serves Range, If-Range, HEAD, validators, 304, and 416', () async {
@@ -254,6 +262,80 @@ void main() {
       expect(got.status, 200);
       expect(got.headers.value('transfer-encoding'), 'chunked');
       expect(got.bytes, [..._data, ..._data]);
+    },
+  );
+
+  test(
+    'throttles only matching warnings for 30 seconds and logs safe fields',
+    () async {
+      final logs = _captureMediaLogs();
+      final named = profile.copyWith(id: 'private-profile-id');
+      final file = playback(
+        '/private-item.mp4?api_key=private-query',
+        server: named,
+      );
+      final image = resources.registerImage(
+        owner: _owner,
+        profile: named,
+        image: MediaImageResource(
+          urlTemplate: base.resolve('/private-image.png').toString(),
+          cacheKey: 'private-cache-key',
+        ),
+      )!;
+      final redirect = playback('/redirect.mp4');
+      serve = (req) async {
+        mediaTime += const Duration(milliseconds: 1);
+        if (req.uri.path == '/redirect.mp4') {
+          req.response.headers.set('location', 'http://[private-exception');
+          req.response.statusCode = 307;
+          await req.response.close();
+        } else {
+          await _replyText(req, 'video/mp4', '<html>private-body</html>');
+        }
+      };
+      Future<void> fails(String url) async {
+        final result = await request(url);
+        expect(result.status, 502);
+        expect(result.bytes, isEmpty);
+        await handled;
+      }
+
+      await fails(file.url);
+      expect(logs, hasLength(1));
+      mediaTime = const Duration(seconds: 29, milliseconds: 999);
+      await fails(file.url); // 29.999 seconds since the first emitted warning.
+      expect(logs, hasLength(1));
+      await fails(file.url); // Exactly 30 seconds: allow the next warning.
+      await fails(file.url);
+      await fails(image); // Different kind is not suppressed.
+      await fails(redirect.url); // Different phase/outcome is not suppressed.
+
+      expect(logs.map((row) => row.level), everyElement(Level.WARNING));
+      expect(logs.map((row) => row.message), [
+        'kind=file phase=validate elapsed_ms=1 outcome=invalid_content',
+        'kind=file phase=validate elapsed_ms=1 outcome=invalid_content',
+        'kind=image phase=validate elapsed_ms=1 outcome=invalid_content',
+        'kind=file phase=open elapsed_ms=1 outcome=upstream_failure',
+      ]);
+      for (final row in logs) {
+        expect(row.error, isNull);
+        expect(row.stackTrace, isNull);
+        for (final marker in [
+          base.toString(),
+          _owner,
+          named.id,
+          named.apiKey,
+          file.url,
+          image,
+          'private-item',
+          'private-query',
+          'private-cache-key',
+          'private-body',
+          'private-exception',
+        ]) {
+          expect(row.message, isNot(contains(marker)));
+        }
+      }
     },
   );
 
@@ -521,6 +603,7 @@ child?auth=transcode
   test(
     'fnOS signs every hop and fallback and pins the first GET representation',
     () async {
+      final logs = _captureMediaLogs();
       final requests = <(String, String?, String?)>[];
       serve = (req) async {
         final path = req.uri.path;
@@ -578,6 +661,8 @@ child?auth=transcode
       expect(requests.map((x) => x.$2).toSet().length, greaterThan(2));
       await ref.close();
       expect((await request(ref.url)).status, 404);
+      await handled;
+      expect(logs, isEmpty);
     },
   );
 
@@ -641,58 +726,177 @@ child?auth=transcode
     },
   );
 
-  test('streams before full body arrives and aborts a stalled origin on disconnect', () async {
-    // The raw origin observes peer EOF independently of response writes. The
-    // gateway must close it promptly even when it cannot relay another chunk.
-    final stalled = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final stalledBase = Uri.parse('http://127.0.0.1:${stalled.port}');
-    final cancelled = Completer<void>();
-    addTearDown(stalled.close);
-    stalled.listen((socket) {
-      var written = false;
-      socket.listen(
-        (_) {
-          if (written) return;
-          written = true;
+  for (final partial in [false, true]) {
+    final status = partial ? 206 : 200;
+    test('reports an upstream interruption after starting $status', () async {
+      final logs = _captureMediaLogs();
+      final rawOrigin = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      addTearDown(rawOrigin.close);
+      final rawBase = Uri.parse('http://127.0.0.1:${rawOrigin.port}');
+      final stop = Completer<void>();
+      rawOrigin.listen((socket) async {
+        try {
+          // Hold the origin after its sniff prefix to prove the stream has
+          // actually reached the browser before the upstream disconnect.
+          await socket.first;
           socket.write(
-            'HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: 1000000\r\n\r\n',
+            'HTTP/1.1 $status ${partial ? 'Partial Content' : 'OK'}\r\n'
+            'Content-Type: video/mp4\r\nContent-Length: 32\r\n'
+            '${partial ? 'Content-Range: bytes 8-39/64\r\n' : ''}\r\n',
           );
           socket.add(_data);
-        },
-        onDone: () {
-          cancelled.complete();
+          await socket.flush();
+          await stop.future;
+        } finally {
           socket.destroy();
-        },
+        }
+      });
+      resources.close();
+      resources = ResourceService(
+        policy: OutboundPolicy(
+          allowedOrigins: [rawBase],
+          allowLoopbackForTesting: true,
+        ),
+      );
+      final ref = playback(
+        '/private-upstream.mp4',
+        server: profile.copyWith(baseUrl: rawBase.toString()),
+      );
+      final browser = await client.getUrl(local.resolve(ref.url));
+      browser.cookies.add(Cookie('test-session', _owner));
+      if (partial) browser.headers.set('range', 'bytes=8-39');
+      try {
+        final response = await browser.close().timeout(
+          const Duration(seconds: 3),
+        );
+        expect(response.statusCode, status);
+        expect(response.contentLength, 32);
+        expect(
+          response.headers.value('content-range'),
+          partial ? 'bytes 8-39/64' : null,
+        );
+        final received = <int>[];
+        await expectLater(
+          response
+              .map((chunk) {
+                received.addAll(chunk);
+                if (received.length >= _data.length && !stop.isCompleted) {
+                  stop.complete();
+                }
+                return chunk;
+              })
+              .drain<void>()
+              .timeout(const Duration(seconds: 3)),
+          throwsA(isA<HttpException>()),
+        );
+        expect(received, _data);
+      } finally {
+        if (!stop.isCompleted) stop.complete();
+      }
+      await handled;
+      expect(logs, hasLength(1));
+      expect(logs.single.level, Level.WARNING);
+      expect(
+        logs.single.message,
+        matches(
+          r'^kind=file phase=stream elapsed_ms=\d+ outcome=upstream_failure$',
+        ),
       );
     });
-    resources.close();
-    resources = ResourceService(
-      policy: OutboundPolicy(
-        allowedOrigins: [stalledBase],
-        allowLoopbackForTesting: true,
-      ),
-    );
-    final socket = await Socket.connect(
-      InternetAddress.loopbackIPv4,
-      gateway.port,
-    );
-    final url = playback(
-      '/stream.mp4',
-      server: profile.copyWith(baseUrl: stalledBase.toString()),
-    ).url;
-    socket.write(
-      'GET $url HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: test-session=$_owner\r\n\r\n',
-    );
-    try {
-      final received = await socket.first.timeout(const Duration(seconds: 3));
-      expect(latin1.decode(received), contains('200 OK'));
-      expect(cancelled.isCompleted, isFalse);
-      socket.destroy();
-      await cancelled.future.timeout(const Duration(seconds: 3));
-    } finally {
-      socket.destroy();
-    }
+  }
+
+  for (final revoke in [false, true]) {
+    test('aborts a stalled origin on ${revoke ? 'revocation' : 'browser disconnect'}', () async {
+      final logs = _captureMediaLogs();
+      // The raw origin observes peer EOF independently of response writes. The
+      // gateway must close it promptly even when it cannot relay another chunk.
+      final stalled = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final stalledBase = Uri.parse('http://127.0.0.1:${stalled.port}');
+      final cancelled = Completer<void>();
+      addTearDown(stalled.close);
+      stalled.listen((socket) {
+        var written = false;
+        socket.listen(
+          (_) {
+            if (written) return;
+            written = true;
+            socket.write(
+              'HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: 1000000\r\n\r\n',
+            );
+            socket.add(_data);
+          },
+          onDone: () {
+            cancelled.complete();
+            socket.destroy();
+          },
+        );
+      });
+      resources.close();
+      resources = ResourceService(
+        policy: OutboundPolicy(
+          allowedOrigins: [stalledBase],
+          allowLoopbackForTesting: true,
+        ),
+      );
+      final socket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        gateway.port,
+      );
+      final ref = playback(
+        '/stream.mp4',
+        server: profile.copyWith(baseUrl: stalledBase.toString()),
+      );
+      final url = ref.url;
+      socket.write(
+        'GET $url HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: test-session=$_owner\r\n\r\n',
+      );
+      try {
+        final received = await socket.first.timeout(const Duration(seconds: 3));
+        expect(latin1.decode(received), contains('200 OK'));
+        expect(cancelled.isCompleted, isFalse);
+        if (revoke) {
+          await ref.close();
+        } else {
+          socket.destroy();
+        }
+        await cancelled.future.timeout(const Duration(seconds: 3));
+        await handled;
+        expect(logs, hasLength(1));
+        expect(logs.single.level, Level.FINE);
+        // The header packet may arrive before the first write has flushed.
+        final phase = revoke ? '(stream|write)' : 'write';
+        final outcome = revoke ? 'revoked' : 'browser_disconnect';
+        expect(
+          logs.single.message,
+          matches(
+            RegExp(
+              '^kind=file phase=$phase elapsed_ms=\\d+ outcome=$outcome\$',
+            ),
+          ),
+        );
+      } finally {
+        socket.destroy();
+      }
+    });
+  }
+}
+
+List<LogRecord> _captureMediaLogs() {
+  final logger = Logger.root;
+  final previous = logger.level;
+  logger.level = Level.FINE;
+  final records = <LogRecord>[];
+  final subscription = logger.onRecord
+      .where((row) => row.loggerName == 'sakuga.backend.Media')
+      .listen(records.add);
+  addTearDown(() async {
+    await subscription.cancel();
+    logger.level = previous;
   });
+  return records;
 }
 
 Future<void> _replyText(HttpRequest req, String type, String text) =>

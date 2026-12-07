@@ -91,6 +91,12 @@ sh deploy/fetch-web-assets.sh build/web
 
 网关代码位于 [backend/](../backend/)，与应用共享 [纯 Dart 媒体协议包](../packages/sakuga_media/)。在 `backend/` 目录内运行 `fvm dart pub get`、`fvm dart test` 或 `fvm dart compile exe bin/server.dart -o /tmp/sakuga-gateway`。直接在本机运行网关需要系统的 SQLite 动态库，使用独立的测试数据目录和秘密文件，并将 [Compose 环境变量](../compose.yaml) 中的站点 origin 和容器路径换成本机值；本地测试建议设置 `SAKUGA_HOST=127.0.0.1`。要同时提供 Web 页面，请在完成上述 Web 构建和资源下载后，把 `SAKUGA_WEB_ROOT` 指向 `build/web` 的绝对路径；不设置此变量时，网关只提供 API 和媒体服务。
 
+后端目录按职责分层：
+
+- [app/](../backend/lib/src/app/)：同源网关、Shelf REST 管道与 Web 静态托管；可执行入口仍在 [server.dart](../backend/bin/server.dart)。
+- [core/](../backend/lib/src/core/)：日志、HTTP 错误映射，以及站点会话、加密存储和出站访问策略。
+- [features/](../backend/lib/src/features/)：[servers/](../backend/lib/src/features/servers/) 管理媒体服务器，[playback/](../backend/lib/src/features/playback/) 管理播放会话和进度，[media/](../backend/lib/src/features/media/) 处理媒体代理、HTTP 流和 HLS。
+
 ## 检查与联调
 
 ```sh

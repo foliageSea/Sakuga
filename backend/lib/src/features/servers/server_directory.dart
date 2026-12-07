@@ -17,9 +17,9 @@ import 'package:sakuga_media/data/ugreen/ugreen_auth.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_client.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
 
-import 'api_error.dart';
-import 'resources.dart';
-import 'security.dart';
+import '../../core/http/api_error.dart';
+import '../../core/security/security.dart';
+import '../media/resources.dart';
 
 class BoundServer {
   const BoundServer(

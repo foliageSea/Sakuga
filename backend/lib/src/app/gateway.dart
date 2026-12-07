@@ -2,16 +2,21 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:logging/logging.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/gateway_codec.dart';
+import 'package:shelf/shelf.dart';
 
-import 'api_error.dart';
-import 'playback.dart';
-import 'progress_store.dart';
-import 'resources.dart';
-import 'security.dart';
-import 'server_directory.dart';
+import '../core/http/api_error.dart';
+import '../core/logging.dart' show backendApiLoggerName;
+import '../core/security/security.dart';
+import '../features/media/resources.dart';
+import '../features/playback/playback.dart';
+import '../features/playback/progress_store.dart';
+import '../features/servers/server_directory.dart';
+
+part 'gateway_rest.dart';
 
 /// REST and media dispatch for the same-origin web service. Packaged assets
 /// are served separately by WebHost, never interpreted by this API.
@@ -64,67 +69,91 @@ class Gateway {
     return future.whenComplete(() => _requests.remove(future));
   }
 
+  late final Handler _rest = const Pipeline()
+      .addMiddleware(_restAccessLog)
+      .addMiddleware(_restErrors)
+      .addHandler(_api);
+
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
     try {
-      if (_closed) throw const ApiError(503, 'server');
-      response.headers.set('X-Content-Type-Options', 'nosniff');
-      response.headers.set('Referrer-Policy', 'no-referrer');
-      if (request.uri.path.startsWith('/media/')) {
+      if (!_closed) {
+        response.headers.set('X-Content-Type-Options', 'nosniff');
+        response.headers.set('Referrer-Policy', 'no-referrer');
+      }
+      final rawPath = request.uri.path;
+      if (rawPath.startsWith('/media/')) {
+        if (_closed) throw const ApiError(503, 'server');
         final owner = _auth.sessionId(request);
         if (owner == null) throw ApiError.siteAuth;
         _auth.validateOrigin(request);
         if (await _resources.handle(request, owner: owner)) return;
         throw ApiError.notFound;
       }
-      response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
-      final parts = request.uri.pathSegments;
-      if (parts.length < 3 || parts[0] != 'api' || parts[1] != 'v1')
-        throw ApiError.notFound;
-      final result = await _api(request, parts.sublist(2));
-      await _respond(response, result.code, result.object);
+      List<String>? segments;
+      try {
+        segments = request.uri.pathSegments;
+      } on FormatException {
+        // Shelf cannot represent this path. The API handler still maps it to
+        // invalidData (or the closed response), with no raw path in its log.
+        if (rawPath.startsWith('/api/v1/')) {
+          await _serveRest(request, _rest, malformedPath: true);
+          return;
+        }
+        if (_closed) throw const ApiError(503, 'server');
+        rethrow;
+      }
+      if (segments.length >= 3 && segments[0] == 'api' && segments[1] == 'v1') {
+        await _serveRest(request, _rest);
+        return;
+      }
+      // Preserve the direct listener's native fallback when WebHost is absent.
+      if (_closed) throw const ApiError(503, 'server');
+      throw ApiError.notFound;
     } catch (error) {
       final api = ApiError.from(error);
       try {
         response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
-        // Drain/close unread bodies instead of allowing them to poison a reused
-        // connection after an oversized or otherwise invalid request.
-        if (request.contentLength != 0 && api.status < 500)
+        if (request.contentLength != 0 && api.status < 500) {
           response.persistentConnection = false;
+        }
         await _respond(response, api.status, {'error': api.code});
       } catch (_) {
-        // Resource streaming may already have committed its HTTP headers, and
-        // disconnected browsers cannot receive a second response.
-        try {
-          await response.close();
-        } catch (_) {}
+        // A native stream may have committed its headers, or the peer left.
+        await _closeResponse(response);
       }
     }
   }
 
-  Future<_Response> _api(HttpRequest request, List<String> path) async {
-    final method = request.method;
+  Future<Response> _api(Request shelfRequest) async {
+    if (_closed) throw const ApiError(503, 'server');
+    final path = _restPath(shelfRequest);
+    if (path == null) throw ApiError.invalid;
+    final request = _nativeRequest(shelfRequest);
+    final method = shelfRequest.method;
     if (path case ['health'] when method == 'GET')
-      return _Response.ok({'ok': true});
+      return _restResponse(200, {'ok': true});
     if (path case ['auth', 'session'] when method == 'GET') {
-      return _Response.ok({'authenticated': _auth.isAuthenticated(request)});
+      return _restResponse(200, {
+        'authenticated': _auth.isAuthenticated(request),
+      });
     }
     if (path case ['auth', 'login'] when method == 'POST') {
       final checkPassword = _auth.startLogin(request);
       final owner = _auth.sessionId(request);
-      final body = await readJson(request);
+      final body = await _readRestJson(shelfRequest);
       final password = str(body, 'password', max: 4096);
       if (password == null) throw ApiError.invalid;
       if (!checkPassword(password)) throw ApiError.siteAuth;
       if (owner != null) _playback.revokeOwner(owner);
-      return _Response.ok({'authenticated': true});
+      return _restResponse(200, {'authenticated': true});
     }
     if (path case ['auth', 'logout'] when method == 'POST') {
       _auth.validateOrigin(request);
       final owner = _auth.sessionId(request);
       _auth.logout(request);
       if (owner != null) _playback.revokeOwner(owner);
-      return const _Response.empty();
+      return _restResponse(204);
     }
     final owner = _auth.sessionId(request);
     if (owner == null) throw ApiError.siteAuth;
@@ -136,38 +165,39 @@ class Gateway {
     final query = _Query(request.uri.queryParametersAll);
     switch (path) {
       case ['servers'] when method == 'GET':
-        return _Response.ok(
+        return _restResponse(
+          200,
           _directory.servers.map((v) => v.toPublicJson()).toList(),
         );
       case ['servers'] when method == 'POST':
         final saved = await _directory.save(
-          await readJson(request),
+          await _readRestJson(shelfRequest),
           checkOwner: checkOwner,
           invalidate: _playback.revokeServer,
         );
-        return _Response(201, saved.toPublicJson());
+        return _restResponse(201, saved.toPublicJson());
       case ['servers', 'test'] when method == 'POST':
         final users = await _directory.test(
-          await readJson(request),
+          await _readRestJson(shelfRequest),
           checkOwner: checkOwner,
         );
-        return _Response.ok({
+        return _restResponse(200, {
           'users': users.map(GatewayCodec.encodeUser).toList(),
         });
       case ['servers', 'fingerprint'] when method == 'POST':
         final fingerprint = await _directory.fingerprint(
-          await readJson(request),
+          await _readRestJson(shelfRequest),
         );
         checkOwner();
-        return _Response.ok({'fingerprint': fingerprint});
+        return _restResponse(200, {'fingerprint': fingerprint});
       case ['servers', final id] when method == 'PATCH':
         final saved = await _directory.save(
-          await readJson(request),
+          await _readRestJson(shelfRequest),
           id: identifier(id),
           checkOwner: checkOwner,
           invalidate: _playback.revokeServer,
         );
-        return _Response.ok(saved.toPublicJson());
+        return _restResponse(200, saved.toPublicJson());
       case ['servers', final id] when method == 'DELETE':
         final revision = query.integer('revision', min: 1);
         if (revision == null) throw ApiError.conflict;
@@ -177,15 +207,16 @@ class Gateway {
           checkOwner: checkOwner,
           invalidate: _playback.revokeServer,
         );
-        return const _Response.empty();
+        return _restResponse(204);
       case ['servers', final id, ...final subpath] when subpath.isNotEmpty:
         final server = _directory.server(identifier(id));
         if (subpath case ['items', final itemId, 'playback']
             when method == 'POST') {
-          final body = await readJson(request);
+          final body = await _readRestJson(shelfRequest);
           checkOwner();
           _directory.checkCurrent(server);
-          return _Response.ok(
+          return _restResponse(
+            200,
             await _playback.create(server, owner, identifier(itemId), body),
           );
         }
@@ -193,7 +224,7 @@ class Gateway {
             when method == 'PUT') {
           if (!server.profile.type.supportsManualPlayed)
             throw ApiError.unsupported;
-          final played = flag(await readJson(request), 'played');
+          final played = flag(await _readRestJson(shelfRequest), 'played');
           if (played == null) throw ApiError.invalid;
           final item = identifier(itemId);
           await _playback.withItem(server, item, () async {
@@ -206,24 +237,24 @@ class Gateway {
             _directory.checkCurrent(server);
             await _progress.remove(server, item);
           });
-          return const _Response.empty();
+          return _restResponse(204);
         }
         if (method != 'GET') throw ApiError.notFound;
         return _browse(server, owner, subpath, query, checkOwner);
       case ['playback', final id, 'events'] when method == 'POST':
-        final body = await readJson(request);
+        final body = await _readRestJson(shelfRequest);
         checkOwner();
         await _playback.event(identifier(id), owner, body);
-        return const _Response.empty();
+        return _restResponse(204);
       case ['playback', final id] when method == 'DELETE':
         await _playback.remove(identifier(id), owner);
-        return const _Response.empty();
+        return _restResponse(204);
       default:
         throw ApiError.notFound;
     }
   }
 
-  Future<_Response> _browse(
+  Future<Response> _browse(
     BoundServer server,
     String owner,
     List<String> route,
@@ -244,12 +275,12 @@ class Gateway {
     );
     Object encode(MediaItem item) =>
         GatewayCodec.encodeItem(item, artworkUrl: artwork);
-    Future<_Response> multiple(List<MediaItem> items) async {
+    Future<Response> multiple(List<MediaItem> items) async {
       final pending = items.isEmpty
           ? <String, ProgressEntry>{}
           : await _progress.entries(server);
       fence();
-      return _Response.ok([
+      return _restResponse(200, [
         for (final item in items) encode(pending[item.id]?.apply(item) ?? item),
       ]);
     }
@@ -258,7 +289,8 @@ class Gateway {
       case ['users']:
         final users = await client.users();
         fence();
-        return _Response.ok(
+        return _restResponse(
+          200,
           users
               .where((u) => u.id == user)
               .map(GatewayCodec.encodeUser)
@@ -267,15 +299,18 @@ class Gateway {
       case ['libraries']:
         final views = await client.views(user);
         fence();
-        return _Response.ok(views.map(GatewayCodec.encodeLibrary).toList());
+        return _restResponse(
+          200,
+          views.map(GatewayCodec.encodeLibrary).toList(),
+        );
       case ['libraries', final parentId, 'genres']:
         final genres = await client.genres(user, identifier(parentId));
         fence();
-        return _Response.ok(genres);
+        return _restResponse(200, genres);
       case ['libraries', final parentId, 'years']:
         final years = await client.years(user, identifier(parentId));
         fence();
-        return _Response.ok(years);
+        return _restResponse(200, years);
       case ['libraries', final parentId, 'items']:
         const defaultTypes = {
           MediaType.movie,
@@ -316,7 +351,8 @@ class Gateway {
             ? <String, ProgressEntry>{}
             : await _progress.entries(server);
         fence();
-        return _Response.ok(
+        return _restResponse(
+          200,
           GatewayCodec.encodePage(
             MediaItemsPage(
               items: [
@@ -335,7 +371,7 @@ class Gateway {
         final item = await client.item(user, id);
         final pending = await _progress.entry(server, id);
         fence();
-        return _Response.ok(encode(pending?.apply(item) ?? item));
+        return _restResponse(200, encode(pending?.apply(item) ?? item));
       case ['series', final id, 'seasons']:
         return multiple(await client.seasons(user, identifier(id)));
       case ['series', final id, 'episodes']:
@@ -353,7 +389,7 @@ class Gateway {
         return multiple(await client.randomItems(user, limit: query.limit(8)));
       case ['search']:
         final term = query.string('term')?.trim();
-        if (term == null || term.isEmpty) return _Response.ok([]);
+        if (term == null || term.isEmpty) return _restResponse(200, []);
         return multiple(
           await client.search(user, term, limit: query.limit(60)),
         );
@@ -363,7 +399,7 @@ class Gateway {
         fence();
         final merged = await _resume(server, remote, limit);
         fence();
-        return _Response.ok(merged.map(encode).toList());
+        return _restResponse(200, merged.map(encode).toList());
       default:
         throw ApiError.notFound;
     }
@@ -434,14 +470,6 @@ class Gateway {
     await _playback.close();
     await _directory.close();
   }
-}
-
-class _Response {
-  const _Response(this.code, this.object);
-  const _Response.ok(Object value) : this(200, value);
-  const _Response.empty() : this(204, null);
-  final int code;
-  final Object? object;
 }
 
 class _Query {

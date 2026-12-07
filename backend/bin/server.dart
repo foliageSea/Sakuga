@@ -1,9 +1,24 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:sakuga_backend/src/gateway.dart';
-import 'package:sakuga_backend/src/security.dart';
-import 'package:sakuga_backend/src/web_host.dart';
+import 'package:logging/logging.dart';
+import 'package:sakuga_backend/src/app/gateway.dart';
+import 'package:sakuga_backend/src/app/web_host.dart';
+import 'package:sakuga_backend/src/core/logging.dart';
+import 'package:sakuga_backend/src/core/security/security.dart';
+
+final _log = Logger('sakuga.backend.Server');
+
+enum _StartupStage {
+  configuration,
+  webRoot,
+  authentication,
+  storage,
+  gateway,
+  bind,
+}
+
+enum _StopReason { signal, listenerClosed, listenerError }
 
 Future<void> main(List<String> args) async {
   if (args.length == 1 && args.single == '--healthcheck') {
@@ -16,6 +31,8 @@ Future<void> main(List<String> args) async {
     return;
   }
   final env = Platform.environment;
+  final logs = initializeBackendLogging(level: env['SAKUGA_LOG_LEVEL']);
+  var stage = _StartupStage.configuration;
   EncryptedStore? store;
   Gateway? gateway;
   HttpServer? server;
@@ -23,9 +40,9 @@ Future<void> main(List<String> args) async {
   try {
     final publicOrigin = env['SAKUGA_PUBLIC_ORIGIN'];
     if (publicOrigin == null) throw const FormatException();
+    final origin = Uri.parse(publicOrigin);
     final port = _port();
     final webRoot = env['SAKUGA_WEB_ROOT'];
-    final web = webRoot == null ? null : await WebHost.open(webRoot);
     final host = env['SAKUGA_HOST'] ?? '0.0.0.0';
     final dataDir = env['SAKUGA_DATA_DIR'] ?? '/var/lib/sakuga';
     final configuredOrigins = (env['SAKUGA_ALLOWED_ORIGINS'] ?? '')
@@ -34,6 +51,9 @@ Future<void> main(List<String> args) async {
         .where((origin) => origin.isNotEmpty)
         .map(Uri.parse);
     final policy = OutboundPolicy(allowedOrigins: configuredOrigins);
+    stage = _StartupStage.webRoot;
+    final web = webRoot == null ? null : await WebHost.open(webRoot);
+    stage = _StartupStage.authentication;
     final passwordFile =
         env['SAKUGA_PASSWORD_FILE'] ?? '/run/secrets/sakuga_password';
     final keyFile = env['SAKUGA_KEY_FILE'] ?? '/run/secrets/sakuga_key';
@@ -42,14 +62,17 @@ Future<void> main(List<String> args) async {
     }
     final auth = await SiteAuth.fromPasswordFile(
       passwordFile: passwordFile,
-      publicOrigin: Uri.parse(publicOrigin),
+      publicOrigin: origin,
     );
+    stage = _StartupStage.storage;
     await Directory(dataDir).create(recursive: true);
     store = await EncryptedStore.open(
       databasePath: '$dataDir/sakuga.sqlite3',
       keyFile: keyFile,
     );
+    stage = _StartupStage.gateway;
     gateway = await Gateway.open(auth: auth, store: store, policy: policy);
+    stage = _StartupStage.bind;
     server = await HttpServer.bind(host, port);
     server
       ..serverHeader = null
@@ -58,45 +81,87 @@ Future<void> main(List<String> args) async {
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('Referrer-Policy', 'no-referrer');
     final handle = gateway.handle;
-    final done = Completer<void>();
+    final dispatch = web == null
+        ? handle
+        : (HttpRequest request) => web.handle(request, handle);
+    final done = Completer<_StopReason>();
+    void stop(_StopReason reason) {
+      if (!done.isCompleted) done.complete(reason);
+    }
+
     for (final signal in [
       ProcessSignal.sigint,
       if (!Platform.isWindows) ProcessSignal.sigterm,
     ]) {
-      signals.add(
-        signal.watch().listen((_) {
-          if (!done.isCompleted) done.complete();
-        }),
-      );
+      signals.add(signal.watch().listen((_) => stop(_StopReason.signal)));
     }
     server.listen(
-      web == null ? handle : (request) => web.handle(request, handle),
-      onDone: () {
-        if (!done.isCompleted) done.complete();
-      },
+      (request) => unawaited(_dispatch(request, dispatch)),
+      onDone: () => stop(_StopReason.listenerClosed),
       onError: (Object _) {
-        if (!done.isCompleted) done.complete();
+        _log.severe('listener_failed');
+        exitCode = 1;
+        stop(_StopReason.listenerError);
       },
     );
-    stdout.writeln('Sakuga gateway listening on port $port.');
-    await done.future;
+    _log.info('listening port=$port web=${web != null}');
+    final reason = await done.future;
+    _log.info('stopping reason=${reason.name}');
   } catch (_) {
-    // Startup errors can contain mounted credential filenames, URLs, or
-    // filesystem data. Keep process logs useful without exposing their values.
-    stderr.writeln(
-      'Could not start Sakuga gateway. Check its bind settings, public origin, allowed origins, web root, data directory and secret files.',
-    );
+    // Exceptions can contain secret filenames, URLs, or other operator data.
+    _log.severe('startup_failed stage=${stage.name}');
     exitCode = 1;
   } finally {
     for (final subscription in signals) {
-      await subscription.cancel();
+      await _cleanup('signal', subscription.cancel);
     }
+    if (server != null) {
+      final boundServer = server;
+      await _cleanup('listener', () => boundServer.close(force: true));
+    }
+    if (gateway != null) await _cleanup('gateway', gateway.close);
+    if (store != null) await _cleanup('storage', store.close);
+    _log.info('stopped exit_code=$exitCode');
+    await logs.cancel();
+    await stdout.flush();
+    await stderr.flush();
+  }
+}
+
+Future<void> _dispatch(
+  HttpRequest request,
+  Future<void> Function(HttpRequest) handle,
+) async {
+  try {
+    await handle(request);
+    return;
+  } on IOException {
+    // The transport can close while writing even a bodyless response.
+    _log.fine('request_transport_closed');
+  } catch (_) {
+    _log.severe('request_dispatch_failed');
+    final response = request.response;
     try {
-      await server?.close(force: true);
-      await gateway?.close();
-    } finally {
-      await store?.close();
+      response.statusCode = HttpStatus.internalServerError;
+      response.persistentConnection = false;
+      response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+    } catch (_) {
+      // The handler may have already committed or detached the response.
     }
+  }
+  try {
+    await request.response.close();
+  } catch (_) {
+    // The peer may already be gone.
+  }
+}
+
+Future<void> _cleanup(String component, Future<void> Function() close) async {
+  try {
+    await close();
+  } catch (_) {
+    _log.severe('cleanup_failed component=$component');
+    exitCode = 1;
   }
 }
 

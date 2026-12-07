@@ -12,6 +12,7 @@ services:
     environment:
       SAKUGA_HOST: 0.0.0.0
       SAKUGA_PORT: "8080"
+      SAKUGA_LOG_LEVEL: "${SAKUGA_LOG_LEVEL:-INFO}"
       SAKUGA_DATA_DIR: /var/lib/sakuga
       SAKUGA_KEY_FILE: /run/secrets/sakuga_key
       SAKUGA_PASSWORD_FILE: /run/secrets/sakuga_password

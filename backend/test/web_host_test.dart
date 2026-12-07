@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:sakuga_backend/src/web_host.dart';
+import 'package:sakuga_backend/src/app/web_host.dart';
 import 'package:test/test.dart';
 
 void main() {

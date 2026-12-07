@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:sakuga_backend/src/security.dart';
+import 'package:sakuga_backend/src/core/security/security.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
