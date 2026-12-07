@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="许可证：Apache 2.0"></a>
 </p>
 
-Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。它可以浏览和搜索媒体库、播放电影和剧集、从上次进度继续观看，并使用 Anime4K 在客户端改善动画画质。原生播放器基于 media_kit / libmpv。Web 可用单个 Docker 容器自托管，使用浏览器播放器，不支持 Anime4K。
+Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。它可以浏览和搜索媒体库、播放电影和剧集、从上次进度继续观看，并使用 Anime4K 在客户端改善动画画质。原生播放器基于 media_kit / libmpv。Web 可用单个 Docker 容器自托管，使用浏览器播放器。
 
 ## 下载与安装
 
