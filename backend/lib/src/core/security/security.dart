@@ -325,16 +325,47 @@ final class SiteAuth {
   final _attempts = Queue<({String ip, DateTime time})>();
   final _attemptsPerIp = <String, int>{};
 
+  static const _passwordLimit = 4096;
+  static const _invalidConfiguration = SecurityException(
+    HttpStatus.internalServerError,
+    'Invalid site password, public origin, or session lifetime.',
+  );
+
   static Future<SiteAuth> fromPasswordFile({
     required String passwordFile,
     required Uri publicOrigin,
     Duration sessionTtl = const Duration(hours: 12),
     DateTime Function()? clockForTesting,
   }) async {
+    final String password;
+    try {
+      password = await _readSecretLine(passwordFile, _passwordLimit);
+    } catch (_) {
+      throw _invalidConfiguration;
+    }
+    return fromPassword(
+      password: password,
+      publicOrigin: publicOrigin,
+      sessionTtl: sessionTtl,
+      clockForTesting: clockForTesting,
+    );
+  }
+
+  static SiteAuth fromPassword({
+    required String password,
+    required Uri publicOrigin,
+    Duration sessionTtl = const Duration(hours: 12),
+    DateTime Function()? clockForTesting,
+  }) {
     try {
       final origin = _webOrigin(publicOrigin, originOnly: true);
-      if (sessionTtl.inSeconds < 1) throw _originError;
-      final password = await _readSecretLine(passwordFile, 4096);
+      if (sessionTtl.inSeconds < 1 ||
+          password.trim().isEmpty ||
+          password.length > _passwordLimit ||
+          utf8.encode(password).length > _passwordLimit ||
+          RegExp(r'[\x00-\x1f\x7f]').hasMatch(password)) {
+        throw _invalidConfiguration;
+      }
       final mac = crypto.Hmac(crypto.sha256, _randomBytes(32));
       // Host clock changes must not lengthen a session or disrupt its limiter.
       final startedAt = DateTime.now().toUtc();
@@ -347,10 +378,7 @@ final class SiteAuth {
         clockForTesting ?? () => startedAt.add(elapsed.elapsed),
       );
     } catch (_) {
-      throw const SecurityException(
-        HttpStatus.internalServerError,
-        'Invalid site password file, public origin, or session lifetime.',
-      );
+      throw _invalidConfiguration;
     }
   }
 

@@ -162,6 +162,22 @@ void main() {
           method: method,
         );
 
+    test('accepts literal site passwords and rejects invalid values', () {
+      const password = r' 测试 $literal # password ';
+      final literal = SiteAuth.fromPassword(
+        password: password,
+        publicOrigin: origin,
+      );
+      expect(literal.startLogin(request())(password.trim()), isFalse);
+      expect(literal.startLogin(request())(password), isTrue);
+      for (final invalid in ['', '  ', 'a\nb', 'a\u0000b', '密' * 1366]) {
+        expect(
+          () => SiteAuth.fromPassword(password: invalid, publicOrigin: origin),
+          throwsA(_status(500)),
+        );
+      }
+    });
+
     test(
       'requires exact Origin on all unsafe methods, ignoring forwarded host',
       () {

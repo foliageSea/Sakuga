@@ -58,16 +58,23 @@ Future<void> main(List<String> args) async {
     stage = _StartupStage.webRoot;
     final web = webRoot == null ? null : await WebHost.open(webRoot);
     stage = _StartupStage.authentication;
-    final passwordFile =
-        env['SAKUGA_PASSWORD_FILE'] ?? '/run/secrets/sakuga_password';
+    final password = env['SAKUGA_PASSWORD'];
+    final passwordFile = env['SAKUGA_PASSWORD_FILE'];
     final keyFile = env['SAKUGA_KEY_FILE'] ?? '/run/secrets/sakuga_key';
-    if (await FileSystemEntity.identical(passwordFile, keyFile)) {
-      throw const FormatException();
+    final SiteAuth auth;
+    if (password != null) {
+      if (passwordFile != null) throw const FormatException();
+      auth = SiteAuth.fromPassword(password: password, publicOrigin: origin);
+    } else {
+      final file = passwordFile ?? '/run/secrets/sakuga_password';
+      if (await FileSystemEntity.identical(file, keyFile)) {
+        throw const FormatException();
+      }
+      auth = await SiteAuth.fromPasswordFile(
+        passwordFile: file,
+        publicOrigin: origin,
+      );
     }
-    final auth = await SiteAuth.fromPasswordFile(
-      passwordFile: passwordFile,
-      publicOrigin: origin,
-    );
     stage = _StartupStage.storage;
     await Directory(dataDir).create(recursive: true);
     store = await EncryptedStore.open(

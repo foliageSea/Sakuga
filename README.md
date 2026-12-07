@@ -102,6 +102,14 @@ docker compose pull
 docker compose up -d --wait
 ```
 
+**想直接填写站点密码？** 在 `.env` 中添加一行（请换成自己的强密码）：
+
+```dotenv
+SAKUGA_PASSWORD='替换成自己的强密码'
+```
+
+将上方 Compose 配置里的 `SAKUGA_PASSWORD_FILE` **替换**为 `SAKUGA_PASSWORD: "${SAKUGA_PASSWORD:?请设置站点密码}"`，并删除服务和顶层 `secrets` 里的 `sakuga_password`，只保留 `sakuga_key`。这时不需要生成 `site.password`，但仍须生成并保留 `storage.key`。使用 Docker CLI 时，可导出 `SAKUGA_PASSWORD`，把 `-e SAKUGA_PASSWORD_FILE=...` 换成 `-e SAKUGA_PASSWORD`，并移除 `site.password` 的挂载。环境变量里的密码可被有 Docker 管理权限的人查看；优先使用文件方式，且不要把 `.env` 提交到 Git。
+
 #### Docker CLI
 
 在部署目录执行以下命令。不需要创建 Compose 配置：
@@ -128,7 +136,7 @@ docker run -d --name sakuga --restart unless-stopped \
 ### 3. 验证与登录
 
 1. 运行 `curl -fsS http://127.0.0.1:8080/api/v1/health` 检查网关是否就绪。启动失败可用 `docker compose logs --tail=100 sakuga` 或 `docker logs --tail=100 sakuga` 排查。
-2. 在部署主机的浏览器打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，用 `secrets/site.password` 中的站点密码登录，再到「设置 → 服务器」添加媒体服务器。
+2. 在部署主机的浏览器打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，用 `secrets/site.password` 中的站点密码登录，或使用配置的 `SAKUGA_PASSWORD`，再到「设置 → 服务器」添加媒体服务器。
 3. `SAKUGA_ALLOWED_ORIGINS` 未设置或留空时，测试尚未授权的服务器会先显示要授权的精确 origin（协议、主机和端口）。核对并确认后，网关会先持久化授权，再测试连接，无需改配置或重启。
 
 默认模式下，任何持有共享站点密码的人都能授权新地址，因此只应与可信用户共享密码。授权不会解除对敏感地址和其他出站请求的限制，详见 [Web 自托管指南](docs/web.md#上游地址与-https)。
