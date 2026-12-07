@@ -51,7 +51,8 @@ docker compose up --build -d --wait
 | 配置 | 默认与说明 |
 | --- | --- |
 | `SAKUGA_WEB_PORT` | `8080`，只发布在宿主机 IPv4 回环（`127.0.0.1`），映射到容器的 `8080`。页面、API 和媒体共用此端口。 |
-| `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。必须与浏览器实际访问的 scheme、主机及端口一致；不要填路径。HTTPS 时使用 Secure 会话 Cookie。 |
+| `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。固定地址时必须与浏览器实际访问的协议、主机及端口一致，不要填路径。也可设置 `*` 启用下述动态模式。HTTPS 时使用 Secure 会话 Cookie。 |
+| `SAKUGA_PUBLIC_SCHEME` | 仅在 `SAKUGA_PUBLIC_ORIGIN=*` 时使用。`https`（默认）或 `http`；必须匹配浏览器访问时的协议。`http` 仅建议用于本机开发，不要用于 NAS 对外访问。 |
 | `SAKUGA_ALLOWED_ORIGINS` | 未设置或留空（默认）：在网页确认后授权精确 origin。非空：严格模式，只允许部署者指定的 origin，网页不能放宽；例如 `https://jellyfin.example.net,http://192.168.1.22:8096`。用逗号分隔，每项只填协议、主机和端口，不带路径，不支持通配符。媒体服务器部署在子路径下时，在网页填写完整服务地址。 |
 | `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。站点口令 `site.password` 和存储密钥 `storage.key` 只读挂载到运行中的容器，不参与镜像构建，也不会作为 Web 静态文件提供。 |
 | `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存 SQLite 数据（含加密的上游凭据）及站点数据，包括网页确认的 origin 授权。 |
@@ -59,6 +60,10 @@ docker compose up --build -d --wait
 镜像内的 `SAKUGA_WEB_ROOT=/opt/sakuga/web` 指向随镜像构建的静态文件。使用 Compose 部署时无须在宿主机设置此变量，也不要把数据卷或秘密挂载到静态目录下。
 
 初始化器只创建新目录，不覆盖旧秘密。默认目录权限为 `0700`、内含两个文件为 `0444`，使本机只有目录所有者可进入，且容器内非 root 用户（UID/GID 10001）能读取单文件挂载。Linux Compose 本地文件秘密通常不支持 uid/gid 映射；若更改权限或使用 ACL、rootless Docker／用户命名空间，需自己确保容器的运行 UID 可读。不要将目录或秘密放进共享路径、Git、镜像或跟踪日志。`storage.key` 是单独生成的、经 Base64 编码的 32 字节随机密钥，**不是**站点密码。备份时停写或使用 SQLite 一致性备份，并将卷和对应的密钥安全保存；丢失密钥无法解密上游凭据。`docker compose down` 保留命名卷；`docker compose down -v` 会删除命名卷，不要用于更新。源码部署用 `docker compose up --build -d --wait` 更新；镜像部署按上面的 GHCR 步骤更新。
+
+### 动态站点地址
+
+支持此功能的镜像可设置 `SAKUGA_PUBLIC_ORIGIN: "*"`。此模式没有预设域名，仍要求写请求的浏览器 Origin 与请求的 Host（含端口）和配置的公开协议精确匹配；不读取 `X-Forwarded-*`。反向代理需要保留原始 Host（含非默认端口）和 Origin，拒绝缺失、重复或非法的 Host，并只接收你控制的域名。保持后端仅可从可信代理访问，不要将后端 HTTP 端口对外开放。不同地址的会话不能互用。
 
 ### 上游地址与 HTTPS
 

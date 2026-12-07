@@ -40,7 +40,11 @@ Future<void> main(List<String> args) async {
   try {
     final publicOrigin = env['SAKUGA_PUBLIC_ORIGIN'];
     if (publicOrigin == null) throw const FormatException();
-    final origin = Uri.parse(publicOrigin);
+    final dynamicOrigin = publicOrigin == '*';
+    final origin = dynamicOrigin ? null : Uri.parse(publicOrigin);
+    final dynamicOriginScheme = dynamicOrigin
+        ? env['SAKUGA_PUBLIC_SCHEME'] ?? 'https'
+        : null;
     final port = _port();
     final webRoot = env['SAKUGA_WEB_ROOT'];
     final host = env['SAKUGA_HOST'] ?? '0.0.0.0';
@@ -64,7 +68,11 @@ Future<void> main(List<String> args) async {
     final SiteAuth auth;
     if (password != null) {
       if (passwordFile != null) throw const FormatException();
-      auth = SiteAuth.fromPassword(password: password, publicOrigin: origin);
+      auth = SiteAuth.fromPassword(
+        password: password,
+        publicOrigin: origin,
+        dynamicOriginScheme: dynamicOriginScheme,
+      );
     } else {
       final file = passwordFile ?? '/run/secrets/sakuga_password';
       if (await FileSystemEntity.identical(file, keyFile)) {
@@ -73,6 +81,7 @@ Future<void> main(List<String> args) async {
       auth = await SiteAuth.fromPasswordFile(
         passwordFile: file,
         publicOrigin: origin,
+        dynamicOriginScheme: dynamicOriginScheme,
       );
     }
     stage = _StartupStage.storage;

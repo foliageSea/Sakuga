@@ -76,6 +76,7 @@ services:
       SAKUGA_KEY_FILE: /run/secrets/sakuga_key
       SAKUGA_PASSWORD_FILE: /run/secrets/sakuga_password
       SAKUGA_PUBLIC_ORIGIN: "${SAKUGA_PUBLIC_ORIGIN:-http://127.0.0.1:${SAKUGA_WEB_PORT:-8080}}"
+      SAKUGA_PUBLIC_SCHEME: "${SAKUGA_PUBLIC_SCHEME:-https}"
       SAKUGA_ALLOWED_ORIGINS: "${SAKUGA_ALLOWED_ORIGINS:-}"
     secrets: [sakuga_key, sakuga_password]
     volumes:
@@ -140,6 +141,8 @@ docker run -d --name sakuga --restart unless-stopped \
 3. `SAKUGA_ALLOWED_ORIGINS` 未设置或留空时，测试尚未授权的服务器会先显示要授权的精确 origin（协议、主机和端口）。核对并确认后，网关会先持久化授权，再测试连接，无需改配置或重启。
 
 默认模式下，任何持有共享站点密码的人都能授权新地址，因此只应与可信用户共享密码。授权不会解除对敏感地址和其他出站请求的限制，详见 [Web 自托管指南](docs/web.md#上游地址与-https)。
+
+如需在多个域名分别登录，使用支持动态站点地址的镜像（`v0.1.8` 不支持），并参见 [动态站点地址](docs/web.md#动态站点地址)。
 
 默认只将端口发布到部署主机的回环地址。若需从其他设备访问，请在部署主机配置 HTTPS 反向代理，并将 `SAKUGA_PUBLIC_ORIGIN` 设为浏览器实际访问的地址（Compose 在 `.env` 中设置，Docker CLI 修改 `-e` 参数）；不要直接对外开放 HTTP 端口。
 

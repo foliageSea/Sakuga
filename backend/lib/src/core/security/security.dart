@@ -305,6 +305,7 @@ final class SiteAuth {
     this._passwordMac,
     this._passwordMacKey,
     this._origin,
+    this._dynamicOriginScheme,
     this._sessionTtl,
     this._clock,
   );
@@ -318,10 +319,11 @@ final class SiteAuth {
 
   final List<int> _passwordMac;
   final crypto.Hmac _passwordMacKey;
-  final Uri _origin;
+  final Uri? _origin;
+  final String? _dynamicOriginScheme;
   final Duration _sessionTtl;
   final DateTime Function() _clock;
-  final _sessions = <String, DateTime>{};
+  final _sessions = <String, ({DateTime expires, Uri origin})>{};
   final _attempts = Queue<({String ip, DateTime time})>();
   final _attemptsPerIp = <String, int>{};
 
@@ -333,7 +335,8 @@ final class SiteAuth {
 
   static Future<SiteAuth> fromPasswordFile({
     required String passwordFile,
-    required Uri publicOrigin,
+    required Uri? publicOrigin,
+    String? dynamicOriginScheme,
     Duration sessionTtl = const Duration(hours: 12),
     DateTime Function()? clockForTesting,
   }) async {
@@ -346,6 +349,7 @@ final class SiteAuth {
     return fromPassword(
       password: password,
       publicOrigin: publicOrigin,
+      dynamicOriginScheme: dynamicOriginScheme,
       sessionTtl: sessionTtl,
       clockForTesting: clockForTesting,
     );
@@ -353,12 +357,20 @@ final class SiteAuth {
 
   static SiteAuth fromPassword({
     required String password,
-    required Uri publicOrigin,
+    required Uri? publicOrigin,
+    String? dynamicOriginScheme,
     Duration sessionTtl = const Duration(hours: 12),
     DateTime Function()? clockForTesting,
   }) {
     try {
-      final origin = _webOrigin(publicOrigin, originOnly: true);
+      if (publicOrigin == null
+          ? dynamicOriginScheme != 'http' && dynamicOriginScheme != 'https'
+          : dynamicOriginScheme != null) {
+        throw _invalidConfiguration;
+      }
+      final origin = publicOrigin == null
+          ? null
+          : _webOrigin(publicOrigin, originOnly: true);
       if (sessionTtl.inSeconds < 1 ||
           password.trim().isEmpty ||
           password.length > _passwordLimit ||
@@ -374,6 +386,7 @@ final class SiteAuth {
         mac.convert(utf8.encode(password)).bytes,
         mac,
         origin,
+        dynamicOriginScheme,
         sessionTtl,
         clockForTesting ?? () => startedAt.add(elapsed.elapsed),
       );
@@ -384,6 +397,10 @@ final class SiteAuth {
 
   void validateOrigin(HttpRequest request) {
     if (const {'GET', 'HEAD', 'OPTIONS'}.contains(request.method)) return;
+    _requireSameOrigin(request);
+  }
+
+  Uri _requireSameOrigin(HttpRequest request) {
     final values = request.headers['origin'];
     if (values == null || values.length != 1) throw _originError;
     final value = values.single;
@@ -391,7 +408,23 @@ final class SiteAuth {
     if (uri == null || uri.path.isNotEmpty || uri.toString() != value) {
       throw _originError;
     }
-    if (_webOrigin(uri, originOnly: true) != _origin) throw _originError;
+    final expected = _origin ?? _requestOrigin(request);
+    if (_webOrigin(uri, originOnly: true) != expected) throw _originError;
+    return expected;
+  }
+
+  Uri _requestOrigin(HttpRequest request) {
+    // The configured scheme is the public scheme even when TLS terminates at
+    // a proxy. Never use client-supplied forwarding headers.
+    final hosts = request.headers[HttpHeaders.hostHeader];
+    if (hosts == null ||
+        hosts.length != 1 ||
+        !_hostHeader.hasMatch(hosts.single)) {
+      throw _originError;
+    }
+    final uri = Uri.tryParse('$_dynamicOriginScheme://${hosts.single}');
+    if (uri == null) throw _originError;
+    return _webOrigin(uri, originOnly: true);
   }
 
   bool isAuthenticated(HttpRequest request) => sessionId(request) != null;
@@ -399,13 +432,21 @@ final class SiteAuth {
   /// An opaque, server-side session identifier (not the bearer cookie).
   String? sessionId(HttpRequest request) {
     final id = _cookieId(request);
-    return id != null && isSessionActive(id) ? id : null;
+    if (id == null || !isSessionActive(id)) return null;
+    if (_origin == null) {
+      try {
+        if (_sessions[id]?.origin != _requestOrigin(request)) return null;
+      } on SecurityException {
+        return null;
+      }
+    }
+    return id;
   }
 
   bool isSessionActive(String id) {
-    final expires = _sessions[id];
-    if (expires == null) return false;
-    if (!_clock().isBefore(expires)) {
+    final session = _sessions[id];
+    if (session == null) return false;
+    if (!_clock().isBefore(session.expires)) {
       _sessions.remove(id);
       return false;
     }
@@ -424,7 +465,7 @@ final class SiteAuth {
         'Method not allowed.',
       );
     }
-    validateOrigin(request);
+    final origin = _requireSameOrigin(request);
     final attemptedAt = _clock();
     _takeAttempt(
       request.connectionInfo?.remoteAddress.address ?? 'unknown',
@@ -436,11 +477,16 @@ final class SiteAuth {
       checked = true;
       final now = _clock();
       if (!now.isBefore(attemptedAt.add(_attemptWindow))) return false;
-      return _checkPassword(request, password, now);
+      return _checkPassword(request, password, now, origin);
     };
   }
 
-  bool _checkPassword(HttpRequest request, String password, DateTime now) {
+  bool _checkPassword(
+    HttpRequest request,
+    String password,
+    DateTime now,
+    Uri origin,
+  ) {
     if (password.length > 4096 ||
         !_fixedTimeEqual(
           _passwordMac,
@@ -448,16 +494,16 @@ final class SiteAuth {
         )) {
       return false;
     }
-    _sessions.remove(_cookieId(request));
-    _sessions.removeWhere((_, expires) => !now.isBefore(expires));
+    _sessions.remove(sessionId(request));
+    _sessions.removeWhere((_, session) => !now.isBefore(session.expires));
     if (_sessions.length >= _sessionLimit) {
       _sessions.remove(_sessions.keys.first);
     }
     final token = base64Url.encode(_randomBytes(32)).replaceAll('=', '');
     final expires = now.add(_sessionTtl);
-    _sessions[_sessionId(token)] = expires;
+    _sessions[_sessionId(token)] = (expires: expires, origin: origin);
     request.response.cookies.add(
-      _cookie(token, _sessionTtl.inSeconds, expires),
+      _cookie(token, _sessionTtl.inSeconds, expires, origin),
     );
     return true;
   }
@@ -469,10 +515,15 @@ final class SiteAuth {
         'Method not allowed.',
       );
     }
-    validateOrigin(request);
-    _sessions.remove(_cookieId(request));
+    final origin = _requireSameOrigin(request);
+    _sessions.remove(sessionId(request));
     request.response.cookies.add(
-      _cookie('', 0, DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)),
+      _cookie(
+        '',
+        0,
+        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        origin,
+      ),
     );
   }
 
@@ -517,15 +568,19 @@ final class SiteAuth {
   String _sessionId(String token) =>
       crypto.sha256.convert(ascii.encode(token)).toString();
 
-  Cookie _cookie(String token, int maxAge, DateTime expires) =>
+  Cookie _cookie(String token, int maxAge, DateTime expires, Uri origin) =>
       Cookie(cookieName, token)
         ..path = '/'
         ..httpOnly = true
         ..sameSite = SameSite.strict
-        ..secure = _origin.scheme == 'https'
+        ..secure = origin.scheme == 'https'
         ..maxAge = maxAge
         ..expires = expires.toUtc();
 }
+
+final _hostHeader = RegExp(
+  r'^(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:.]+\])(?::[0-9]{1,5})?$',
+);
 
 final _dnsLabel = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
 
