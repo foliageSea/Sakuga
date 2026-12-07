@@ -1,7 +1,7 @@
 name: sakuga
 description: A cross-platform media server client with native Anime4K and a self-hosted Web edition.
 publish_to: none
-version: 0.1.7+8
+version: 0.1.8+9
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
