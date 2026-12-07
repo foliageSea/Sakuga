@@ -52,7 +52,8 @@ class _PlayerGestureSurfaceState extends State<PlayerGestureSurface>
   double? _originalRate;
   Future<void> _rateWrites = Future.value();
 
-  bool get _android => defaultTargetPlatform == TargetPlatform.android;
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {

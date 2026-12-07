@@ -1,0 +1,31 @@
+# Allowlist the inputs used by the two image builds. Keeps local credentials,
+# Docker volumes, test media, SDKs, and generated output out of the context.
+**
+!.fvmrc
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!pubspec.yaml
+!pubspec.lock
+!l10n.yaml
+!assets/
+!assets/**
+!lib/
+!lib/**
+!web/
+!web/**
+!packages/
+!packages/*/
+!packages/*/pubspec.yaml
+!packages/*/lib/
+!packages/*/lib/**
+!backend/
+!backend/pubspec.yaml
+!backend/pubspec.lock
+!backend/bin/
+!backend/bin/**
+!backend/lib/
+!backend/lib/**
+!deploy/
+!deploy/nginx.conf
+!deploy/proxy.conf
+!deploy/fetch-web-assets.sh

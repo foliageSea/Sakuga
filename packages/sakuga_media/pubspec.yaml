@@ -1,0 +1,14 @@
+name: sakuga_media
+description: Dart media server protocols shared by Sakuga and its gateway.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+
+dependencies:
+  crypto: ^3.0.7
+  dio: ^5.11.1
+
+dev_dependencies:
+  test: ^1.31.0

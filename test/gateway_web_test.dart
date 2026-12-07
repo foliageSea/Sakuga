@@ -1,0 +1,451 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuga/data/gateway/gateway_api.dart';
+import 'package:sakuga/data/gateway/gateway_auth.dart';
+import 'package:sakuga/data/gateway/gateway_client.dart';
+import 'package:sakuga/data/gateway/gateway_servers.dart';
+import 'package:sakuga/data/media_server/media_models.dart';
+import 'package:sakuga/data/media_server/server_profile.dart';
+import 'package:sakuga/data/media_server/server_repository.dart';
+import 'package:sakuga/features/settings/gateway_login_page.dart';
+import 'package:sakuga/features/settings/servers_section_web.dart';
+import 'package:sakuga/l10n/generated/app_localizations.dart';
+import 'package:sakuga_media/gateway_codec.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+class _EmptyServers extends ServersNotifier {
+  @override
+  Future<List<ServerProfile>> build() async => const [];
+}
+
+void main() {
+  const server = ServerProfile(
+    id: 'profile',
+    name: 'Server',
+    baseUrl: 'http://nas.invalid:8096',
+    userId: 'bound',
+  );
+
+  GatewayApi api(Future<http.Response> Function(http.Request) handler) {
+    final instance = GatewayApi(
+      client: MockClient(handler),
+      origin: Uri.parse('https://sakuga.invalid:8443'),
+    );
+    addTearDown(instance.close);
+    return instance;
+  }
+
+  http.Response json(Object? value, [int status = 200]) => http.Response.bytes(
+    utf8.encode(jsonEncode(value)),
+    status,
+    headers: {'Content-Type': 'application/json; charset=utf-8'},
+  );
+
+  test('gateway browse keeps item names, paging and credentials on the correct side', () async {
+    final client = GatewayMediaServerClient(
+      api((request) async {
+        expect(request.url.origin, 'https://sakuga.invalid:8443');
+        expect(request.url.pathSegments, [
+          'api',
+          'v1',
+          'servers',
+          'profile',
+          'libraries',
+          'db/一',
+          'items',
+        ]);
+        expect(request.url.queryParametersAll['types'], ['movie', 'series']);
+        expect(request.url.queryParameters['userId'], isNull);
+        expect(request.url.queryParameters['year'], '2026');
+        const item = MediaItem(
+          id: 'm',
+          name: 'アニメ',
+          type: MediaType.movie,
+          playbackPosition: Duration(milliseconds: 345),
+          poster: MediaImageResource(
+            urlTemplate: 'http://upstream.invalid/image?api_key=secret',
+            cacheKey: 'secret',
+            headers: {'token': 'secret'},
+          ),
+        );
+        final payload = GatewayCodec.encodePage(
+          const MediaItemsPage(
+            items: [item],
+            totalRecordCount: null,
+            hasMore: true,
+            nextStartIndex: 5,
+          ),
+          artworkUrl: (_) => '/media/artwork/opaque?width={width}',
+        );
+        expect(jsonEncode(payload), isNot(contains('secret')));
+        expect(jsonEncode(payload), isNot(contains('upstream.invalid')));
+        return json(payload);
+      }),
+      server,
+    );
+    final result = await client.items(
+      'untrusted',
+      'db/一',
+      types: {MediaType.movie, MediaType.series},
+      year: 2026,
+    );
+    expect(result.hasMore, isTrue);
+    expect(result.nextStartIndex, 5);
+    expect(result.items.single.name, 'アニメ');
+    expect(
+      result.items.single.poster!.url(width: 600),
+      '/media/artwork/opaque?width=600',
+    );
+    expect(result.items.single.poster!.headers, isEmpty);
+    expect(
+      result.items.single.playbackPosition,
+      const Duration(milliseconds: 345),
+    );
+  });
+
+  test(
+    'playback exposes only same-origin resources and increments event sequence',
+    () async {
+      final events = <Map<String, dynamic>>[];
+      final client = GatewayMediaServerClient(
+        api((request) async {
+          if (request.url.path.endsWith('/playback')) {
+            expect(jsonDecode(request.body), {
+              'startPositionMs': 3300,
+              'forceTranscode': true,
+            });
+            return json({
+              'sessionId': 'opaque',
+              'url': '/media/play/opaque/main.m3u8',
+              'format': 'hls',
+              'playMethod': 'transcode',
+              'startPositionMs': 0,
+              'initialPositionMs': 3300,
+              'positionOffsetMs': 3300,
+              'subtitles': [
+                {'url': '/media/play/opaque/jp.vtt', 'language': 'ja'},
+              ],
+            });
+          }
+          expect(request.url.path, '/api/v1/playback/opaque/events');
+          events.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return http.Response('', 204);
+        }),
+        server,
+      );
+      final source = await client.openPlayback(
+        'bound',
+        'm',
+        startPosition: const Duration(milliseconds: 3300),
+        forceTranscode: true,
+      );
+      expect(source.headers, isEmpty);
+      expect(source.initialPosition.inMilliseconds, 3300);
+      expect(source.positionOffset.inMilliseconds, 3300);
+      expect(source.subtitles.single.language, 'ja');
+      await client.reportPlaybackStarted(
+        source.session,
+        position: source.initialPosition,
+        isPaused: false,
+      );
+      await client.playbackEvent(
+        source.session,
+        event: 'stopped',
+        position: const Duration(seconds: 18),
+        paused: true,
+        completed: true,
+        failed: false,
+        volume: 72.5,
+      );
+      expect(events.map((event) => event['seq']), [1, 2]);
+      expect(events.last['completed'], isTrue);
+      expect(events.last['volume'], 72.5);
+    },
+  );
+
+  test(
+    'start retries retain the original idempotent snapshot until ack',
+    () async {
+      final bodies = <Map<String, dynamic>>[];
+      final client = GatewayMediaServerClient(
+        api((request) async {
+          bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return bodies.length < 3
+              ? json({'error': 'network'}, 502)
+              : http.Response('', 204);
+        }),
+        server,
+      );
+      final session = GatewayPlaybackSession(
+        id: 'opaque',
+        format: 'file',
+        serverId: server.id,
+      );
+      await expectLater(
+        client.reportPlaybackStarted(
+          session,
+          position: const Duration(seconds: 3),
+          isPaused: false,
+        ),
+        throwsA(isA<GatewayFailure>()),
+      );
+      await client.reportPlaybackStarted(
+        session,
+        position: const Duration(seconds: 4),
+        isPaused: false,
+      );
+      await client.reportPlaybackProgress(
+        session,
+        position: const Duration(seconds: 5),
+        isPaused: false,
+      );
+      expect(bodies.map((event) => event['seq']), [1, 1, 1, 2]);
+      expect(
+        bodies.take(3).every((event) => event['positionMs'] == 3000),
+        isTrue,
+      );
+      expect(bodies.last['positionMs'], 5000);
+    },
+  );
+
+  test('rejects non-media paths and external login return targets', () {
+    for (final path in [
+      'https://bad.invalid/media/a',
+      '//bad.invalid/media/a',
+      '/media/%2foutside',
+      '/media/../../api',
+      '/media/asset#fragment',
+      '/media/asset\\x',
+    ]) {
+      expect(
+        () => GatewayCodec.mediaPath(path),
+        throwsFormatException,
+        reason: path,
+      );
+    }
+    for (final path in [
+      'https://bad.invalid',
+      '//bad.invalid',
+      '/login',
+      '/library/%2fexample',
+      '/media/id',
+      '/library/../../login',
+    ]) {
+      expect(gatewayReturnLocation(path), '/home', reason: path);
+    }
+    expect(
+      gatewayReturnLocation('/player?item=movie%20id'),
+      '/player?item=movie%20id',
+    );
+    expect(gatewayReturnLocation('/library/detail'), '/library/detail');
+  });
+
+  test('server settings do not deserialize upstream credentials', () {
+    final record = GatewayServerRecord.fromJson({
+      'id': 'id',
+      'name': 'name',
+      'type': 'jellyfin',
+      'baseUrl': 'http://nas.invalid',
+      'username': 'guest',
+      'authMode': 'apiKey',
+      'configured': true,
+      'revision': 2,
+      'userId': 'visitor',
+      'accessToken': 'should never leave gateway',
+      'apiKey': 'should never leave gateway',
+    });
+    expect(record.profile.apiKey, isEmpty);
+    expect(record.profile.accessToken, isEmpty);
+    expect(record.profile.userId, 'visitor');
+    const draft = GatewayServerDraft(
+      name: 'edited',
+      baseUrl: 'http://nas.invalid',
+      type: MediaServerType.jellyfin,
+      accountMode: false,
+      username: '',
+      userId: 'visitor',
+    );
+    final payload = draft.toJson(existing: record, test: true);
+    expect(payload['id'], 'id');
+    expect(payload['revision'], 2);
+    expect(payload.containsKey('apiKey'), isFalse);
+    expect(payload.containsKey('password'), isFalse);
+  });
+
+  testWidgets('site login responds to Enter and clears a rejected password', (
+    tester,
+  ) async {
+    final attempted = <String>[];
+    final gateway = api((request) async {
+      if (request.url.path.endsWith('/session')) {
+        return json({'authenticated': false});
+      }
+      attempted.add(jsonDecode(request.body)['password'] as String);
+      return json({'error': 'siteAuth'}, 401);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [gatewayApiProvider.overrideWithValue(gateway)],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...FLocalizations.localizationsDelegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) =>
+              FTheme(data: FTheme.neutral.light.touch, child: child!),
+          home: const GatewayLoginPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final input = find.descendant(
+      of: find.byKey(const ValueKey('gateway-site-password')),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(input, 'wrong password');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(attempted, ['wrong password']);
+    expect(tester.widget<EditableText>(input).controller.text, isEmpty);
+    expect(find.text('That site password was not accepted.'), findsOneWidget);
+  });
+
+  testWidgets('Web connection test does not save until Save is pressed', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final preferences = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+    final paths = <String>[];
+    final directory = GatewayServerDirectory(
+      api((request) async {
+        paths.add(request.url.path);
+        final body = jsonDecode(request.body) as Map;
+        expect(body['name'], 'Media NAS');
+        expect(body['baseUrl'], 'http://nas.invalid:8096');
+        expect(body['username'], 'viewer');
+        expect(body['password'], 'media password');
+        if (request.url.path.endsWith('/test')) {
+          return json({
+            'users': [
+              {'id': 'viewer', 'name': 'Viewer'},
+            ],
+          });
+        }
+        return json({
+          'id': 'profile',
+          'name': 'Media NAS',
+          'type': 'jellyfin',
+          'baseUrl': body['baseUrl'],
+          'username': 'viewer',
+          'authMode': 'account',
+          'revision': 1,
+          'configured': true,
+          'userId': 'viewer',
+        }, 201);
+      }),
+      SharedPreferencesAsync(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          gatewayServerDirectoryProvider.overrideWithValue(directory),
+          serversProvider.overrideWith(_EmptyServers.new),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...FLocalizations.localizationsDelegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => FTheme(
+            data: FTheme.neutral.light.touch,
+            child: FToaster(child: FTooltipGroup(child: child!)),
+          ),
+          home: const Scaffold(
+            body: SingleChildScrollView(child: ServersSection()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder key(String id) => find.byKey(ValueKey(id));
+    Future<void> tap(String id) async {
+      await tester.ensureVisible(key(id));
+      await tester.tap(key(id));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('add-server');
+    for (final (id, text) in [
+      ('server-name', 'Media NAS'),
+      ('server-url', 'http://nas.invalid:8096'),
+      ('server-username', 'viewer'),
+      ('server-password', 'media password'),
+    ]) {
+      await tester.enterText(
+        find.descendant(of: key(id), matching: find.byType(EditableText)),
+        text,
+      );
+      await tester.pump();
+    }
+    await tap('test-server');
+    expect(paths, ['/api/v1/servers/test']);
+    expect(find.text('Connected'), findsOneWidget);
+    await tap('save-server');
+    expect(paths, ['/api/v1/servers/test', '/api/v1/servers']);
+    expect(key('save-server'), findsNothing);
+    expect(directory.recordFor('profile')!.profile.accessToken, isEmpty);
+  });
+
+  test('late 401 cannot sign a user out of a newer session', () async {
+    final oldResponse = Completer<http.Response>();
+    final started = Completer<void>();
+    var authenticated = false;
+    final gateway = api(
+      (request) async => switch (request.url.path) {
+        '/api/v1/auth/session' => json({'authenticated': authenticated}),
+        '/api/v1/auth/login' => json({'authenticated': authenticated = true}),
+        '/api/v1/late' => () {
+          started.complete();
+          return oldResponse.future;
+        }(),
+        _ => json({'error': 'siteAuth'}, 401),
+      },
+    );
+    final scope = ProviderContainer(
+      overrides: [gatewayApiProvider.overrideWithValue(gateway)],
+    );
+    addTearDown(scope.dispose);
+    expect(await scope.read(gatewayAuthProvider.future), isFalse);
+    final late = gateway.request('GET', ['late']);
+    final rejected = expectLater(late, throwsA(isA<GatewayFailure>()));
+    await started.future;
+    await scope.read(gatewayAuthProvider.notifier).login('site password');
+    oldResponse.complete(json({'error': 'siteAuth'}, 401));
+    await rejected;
+    expect(scope.read(gatewayAuthProvider).value, isTrue);
+    await expectLater(
+      gateway.request('GET', ['expired']),
+      throwsA(isA<GatewayFailure>()),
+    );
+    expect(scope.read(gatewayAuthProvider).value, isFalse);
+  });
+}

@@ -1,10 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/settings/settings.dart';
+import '../gateway/gateway_auth.dart';
+import '../gateway/gateway_servers.dart';
 import 'server_config.dart';
 import 'server_profile.dart';
 
@@ -64,6 +67,11 @@ class ServersNotifier extends AsyncNotifier<List<ServerProfile>> {
 
   @override
   Future<List<ServerProfile>> build() async {
+    if (kIsWeb) {
+      final auth = ref.watch(gatewayAuthProvider);
+      if (auth.value != true) return const [];
+      return ref.watch(gatewayServerDirectoryProvider).load();
+    }
     final stored = await ref.watch(serverRepositoryProvider).load();
     if (stored.isEmpty && _devUrl.isNotEmpty) {
       return [
@@ -96,6 +104,16 @@ class ServersNotifier extends AsyncNotifier<List<ServerProfile>> {
     final current = state.value ?? await future;
     final index = current.indexWhere((server) => server.id == id);
     if (index <= 0) return;
+    if (kIsWeb) {
+      await ref.read(gatewayServerDirectoryProvider).setActive(id);
+      if (ref.mounted && ref.read(gatewayAuthProvider).value == true) {
+        state = AsyncData([
+          current[index],
+          ...current.where((server) => server.id != id),
+        ]);
+      }
+      return;
+    }
     await _save([
       current[index],
       ...current.where((server) => server.id != id),
@@ -135,6 +153,7 @@ class ServersNotifier extends AsyncNotifier<List<ServerProfile>> {
   }
 
   Future<void> _save(List<ServerProfile> servers) async {
+    if (kIsWeb) throw UnsupportedError('Use the gateway server directory');
     await ref.read(serverRepositoryProvider).save(servers);
     state = AsyncData(servers);
   }

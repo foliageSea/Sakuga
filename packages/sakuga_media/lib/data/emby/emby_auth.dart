@@ -1,0 +1,13 @@
+import '../media_browser/media_browser_auth.dart';
+import 'emby_protocol.dart';
+
+typedef EmbyAuthResult = MediaBrowserAuthResult;
+
+class EmbyAuthService extends MediaBrowserAuthService {
+  EmbyAuthService({super.dio});
+  @override
+  String authBaseUrl(String baseUrl) => embyApiBaseUrl(baseUrl);
+  @override
+  Map<String, String> authHeaders(String deviceId, String username) =>
+      embyAuthHeaders(deviceId: deviceId);
+}

@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -80,18 +81,28 @@ class MediaTitleArt extends StatelessWidget {
     return SizedBox(
       width: mobile ? double.infinity : 320,
       height: mobile ? (center ? 80 : 56) : 120,
-      child: CachedNetworkImage(
-        key: ValueKey('$keyPrefix-logo'),
-        imageUrl: logo.url(width: 840),
-        httpHeaders: logo.headers,
-        cacheKey: artworkCacheKey(logo.url(width: 840), logo.headers),
-        cacheManager: ArtworkCacheManager.instance,
-        fit: BoxFit.contain,
-        alignment: alignment,
-        fadeInDuration: const Duration(milliseconds: 200),
-        placeholder: (_, _) => const SizedBox.shrink(),
-        errorWidget: (_, _, _) => Align(alignment: alignment, child: title),
-      ),
+      child: kIsWeb
+          ? Image.network(
+              logo.url(width: 840),
+              key: ValueKey('$keyPrefix-logo'),
+              fit: BoxFit.contain,
+              alignment: alignment,
+              errorBuilder: (_, _, _) =>
+                  Align(alignment: alignment, child: title),
+            )
+          : CachedNetworkImage(
+              key: ValueKey('$keyPrefix-logo'),
+              imageUrl: logo.url(width: 840),
+              httpHeaders: logo.headers,
+              cacheKey: artworkCacheKey(logo.url(width: 840), logo.headers),
+              cacheManager: ArtworkCacheManager.instance,
+              fit: BoxFit.contain,
+              alignment: alignment,
+              fadeInDuration: const Duration(milliseconds: 200),
+              placeholder: (_, _) => const SizedBox.shrink(),
+              errorWidget: (_, _, _) =>
+                  Align(alignment: alignment, child: title),
+            ),
     );
   }
 }

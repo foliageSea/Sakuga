@@ -1,0 +1,684 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../data/gateway/gateway_api.dart';
+import '../../data/gateway/gateway_auth.dart';
+import '../../data/gateway/gateway_servers.dart';
+import '../../data/media_server/media_models.dart';
+import '../../data/media_server/server_profile.dart';
+import '../../data/media_server/server_repository.dart';
+import '../../shared/localization.dart';
+import '../../shared/responsive_button.dart';
+import '../../shared/server_brand.dart';
+import '../../shared/widgets.dart';
+import 'server_tile.dart';
+
+class ServersSection extends ConsumerStatefulWidget {
+  const ServersSection({super.key});
+
+  @override
+  ConsumerState<ServersSection> createState() => _ServersSectionState();
+}
+
+class _ServersSectionState extends ConsumerState<ServersSection> {
+  bool _busy = false;
+  Object? _error;
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) {
+        if (error is GatewayFailure && error.code == 'conflict') {
+          ref.invalidate(serversProvider);
+        }
+        setState(() => _error = error);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  GatewayServerRecord _recordFor(ServerProfile server) =>
+      ref.read(gatewayServerDirectoryProvider).recordFor(server.id) ??
+      (throw const GatewayFailure('conflict'));
+
+  Future<void> _editor([ServerProfile? server]) => _run(() async {
+    final original = server == null ? null : _recordFor(server);
+    final saved = await showFDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        animation: animation,
+        builder: (_, _) => _GatewayEditor(existing: original),
+      ),
+    );
+    if (mounted && saved == true) ref.invalidate(serversProvider);
+  });
+
+  Future<void> _remove(ServerProfile server) => _run(() async {
+    final record = _recordFor(server);
+    final l = context.l10n;
+    final confirmed = await showFDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        animation: animation,
+        builder: (context, style) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l.deleteServer,
+                style: context.theme.typography.body.lg.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(l.deleteServerBody),
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FButton(
+                    variant: .ghost,
+                    mainAxisSize: .min,
+                    builder: responsiveButtonContent,
+                    onPress: () => Navigator.of(context).pop(false),
+                    child: Text(l.cancel),
+                  ),
+                  FButton(
+                    variant: .destructive,
+                    mainAxisSize: .min,
+                    builder: responsiveButtonContent,
+                    onPress: () => Navigator.of(context).pop(true),
+                    child: Text(l.delete),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(gatewayServerDirectoryProvider).remove(record);
+    if (mounted) ref.invalidate(serversProvider);
+  });
+
+  String _failure(BuildContext context, Object error) => switch (error) {
+    GatewayFailure(code: 'conflict') => context.l10n.webServerConflict,
+    _ => failureMessage(context, error),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final servers = ref.watch(serversProvider);
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l.servers,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              FTooltip(
+                tipBuilder: (_, _) => Text(l.addServer),
+                child: FButton.icon(
+                  key: const ValueKey('add-server'),
+                  variant: .ghost,
+                  onPress: _busy ? null : () => _editor(),
+                  semanticsLabel: l.addServer,
+                  child: const Icon(FLucideIcons.plus),
+                ),
+              ),
+              FTooltip(
+                tipBuilder: (_, _) => Text(l.webSignOut),
+                child: FButton.icon(
+                  key: const ValueKey('gateway-sign-out'),
+                  variant: .ghost,
+                  onPress: _busy
+                      ? null
+                      : () => _run(
+                          () => ref.read(gatewayAuthProvider.notifier).logout(),
+                        ),
+                  semanticsLabel: l.webSignOut,
+                  child: const Icon(FLucideIcons.logOut),
+                ),
+              ),
+            ],
+          ),
+          if (_error case final error?) ...[
+            const SizedBox(height: 12),
+            Text(
+              _failure(context, error),
+              style: TextStyle(color: context.theme.colors.error),
+            ),
+          ],
+          const SizedBox(height: 16),
+          servers.when(
+            loading: () => const LoadingNotice(),
+            error: (error, _) => ErrorNotice(
+              error,
+              onRetry: () => ref.invalidate(serversProvider),
+            ),
+            data: (items) => items.isEmpty
+                ? EmptyNotice(
+                    l.noServers,
+                    child: FButton(
+                      mainAxisSize: .min,
+                      builder: responsiveButtonContent,
+                      onPress: _busy ? null : () => _editor(),
+                      child: Text(l.addServer),
+                    ),
+                  )
+                : Column(
+                    spacing: 8,
+                    children: [
+                      for (final server in items)
+                        ServerTile(
+                          key: ValueKey(server.id),
+                          server: server,
+                          active: server.id == items.first.id,
+                          switching: false,
+                          onSwitch: _busy
+                              ? null
+                              : () => _run(() async {
+                                  await ref
+                                      .read(serversProvider.notifier)
+                                      .setActive(server.id);
+                                  if (context.mounted) context.go('/library');
+                                }),
+                          onEdit: _busy ? null : () => _editor(server),
+                          onDelete: _busy ? null : () => _remove(server),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GatewayEditor extends ConsumerStatefulWidget {
+  const _GatewayEditor({this.existing});
+
+  final GatewayServerRecord? existing;
+
+  @override
+  ConsumerState<_GatewayEditor> createState() => _GatewayEditorState();
+}
+
+class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
+  late final _name = TextEditingController(text: widget.existing?.profile.name);
+  late final _url = TextEditingController(
+    text: widget.existing?.profile.baseUrl,
+  );
+  late final _username = TextEditingController(
+    text: widget.existing?.profile.username,
+  );
+  late final _fingerprint = TextEditingController(
+    text: widget.existing?.profile.certificateFingerprint,
+  );
+  final _password = TextEditingController();
+  final _apiKey = TextEditingController();
+  late MediaServerType _type =
+      widget.existing?.profile.type ?? MediaServerType.jellyfin;
+  late bool _account = widget.existing?.accountMode ?? true;
+  late List<MediaUser> _users = <MediaUser>[
+    if (widget.existing
+        case GatewayServerRecord(accountMode: false, :final profile)
+        when profile.userId.isNotEmpty)
+      MediaUser(
+        id: profile.userId,
+        name: profile.username.isEmpty ? profile.userId : profile.username,
+      ),
+  ];
+  late String? _userId = _users.firstOrNull?.id;
+  bool _busy = false;
+  bool _relogin = false;
+  bool _tested = false;
+  String? _notice;
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _name,
+      _url,
+      _username,
+      _password,
+      _apiKey,
+      _fingerprint,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _clearTest({bool users = false}) {
+    _notice = null;
+    _tested = false;
+    if (users) {
+      _users = [];
+      _userId = null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final controller in [
+      _url,
+      _username,
+      _password,
+      _apiKey,
+      _fingerprint,
+    ]) {
+      var lastText = controller.text;
+      controller.addListener(() {
+        if (controller.text == lastText) return;
+        lastText = controller.text;
+        setState(() => _clearTest(users: true));
+      });
+    }
+  }
+
+  String _failure(Object error) {
+    final l = context.l10n;
+    return switch (error) {
+      GatewayFailure(code: 'forbidden') => l.webConnectionNotAllowed,
+      GatewayFailure(code: 'certificate') => l.ugreenCertificateError,
+      GatewayFailure(code: 'conflict') => l.webServerConflict,
+      GatewayFailure(code: 'auth') => l.serverLoginRequired,
+      GatewayFailure(code: 'rateLimited') => l.webSignInRateLimited,
+      _ => failureMessage(context, error),
+    };
+  }
+
+  GatewayServerDraft? _draft({required bool save}) {
+    final l = context.l10n;
+    final original = widget.existing;
+    final name = _name.text.trim();
+    final address = _url.text.trim();
+    final username = _account ? _username.text.trim() : '';
+    final fingerprint = _type == MediaServerType.ugreen
+        ? _fingerprint.text.trim()
+        : null;
+    String? error;
+    if (save && name.isEmpty) {
+      error = l.serverNameRequired;
+    } else if (address.isEmpty) {
+      error = l.serverUrlInvalid;
+    } else if (_account && username.isEmpty) {
+      error = l.serverUsernameRequired;
+    } else if (save && !_account && _userId == null) {
+      error = l.webTestForUsers;
+    }
+    if (error != null) {
+      setState(() {
+        _notice = error;
+        _tested = false;
+      });
+      return null;
+    }
+    final sameIdentity =
+        original != null &&
+        original.profile.type == _type &&
+        original.accountMode == _account &&
+        original.profile.baseUrl == address &&
+        (!_account || original.profile.username == username) &&
+        (fingerprint == null ||
+            original.profile.certificateFingerprint == fingerprint);
+    return GatewayServerDraft(
+      name: name,
+      baseUrl: address,
+      username: username,
+      type: _type,
+      accountMode: _account,
+      fingerprint: fingerprint,
+      password:
+          _account && (!sameIdentity || _relogin || _password.text.isNotEmpty)
+          ? _password.text
+          : null,
+      apiKey: !_account && _apiKey.text.trim().isNotEmpty
+          ? _apiKey.text.trim()
+          : null,
+      userId: _account ? null : _userId,
+    );
+  }
+
+  Future<void> _submit({required bool save}) async {
+    if (_busy) return;
+    final draft = _draft(save: save);
+    if (draft == null) return;
+    final directory = ref.read(gatewayServerDirectoryProvider);
+    setState(() {
+      _busy = true;
+      _clearTest();
+    });
+    try {
+      if (save) {
+        await directory.save(draft, existing: widget.existing);
+        if (mounted) Navigator.of(context).pop(true);
+      } else {
+        final users = await directory.test(draft, existing: widget.existing);
+        if (!mounted) return;
+        setState(() {
+          if (!_account) {
+            _users = users;
+            // Never silently bind a powerful API key to the first (often
+            // administrator) account returned by Jellyfin.
+            if (!users.any((user) => user.id == _userId)) _userId = null;
+          }
+          _tested = true;
+          _notice = context.l10n.connectedServer;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        if (error is GatewayFailure && error.code == 'conflict') {
+          ref.invalidate(serversProvider);
+        }
+        setState(() {
+          _notice = _failure(error);
+          _tested = false;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _readFingerprint() async {
+    if (_busy || _url.text.trim().isEmpty) return;
+    final directory = ref.read(gatewayServerDirectoryProvider);
+    setState(() {
+      _busy = true;
+      _clearTest();
+    });
+    try {
+      final fingerprint = await directory.fingerprint(_url.text.trim());
+      if (!mounted) return;
+      final l = context.l10n;
+      final verified = await showFDialog<bool>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        builder: (context, style, animation) => FDialog(
+          animation: animation,
+          builder: (context, style) => Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Text(
+                  l.ugreenFingerprintTitle,
+                  style: context.theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(l.ugreenFingerprintUnverified),
+                Text(
+                  fingerprint,
+                  style: const TextStyle(fontFamily: 'monospace'),
+                ),
+                Wrap(
+                  alignment: .end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FButton(
+                      variant: .ghost,
+                      mainAxisSize: .min,
+                      builder: responsiveButtonContent,
+                      onPress: () => Navigator.of(context).pop(false),
+                      child: Text(l.cancel),
+                    ),
+                    FButton(
+                      mainAxisSize: .min,
+                      builder: responsiveButtonContent,
+                      onPress: () => Navigator.of(context).pop(true),
+                      child: Text(l.ugreenFingerprintUse),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (mounted && verified == true) _fingerprint.text = fingerprint;
+    } catch (error) {
+      if (mounted) setState(() => _notice = _failure(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Text(
+            widget.existing == null ? l.addServer : l.editServer,
+            style: context.theme.typography.body.lg.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          FSelect<MediaServerType>.rich(
+            key: const ValueKey('server-type'),
+            label: Text(l.serverType),
+            enabled: !_busy,
+            format: (type) => serverTypeLabel(context, type),
+            control: .lifted(
+              value: _type,
+              onChange: (type) {
+                if (type == null || type == _type) return;
+                _password.clear();
+                _apiKey.clear();
+                _fingerprint.clear();
+                setState(() {
+                  _type = type;
+                  _account = true;
+                  _clearTest(users: true);
+                });
+              },
+            ),
+            children: [
+              for (final type in MediaServerType.values)
+                FSelectItem(
+                  title: Text(serverTypeLabel(context, type)),
+                  value: type,
+                ),
+            ],
+          ),
+          if (_type == MediaServerType.jellyfin)
+            FSelect<bool>.rich(
+              key: const ValueKey('server-auth-method'),
+              label: Text(l.serverAuthMethod),
+              enabled: !_busy,
+              format: (account) => account ? l.serverAccountPassword : l.apiKey,
+              control: .lifted(
+                value: _account,
+                onChange: (value) {
+                  if (value == null || value == _account) return;
+                  _password.clear();
+                  _apiKey.clear();
+                  setState(() {
+                    _account = value;
+                    _clearTest(users: true);
+                  });
+                },
+              ),
+              children: [
+                FSelectItem(title: Text(l.serverAccountPassword), value: true),
+                FSelectItem(title: Text(l.apiKey), value: false),
+              ],
+            ),
+          FTextField(
+            key: const ValueKey('server-name'),
+            enabled: !_busy,
+            control: .managed(controller: _name),
+            label: Text(l.serverName),
+          ),
+          FTextField(
+            key: const ValueKey('server-url'),
+            enabled: !_busy,
+            control: .managed(controller: _url),
+            label: Text(l.serverUrl),
+            keyboardType: TextInputType.url,
+            hint: _type == MediaServerType.ugreen
+                ? 'https://nas:9443'
+                : 'http://nas:8096',
+          ),
+          if (_account) ...[
+            FTextField(
+              key: const ValueKey('server-username'),
+              enabled: !_busy,
+              control: .managed(controller: _username),
+              label: Text(l.serverUsername),
+            ),
+            FTextField.password(
+              key: const ValueKey('server-password'),
+              enabled: !_busy,
+              control: .managed(controller: _password),
+              label: Text(l.serverPassword),
+            ),
+            if (widget.existing != null)
+              FSwitch(
+                value: _relogin,
+                label: Text(l.ugreenRelogin),
+                onChange: _busy
+                    ? null
+                    : (value) => setState(() {
+                        _relogin = value;
+                        _clearTest();
+                      }),
+              ),
+          ] else ...[
+            FTextField.password(
+              key: const ValueKey('server-api-key'),
+              enabled: !_busy,
+              control: .managed(controller: _apiKey),
+              label: Text(l.apiKey),
+            ),
+            if (_users.isNotEmpty)
+              FSelect<String>.rich(
+                key: const ValueKey('gateway-media-user'),
+                label: Text(l.webSelectMediaUser),
+                enabled: !_busy,
+                format: (id) => _users
+                    .firstWhere(
+                      (user) => user.id == id,
+                      orElse: () => MediaUser(id: id, name: id),
+                    )
+                    .name,
+                control: .lifted(
+                  value: _userId,
+                  onChange: (id) {
+                    if (id != null) setState(() => _userId = id);
+                  },
+                ),
+                children: [
+                  for (final user in _users)
+                    FSelectItem(title: Text(user.name), value: user.id),
+                ],
+              )
+            else
+              Text(l.webTestForUsers, style: context.theme.typography.body.sm),
+          ],
+          if (_type == MediaServerType.ugreen) ...[
+            FTextField(
+              key: const ValueKey('ugreen-fingerprint'),
+              enabled: !_busy,
+              control: .managed(controller: _fingerprint),
+              label: Text(l.ugreenFingerprint),
+            ),
+            Text(
+              l.ugreenFingerprintHelp,
+              style: context.theme.typography.body.sm,
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FButton(
+                key: const ValueKey('ugreen-fetch-fingerprint'),
+                variant: .outline,
+                mainAxisSize: .min,
+                builder: responsiveButtonContent,
+                onPress: _busy ? null : _readFingerprint,
+                child: Text(l.ugreenFingerprintFetch),
+              ),
+            ),
+          ],
+          if (_notice case final notice?)
+            Text(
+              notice,
+              style: TextStyle(
+                color: _tested ? null : context.theme.colors.error,
+              ),
+            ),
+          Wrap(
+            alignment: .end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FButton(
+                variant: .ghost,
+                mainAxisSize: .min,
+                builder: responsiveButtonContent,
+                onPress: _busy ? null : () => Navigator.of(context).pop(),
+                child: Text(l.cancel),
+              ),
+              FButton(
+                key: const ValueKey('test-server'),
+                variant: .outline,
+                mainAxisSize: .min,
+                builder: responsiveButtonContent,
+                onPress: _busy ? null : () => _submit(save: false),
+                child: Text(l.testConnection),
+              ),
+              FButton(
+                key: const ValueKey('save-server'),
+                mainAxisSize: .min,
+                builder: responsiveButtonContent,
+                onPress: _busy ? null : () => _submit(save: true),
+                child: Text(l.save),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

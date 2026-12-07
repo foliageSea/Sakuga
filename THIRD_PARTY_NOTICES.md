@@ -12,6 +12,12 @@ Sakuga 原创代码采用 [Apache License 2.0](LICENSE)。第三方代码、依�
 | Flutter、Forui 等依赖 | 依赖和版本见 [pubspec.yaml](pubspec.yaml) 与 [pubspec.lock](pubspec.lock)；分发时保留各依赖随附的许可和版权声明。 |
 | 媒体服务图标 | 仅用于标识所支持的服务。Sakuga 不是这些服务的官方客户端，项目许可证不授予第三方标识的使用权；公开分发前应核对各图标的来源和品牌使用条款。 |
 
+## Web 镜像中的浏览器资源
+
+- [hls.js 1.7.4](https://github.com/video-dev/hls.js/tree/v1.7.4)：Apache 2.0；镜像随版本化脚本提供原始许可证。
+- [Roboto](https://github.com/googlefonts/roboto)：CanvasKit 的默认字体回退；所使用的字体文件和 Apache 2.0 许可随 Web 镜像提供。
+- CanvasKit 随 [.fvmrc](.fvmrc) 锁定的 Flutter Web SDK 本地分发；Flutter 应用的依赖许可随 Flutter 资源打包。
+
 ## 实现参考
 
 超分辨率实现参考了 [Kazumi](https://github.com/Predidit/Kazumi) 的做法，感谢其开发者与贡献者。Kazumi 自身采用 GPL-3.0，本致谢不替代其许可证，也不对 Kazumi 代码重新授权。

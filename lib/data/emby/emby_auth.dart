@@ -1,19 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/emby/emby_auth.dart';
 
 import '../../core/settings/settings.dart';
-import '../media_browser/media_browser_auth.dart';
-import 'emby_protocol.dart';
+import '../media_browser/media_browser_auth.dart' show loadOrCreateDeviceId;
 
-typedef EmbyAuthResult = MediaBrowserAuthResult;
-
-class EmbyAuthService extends MediaBrowserAuthService {
-  EmbyAuthService({super.dio});
-  @override
-  String authBaseUrl(String baseUrl) => embyApiBaseUrl(baseUrl);
-  @override
-  Map<String, String> authHeaders(String deviceId, String username) =>
-      embyAuthHeaders(deviceId: deviceId);
-}
+export 'package:sakuga_media/data/emby/emby_auth.dart';
 
 final embyAuthProvider = Provider<EmbyAuthService>((ref) => EmbyAuthService());
 final embyDeviceIdProvider = FutureProvider<String>(

@@ -10,6 +10,39 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get webSignIn => '登录';
+
+  @override
+  String get webSignOut => '退出登录';
+
+  @override
+  String get webSitePassword => '站点口令';
+
+  @override
+  String get webSignInRejected => '站点口令不正确。';
+
+  @override
+  String get webSignInRateLimited => '尝试次数过多，请稍后再试。';
+
+  @override
+  String get webConnectionNotAllowed => '此服务器地址不在允许列表中，请检查网关的部署配置。';
+
+  @override
+  String get webServerConflict => '服务器配置已更改，请重新打开编辑窗口再试。';
+
+  @override
+  String get webSelectMediaUser => '媒体用户';
+
+  @override
+  String get webTestForUsers => '请先测试连接，再选择 Jellyfin 用户。';
+
+  @override
+  String get webPlayPrompt => '点击播放';
+
+  @override
+  String get webUnsupportedPlayback => '此浏览器无法播放该视频格式。';
+
+  @override
   String get appTitle => 'Sakuga';
 
   @override

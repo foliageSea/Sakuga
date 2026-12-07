@@ -375,24 +375,37 @@ class _PosterArtworkLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Transform.scale(
     scale: 1.1,
-    child: CachedNetworkImage(
-      imageUrl: background.url,
-      httpHeaders: background.headers,
-      cacheKey: artworkCacheKey(background.url, background.headers),
-      cacheManager: ArtworkCacheManager.instance,
-      fit: BoxFit.cover,
-      useOldImageOnUrlChange: true,
-      fadeInDuration: const Duration(milliseconds: 200),
-      fadeOutDuration: Duration.zero,
-      imageBuilder: (context, imageProvider) {
-        onSettled?.call();
-        return Image(image: imageProvider, fit: BoxFit.cover);
-      },
-      placeholder: (_, _) => const SizedBox.expand(),
-      errorWidget: (_, _, _) {
-        onSettled?.call();
-        return const SizedBox.expand();
-      },
-    ),
+    child: kIsWeb
+        ? Image.network(
+            background.url,
+            fit: BoxFit.cover,
+            frameBuilder: (_, child, frame, _) {
+              if (frame != null) onSettled?.call();
+              return child;
+            },
+            errorBuilder: (_, _, _) {
+              onSettled?.call();
+              return const SizedBox.expand();
+            },
+          )
+        : CachedNetworkImage(
+            imageUrl: background.url,
+            httpHeaders: background.headers,
+            cacheKey: artworkCacheKey(background.url, background.headers),
+            cacheManager: ArtworkCacheManager.instance,
+            fit: BoxFit.cover,
+            useOldImageOnUrlChange: true,
+            fadeInDuration: const Duration(milliseconds: 200),
+            fadeOutDuration: Duration.zero,
+            imageBuilder: (context, imageProvider) {
+              onSettled?.call();
+              return Image(image: imageProvider, fit: BoxFit.cover);
+            },
+            placeholder: (_, _) => const SizedBox.expand(),
+            errorWidget: (_, _, _) {
+              onSettled?.call();
+              return const SizedBox.expand();
+            },
+          ),
   );
 }

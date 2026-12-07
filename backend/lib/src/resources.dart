@@ -1,0 +1,504 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:sakuga_media/core/app_exception.dart';
+import 'package:sakuga_media/data/emby/emby_protocol.dart';
+import 'package:sakuga_media/data/fnmovie/fnmovie_protocol.dart';
+import 'package:sakuga_media/data/jellyfin/jellyfin_protocol.dart';
+import 'package:sakuga_media/data/media_server/media_models.dart';
+import 'package:sakuga_media/data/media_server/playback_models.dart';
+import 'package:sakuga_media/data/media_server/playback_resource.dart';
+import 'package:sakuga_media/data/media_server/server_profile.dart';
+import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
+
+import 'security.dart';
+
+part 'stream_hls.dart';
+part 'stream_http.dart';
+
+class RegisteredPlayback implements PlaybackResource {
+  RegisteredPlayback._(this.url, this.format, this.subtitles, this._close);
+
+  @override
+  final String url;
+  final String format;
+  final List<SubtitleSource> subtitles;
+  final void Function() _close;
+
+  @override
+  Future<void> close() async => _close();
+}
+
+/// Session-scoped references to adapter metadata, never a URL-taking endpoint.
+/// Only authenticated gateway requests may call [handle].
+class ResourceService {
+  ResourceService({
+    required this.policy,
+    this.manifestLimit = 2 * 1024 * 1024,
+    this.subtitleLimit = 2 * 1024 * 1024,
+    this.idleTimeout = const Duration(hours: 12),
+    this.maxGroups = 4096,
+    this.maxGroupResources = 8192,
+  }) : assert(manifestLimit > 0),
+       assert(subtitleLimit > 0),
+       assert(maxGroups > 0),
+       assert(maxGroupResources > 0);
+
+  final OutboundPolicy policy;
+  final int manifestLimit;
+  final int subtitleLimit;
+  final Duration idleTimeout;
+  final int maxGroups;
+  final int maxGroupResources;
+  final _random = Random.secure();
+  final _groups = <String, _ResourceGroup>{};
+  final _resources = <String, _Resource>{};
+  final _images = <(String, String, Uri), _ResourceGroup>{};
+  bool _closed = false;
+
+  String? registerImage({
+    required String owner,
+    required ServerProfile profile,
+    required MediaImageResource image,
+    int width = 600,
+  }) {
+    try {
+      final origin = _origin(profile);
+      var target = _target(origin, image.url(width: width.clamp(1, 2048)));
+      if (profile.type == MediaServerType.ugreen &&
+          !target.queryParameters.keys.any(
+            (key) => key.toLowerCase() == 'api_key',
+          ) &&
+          profile.accessToken.isNotEmpty) {
+        // The artwork mapper stores the token as local routing metadata, not a
+        // wire header. Preserve the original query encoding and duplicates.
+        target = target.replace(
+          query: [
+            if (target.query.isNotEmpty) target.query,
+            'api_key=${Uri.encodeQueryComponent(profile.accessToken)}',
+          ].join('&'),
+        );
+      }
+      final key = (owner, profile.id, target);
+      final existing = _images[key];
+      if (existing != null && _usable(existing))
+        return _touch(existing).root.url;
+      final group = _register(
+        owner,
+        profile,
+        origin,
+        target,
+        _ResourceKind.image,
+        headers: _headers(image.headers),
+        imageKey: key,
+      );
+      return group.root.url;
+    } catch (_) {
+      // An invalid or third-party artwork reference is simply unavailable.
+      return null;
+    }
+  }
+
+  RegisteredPlayback registerPlayback({
+    required String owner,
+    required ServerProfile profile,
+    required PlaybackSource source,
+  }) {
+    _ResourceGroup? created;
+    try {
+      final origin = _origin(profile);
+      final existing = _resources[source.url];
+      final _ResourceGroup group;
+      if (existing != null && identical(existing, existing.group.root)) {
+        group = existing.group;
+        if (!_usable(group) ||
+            group.owner != owner ||
+            group.profileId != profile.id ||
+            group.origin != origin ||
+            existing.kind != _ResourceKind.file) {
+          throw const FormatException('Invalid playback reference');
+        }
+      } else {
+        final target = _target(origin, source.url);
+        final kind = _manifestPath(target)
+            ? _ResourceKind.manifest
+            : _ResourceKind.file;
+        if (source.playMethod == PlayMethod.transcode &&
+            kind != _ResourceKind.manifest) {
+          throw const FormatException('Unsupported transcoding representation');
+        }
+        group = created = _register(
+          owner,
+          profile,
+          origin,
+          target,
+          kind,
+          headers: _headers(source.headers),
+        );
+      }
+      final subtitles = <SubtitleSource>[];
+      for (final track in source.subtitles.take(128)) {
+        try {
+          final target = _target(origin, track.url);
+          if (_unsupportedSubtitlePath(target)) continue;
+          final resource = _child(group, target, _ResourceKind.subtitle);
+          subtitles.add(
+            SubtitleSource(
+              url: resource.url,
+              title: track.title,
+              language: track.language,
+            ),
+          );
+        } on FormatException {
+          // Optional upstream subtitle metadata can be unsupported.
+        } on SecurityException {
+          // A subtitle may not follow a third-party reference.
+        }
+      }
+      return RegisteredPlayback._(
+        group.root.url,
+        group.root.kind == _ResourceKind.manifest ? 'hls' : 'file',
+        List.unmodifiable(subtitles),
+        () => _remove(group),
+      );
+    } catch (_) {
+      if (created != null) _remove(created);
+      throw const AppException(
+        FailureKind.invalidData,
+        'Unsupported playback resource',
+      );
+    }
+  }
+
+  FnMoviePlaybackStarter fnMovieStarter({
+    required String owner,
+    required ServerProfile profile,
+  }) => ({required base, required upstream, fallback, required token}) async {
+    try {
+      final origin = _origin(profile);
+      policy.requireAllowed(base, origin: origin);
+      final alternate = fallback == null
+          ? null
+          : policy.requireAllowed(fallback, origin: origin);
+      Uri selected;
+      try {
+        selected = policy.requireAllowed(upstream, origin: origin);
+      } on SecurityException {
+        if (alternate == null) rethrow;
+        selected = alternate;
+      }
+      final group = _register(
+        owner,
+        profile,
+        origin,
+        selected,
+        _ResourceKind.file,
+        fnToken: token,
+        fallback: selected == alternate ? null : alternate,
+      );
+      return RegisteredPlayback._(
+        group.root.url,
+        'file',
+        const [],
+        () => _remove(group),
+      );
+    } catch (_) {
+      throw const AppException(
+        FailureKind.invalidData,
+        'Unsupported playback resource',
+      );
+    }
+  };
+
+  UgreenPlaybackStarter ugreenStarter({
+    required String owner,
+    required ServerProfile profile,
+  }) => ({required baseUrl, required fingerprint, required upstream}) async {
+    try {
+      final origin = _origin(profile);
+      policy.requireAllowed(
+        Uri.parse(normalizeUgreenBaseUrl(baseUrl)),
+        origin: origin,
+      );
+      if (normalizeUgreenFingerprint(fingerprint) !=
+          normalizeUgreenFingerprint(profile.certificateFingerprint)) {
+        throw const FormatException('Playback pin does not match profile');
+      }
+      final group = _register(
+        owner,
+        profile,
+        origin,
+        policy.requireAllowed(upstream, origin: origin),
+        _ResourceKind.file,
+      );
+      return RegisteredPlayback._(
+        group.root.url,
+        'file',
+        const [],
+        () => _remove(group),
+      );
+    } catch (_) {
+      throw const AppException(
+        FailureKind.invalidData,
+        'Unsupported playback resource',
+      );
+    }
+  };
+
+  Future<bool> handle(HttpRequest request, {required String owner}) async {
+    final path = request.uri.path;
+    if (!path.startsWith('/media/')) return false;
+    final target = _resources[path];
+    final response = request.response;
+    _protect(response);
+    if (target == null ||
+        target.group.owner != owner ||
+        request.uri.hasQuery ||
+        !_usable(target.group)) {
+      response.statusCode = HttpStatus.notFound;
+      await response.close();
+      return true;
+    }
+    if (request.method != 'GET' && request.method != 'HEAD') {
+      response.statusCode = HttpStatus.methodNotAllowed;
+      response.headers.set(HttpHeaders.allowHeader, 'GET, HEAD');
+      await response.close();
+      return true;
+    }
+    _touch(target.group);
+    final transfer = _Transfer();
+    target.group.transfers.add(transfer);
+    unawaited(
+      response.done.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace _) => transfer.cancel(),
+      ),
+    );
+    try {
+      await _serveResource(this, request, target, transfer);
+    } catch (_) {
+      // Never mirror upstream error pages, redirect locations, credentials or
+      // exceptions. A transfer that has already begun cannot change status.
+      if (!transfer.started) {
+        response.headers.clear();
+        _protect(response);
+        response.statusCode = HttpStatus.badGateway;
+      }
+    } finally {
+      transfer.cancel();
+      target.group.transfers.remove(transfer);
+      try {
+        await response.close();
+      } catch (_) {
+        // The downstream player can abandon a seek or close the page.
+      }
+    }
+    return true;
+  }
+
+  void revokeOwner(String owner) {
+    for (final group
+        in _groups.values.where((g) => g.owner == owner).toList()) {
+      _remove(group);
+    }
+  }
+
+  void revokeProfile(String profileId) {
+    for (final group
+        in _groups.values.where((g) => g.profileId == profileId).toList()) {
+      _remove(group);
+    }
+  }
+
+  void close() {
+    _closed = true;
+    for (final group in _groups.values.toList()) {
+      _remove(group);
+    }
+  }
+
+  Uri _origin(ServerProfile profile) {
+    final value = profile.type == MediaServerType.ugreen
+        ? normalizeUgreenBaseUrl(profile.baseUrl)
+        : profile.baseUrl;
+    final target = policy.requireAllowed(Uri.parse(value));
+    return Uri.parse(target.origin);
+  }
+
+  Uri _target(Uri origin, String value) =>
+      policy.requireAllowed(Uri.parse(value), origin: origin);
+
+  _ResourceGroup _register(
+    String owner,
+    ServerProfile profile,
+    Uri origin,
+    Uri target,
+    _ResourceKind kind, {
+    Map<String, String> headers = const {},
+    String? fnToken,
+    Uri? fallback,
+    (String, String, Uri)? imageKey,
+  }) {
+    if (_closed || owner.isEmpty)
+      throw const FormatException('Resource service unavailable');
+    final now = DateTime.now();
+    while (_groups.isNotEmpty &&
+        (_groups.length >= maxGroups ||
+            now.difference(_groups.values.first.touched) > idleTimeout)) {
+      _remove(_groups.values.first);
+    }
+    final id = _token();
+    final group = _ResourceGroup(
+      id,
+      owner,
+      profile.id,
+      origin,
+      now,
+      headers: _profileHeaders(profile, headers),
+      fnToken: fnToken,
+      fallback: fallback,
+      imageKey: imageKey,
+      pin: profile.type == MediaServerType.ugreen
+          ? profile.certificateFingerprint
+          : null,
+    );
+    group.root = _child(group, target, kind);
+    _groups[id] = group;
+    if (imageKey != null) _images[imageKey] = group;
+    return group;
+  }
+
+  _Resource _child(_ResourceGroup group, Uri target, _ResourceKind kind) {
+    policy.requireAllowed(target, origin: group.origin);
+    if (group.revoked) throw const FormatException('Expired media reference');
+    final previous = group.children[(target, kind)];
+    if (previous != null) return previous;
+    if (group.children.length >= maxGroupResources)
+      throw const FormatException('Too many media references');
+    final suffix = switch (kind) {
+      _ResourceKind.manifest => '.m3u8',
+      _ResourceKind.subtitle => '.vtt',
+      _ => '',
+    };
+    final url = '/media/${_token()}$suffix';
+    final resource = _Resource(group, target, kind, url);
+    group.children[(target, kind)] = resource;
+    _resources[url] = resource;
+    return resource;
+  }
+
+  String _token() =>
+      base64Url.encode(List.generate(24, (_) => _random.nextInt(256)));
+
+  bool _usable(_ResourceGroup group) {
+    if (group.revoked) return false;
+    if (DateTime.now().difference(group.touched) <= idleTimeout ||
+        group.transfers.isNotEmpty)
+      return true;
+    _remove(group);
+    return false;
+  }
+
+  _ResourceGroup _touch(_ResourceGroup group) {
+    group.touched = DateTime.now();
+    _groups.remove(group.id);
+    _groups[group.id] = group;
+    return group;
+  }
+
+  void _remove(_ResourceGroup group) {
+    if (group.revoked) return;
+    group.revoked = true;
+    _groups.remove(group.id);
+    _images.remove(group.imageKey);
+    for (final child in group.children.values) {
+      _resources.remove(child.url);
+    }
+    for (final transfer in group.transfers) {
+      transfer.cancel();
+    }
+  }
+}
+
+enum _ResourceKind { image, file, manifest, segment, key, subtitle }
+
+class _ResourceGroup {
+  _ResourceGroup(
+    this.id,
+    this.owner,
+    this.profileId,
+    this.origin,
+    this.touched, {
+    required this.headers,
+    this.imageKey,
+    this.fnToken,
+    this.fallback,
+    this.pin,
+  });
+  final String id, owner, profileId;
+  final Uri origin;
+  final Map<String, String> headers;
+  final String? fnToken, pin;
+  final Uri? fallback;
+  final (String, String, Uri)? imageKey;
+  final children = <(Uri, _ResourceKind), _Resource>{};
+  final transfers = <_Transfer>{};
+  late final _Resource root;
+  DateTime touched;
+  bool revoked = false;
+  Uri? committedSource;
+}
+
+class _Resource {
+  const _Resource(this.group, this.target, this.kind, this.url);
+  final _ResourceGroup group;
+  final Uri target;
+  final _ResourceKind kind;
+  final String url;
+}
+
+Map<String, String> _headers(Map<String, String> headers) => {
+  for (final entry in headers.entries)
+    if (const {
+          'authorization',
+          'x-emby-authorization',
+          'x-emby-token',
+          'x-mediabrowser-token',
+          'user-agent',
+        }.contains(entry.key.toLowerCase()) &&
+        !RegExp(r'[\x00-\x1f\x7f]').hasMatch(entry.value))
+      entry.key.toLowerCase(): entry.value,
+};
+
+Map<String, String> _profileHeaders(
+  ServerProfile profile,
+  Map<String, String> metadata,
+) {
+  final generated = switch (profile.type) {
+    MediaServerType.emby => embyAuthHeaders(
+      accessToken: profile.accessToken,
+      deviceId: profile.deviceId,
+    ),
+    MediaServerType.jellyfin => jellyfinAuthHeaders(
+      token: profile.usesAccount ? profile.accessToken : profile.apiKey,
+      deviceId: profile.deviceId,
+      username: profile.usesAccount ? profile.username : '',
+    ),
+    _ => const <String, String>{},
+  };
+  return {..._headers(generated), ...metadata};
+}
+
+bool _manifestPath(Uri target) => target.path.toLowerCase().endsWith('.m3u8');
+bool _unsupportedSubtitlePath(Uri target) => const [
+  '.ass',
+  '.ssa',
+  '.sub',
+  '.sup',
+  '.idx',
+  '.ttml',
+].any(target.path.toLowerCase().endsWith);

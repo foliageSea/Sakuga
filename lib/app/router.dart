@@ -1,12 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:forui/forui.dart';
 
+import '../data/gateway/gateway_auth.dart';
 import '../features/detail/detail_page.dart';
 import '../features/home/home_page.dart';
 import '../features/library/library_page.dart';
-import '../features/player/player_page.dart';
+import '../features/player/player_entry.dart';
+import '../features/settings/gateway_login_page.dart';
 import '../features/settings/settings_page.dart';
 import '../shared/localization.dart';
 import '../shared/responsive_button.dart';
@@ -18,10 +21,22 @@ final rootNavigatorKey = GlobalKey<NavigatorState>();
 const _devStartRoute = String.fromEnvironment('DEV_START_ROUTE');
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final authRefresh = kIsWeb ? ValueNotifier<int>(0) : null;
+  if (authRefresh != null) {
+    ref.listen(gatewayAuthProvider, (_, _) => authRefresh.value++);
+    ref.onDispose(authRefresh.dispose);
+  }
   final router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: _devStartRoute.isEmpty ? '/home' : _devStartRoute,
+    refreshListenable: authRefresh,
+    redirect: !kIsWeb
+        ? null
+        : (_, state) =>
+              gatewayAuthRedirect(ref.read(gatewayAuthProvider), state),
     routes: [
+      if (kIsWeb)
+        GoRoute(path: '/login', builder: (_, _) => const GatewayLoginPage()),
       StatefulShellRoute(
         navigatorContainerBuilder: animatedBranchContainer,
         builder: (context, state, shell) => AppShell(

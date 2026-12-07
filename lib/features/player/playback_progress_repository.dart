@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -130,9 +131,50 @@ class PreferencesPlaybackProgressRepository
       '${Uri.encodeComponent(userId)}.';
 }
 
+/// Web progress is authoritative at the gateway, independent of browser storage.
+class _GatewayPlaybackProgressRepository implements PlaybackProgressRepository {
+  const _GatewayPlaybackProgressRepository();
+
+  @override
+  Future<int?> load({
+    required String serverId,
+    required String userId,
+    required String itemId,
+  }) async => null;
+
+  @override
+  Future<Map<String, int>> loadAll({
+    required String serverId,
+    required String userId,
+  }) async => const {};
+
+  @override
+  Future<Map<String, SavedPlaybackProgress>> loadAllEntries({
+    required String serverId,
+    required String userId,
+  }) async => const {};
+
+  @override
+  Future<void> save({
+    required String serverId,
+    required String userId,
+    required String itemId,
+    required int positionTicks,
+  }) async {}
+
+  @override
+  Future<void> clearIfMatches({
+    required String serverId,
+    required String userId,
+    required String itemId,
+    required int positionTicks,
+  }) async {}
+}
+
 final playbackProgressRepositoryProvider = Provider<PlaybackProgressRepository>(
-  (ref) =>
-      PreferencesPlaybackProgressRepository(ref.watch(preferencesProvider)),
+  (ref) => kIsWeb
+      ? const _GatewayPlaybackProgressRepository()
+      : PreferencesPlaybackProgressRepository(ref.watch(preferencesProvider)),
 );
 
 extension PlaybackProgressOverlay on PlaybackProgressRepository {

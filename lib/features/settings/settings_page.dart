@@ -1,5 +1,6 @@
 import '../../shared/responsive_button.dart';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -229,30 +230,34 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FSelect<int>.rich(
-                    key: const ValueKey('playback-buffer-select'),
-                    label: Text(l.playbackBuffer),
-                    enabled: !_saving,
-                    format: (mib) => playbackBufferLabel(l, mib),
-                    control: .lifted(
-                      value: settings.playbackBufferMiB,
-                      onChange: (value) {
-                        if (value != null &&
-                            value != settings.playbackBufferMiB) {
-                          _update((s) => s.copyWith(playbackBufferMiB: value));
-                        }
-                      },
+                  if (!kIsWeb) ...[
+                    FSelect<int>.rich(
+                      key: const ValueKey('playback-buffer-select'),
+                      label: Text(l.playbackBuffer),
+                      enabled: !_saving,
+                      format: (mib) => playbackBufferLabel(l, mib),
+                      control: .lifted(
+                        value: settings.playbackBufferMiB,
+                        onChange: (value) {
+                          if (value != null &&
+                              value != settings.playbackBufferMiB) {
+                            _update(
+                              (s) => s.copyWith(playbackBufferMiB: value),
+                            );
+                          }
+                        },
+                      ),
+                      children: [
+                        for (final mib in playbackBufferPresetsMiB)
+                          FSelectItem(
+                            key: ValueKey('playback-buffer-$mib'),
+                            title: Text(playbackBufferLabel(l, mib)),
+                            value: mib,
+                          ),
+                      ],
                     ),
-                    children: [
-                      for (final mib in playbackBufferPresetsMiB)
-                        FSelectItem(
-                          key: ValueKey('playback-buffer-$mib'),
-                          title: Text(playbackBufferLabel(l, mib)),
-                          value: mib,
-                        ),
-                    ],
-                  ),
-                  const Divider(height: 32),
+                    const Divider(height: 32),
+                  ],
                   const PlayerShortcutSettings(compact: true),
                 ],
               ),
@@ -446,38 +451,42 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Builder(
-                            builder: (buttonContext) => FButton(
-                              key: const ValueKey('export-logs'),
-                              builder: responsiveButtonContent,
-                              variant: .outline,
-                              prefix: const Icon(FLucideIcons.download),
-                              onPress: _exportingLogs
-                                  ? null
-                                  : () => _exportLogs(buttonContext),
-                              child: Text(
-                                _exportingLogs ? l.exportingLogs : l.exportLogs,
+                          if (!kIsWeb) ...[
+                            Builder(
+                              builder: (buttonContext) => FButton(
+                                key: const ValueKey('export-logs'),
+                                builder: responsiveButtonContent,
+                                variant: .outline,
+                                prefix: const Icon(FLucideIcons.download),
+                                onPress: _exportingLogs
+                                    ? null
+                                    : () => _exportLogs(buttonContext),
+                                child: Text(
+                                  _exportingLogs
+                                      ? l.exportingLogs
+                                      : l.exportLogs,
+                                ),
                               ),
                             ),
-                          ),
-                          if (_logExportFailed) ...[
-                            const SizedBox(height: 16),
-                            FAlert(
-                              variant: .destructive,
-                              title: Text(l.logExportError),
-                            ),
-                          ],
-                          if (_logExportResult != null &&
-                              _logExportResult !=
-                                  LogExportResult.cancelled) ...[
-                            const SizedBox(height: 16),
-                            Text(switch (_logExportResult!) {
-                              LogExportResult.empty => l.noLogsToExport,
-                              LogExportResult.saved => l.logsExported,
-                              LogExportResult.shared => l.logsShared,
-                              LogExportResult.presented => l.logShareOpened,
-                              LogExportResult.cancelled => '',
-                            }),
+                            if (_logExportFailed) ...[
+                              const SizedBox(height: 16),
+                              FAlert(
+                                variant: .destructive,
+                                title: Text(l.logExportError),
+                              ),
+                            ],
+                            if (_logExportResult != null &&
+                                _logExportResult !=
+                                    LogExportResult.cancelled) ...[
+                              const SizedBox(height: 16),
+                              Text(switch (_logExportResult!) {
+                                LogExportResult.empty => l.noLogsToExport,
+                                LogExportResult.saved => l.logsExported,
+                                LogExportResult.shared => l.logsShared,
+                                LogExportResult.presented => l.logShareOpened,
+                                LogExportResult.cancelled => '',
+                              }),
+                            ],
                           ],
                           const Expanded(child: LiveLogsSection(fill: true)),
                         ],

@@ -1,0 +1,324 @@
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:sakuga_media/gateway_codec.dart';
+import 'package:web/web.dart' as web;
+
+import '../../data/media_server/playback_models.dart';
+import 'player_controls_controller.dart';
+
+@JS('Hls')
+external _HlsConstructor? get _hlsConstructor;
+
+@JS('Hls')
+extension type _HlsConstructor(JSObject _) implements JSObject {
+  external bool isSupported();
+}
+
+@JS('Hls')
+extension type _Hls._(JSObject _) implements JSObject {
+  external factory _Hls(JSObject config);
+  external void loadSource(String url);
+  external void attachMedia(web.HTMLVideoElement video);
+  external void on(String event, JSFunction callback);
+  external void destroy();
+}
+
+/// Browser media element with the control contract shared by the native UI.
+class WebVideoController extends PlayerControlsController {
+  WebVideoController() {
+    video
+      ..playsInline = true
+      ..preload = 'auto'
+      ..controls = false
+      ..setAttribute('aria-hidden', 'true');
+    video.style
+      ..width = '100%'
+      ..height = '100%'
+      ..backgroundColor = 'black'
+      ..objectFit = 'contain'
+      ..pointerEvents = 'none';
+    for (final event in [
+      'play',
+      'playing',
+      'pause',
+      'ended',
+      'loadedmetadata',
+      'loadeddata',
+      'durationchange',
+      'timeupdate',
+      'waiting',
+      'seeking',
+      'seeked',
+      'progress',
+      'canplay',
+      'volumechange',
+      'ratechange',
+      'error',
+      'webkitbeginfullscreen',
+      'webkitendfullscreen',
+    ]) {
+      _listen(video, event, (event) => _onEvent(event.type));
+    }
+    _listen(web.document, 'fullscreenchange', (_) => _updateFullscreen());
+  }
+
+  final video = web.HTMLVideoElement();
+  final fullscreenState = ValueNotifier(false);
+  final _listeners = <(web.EventTarget, String, JSFunction)>[];
+  _Hls? _hls;
+  int _revision = 0;
+  bool _opened = false;
+  bool _buffering = false;
+  bool _disposed = false;
+  bool _iosFullscreen = false;
+  int? errorCode;
+  Duration? _start;
+  bool _startingSeek = false;
+  bool hasPlayed = false;
+
+  bool get ended => _opened && video.ended;
+  bool get hasTimeline =>
+      _opened && video.readyState >= 1 && _start == null && !_startingSeek;
+  bool get fullscreen => fullscreenState.value;
+
+  void _updateFullscreen() {
+    fullscreenState.value =
+        web.document.fullscreenElement != null || _iosFullscreen;
+  }
+
+  bool get supportsFullscreen =>
+      web.document.fullscreenEnabled ||
+      video.hasProperty('webkitEnterFullscreen'.toJS).toDart;
+
+  void attach(web.HTMLElement host) {
+    host.style.pointerEvents = 'none';
+    host.appendChild(video);
+  }
+
+  void _listen(
+    web.EventTarget node,
+    String event,
+    void Function(web.Event) callback,
+  ) {
+    final jsCallback = callback.toJS;
+    node.addEventListener(event, jsCallback);
+    _listeners.add((node, event, jsCallback));
+  }
+
+  void _onEvent(String event) {
+    if (event == 'webkitbeginfullscreen' || event == 'webkitendfullscreen') {
+      _iosFullscreen = event == 'webkitbeginfullscreen';
+      _updateFullscreen();
+    }
+    if (_opened) {
+      switch (event) {
+        case 'playing':
+          hasPlayed = true;
+          _buffering = false;
+        case 'canplay':
+        case 'pause':
+        case 'ended':
+          _buffering = false;
+        case 'waiting':
+        case 'seeking':
+          _buffering = !video.paused;
+        case 'seeked':
+          _startingSeek = false;
+          _buffering = video.readyState < 3 && !video.paused;
+        case 'error':
+          // load() can cancel an old source, but that is not a new error.
+          if (video.error case final error?) errorCode = error.code;
+          _buffering = false;
+      }
+      _tryStartSeek();
+    }
+    notifyListeners();
+  }
+
+  void _tryStartSeek() {
+    final start = _start;
+    if (start == null || video.readyState < 1) return;
+    final requested = start.inMilliseconds / 1000;
+    // Some HLS timelines expose a duration before any range is yet seekable.
+    if (video.seekable.length == 0) return;
+    final end = video.seekable.end(video.seekable.length - 1);
+    final min = video.seekable.start(0);
+    if (!end.isFinite || end < min) return;
+    if (requested > end &&
+        (!video.duration.isFinite || end + 0.5 < video.duration)) {
+      return;
+    }
+    final target = requested.clamp(min, end).toDouble();
+    _start = null;
+    if ((video.currentTime - target).abs() > 0.05) {
+      _startingSeek = true;
+      video.currentTime = target;
+    }
+  }
+
+  void load(PlaybackSource source, {required bool hls}) {
+    unload();
+    final url = GatewayCodec.mediaPath(source.url);
+    _start = source.startPosition > Duration.zero ? source.startPosition : null;
+    final revision = _revision;
+    _opened = true;
+    try {
+      if (!hls ||
+          video.canPlayType('application/vnd.apple.mpegurl').isNotEmpty) {
+        video.src = url;
+        video.load();
+      } else if (_hlsConstructor?.isSupported() ?? false) {
+        final config = JSObject();
+        if (_start case final start?) {
+          config.setProperty(
+            'startPosition'.toJS,
+            (start.inMilliseconds / 1000).toJS,
+          );
+        }
+        final engine = _Hls(config);
+        _hls = engine;
+        engine.on(
+          'hlsError',
+          ((JSString _, JSObject data) {
+            final fatal = data.getProperty<JSBoolean?>('fatal'.toJS);
+            if (!_disposed &&
+                _opened &&
+                revision == _revision &&
+                (fatal?.toDart ?? false)) {
+              errorCode = 2;
+              _buffering = false;
+              notifyListeners();
+            }
+          }).toJS,
+        );
+        engine.loadSource(url);
+        engine.attachMedia(video);
+      } else {
+        errorCode = 4;
+      }
+    } catch (_) {
+      unload();
+      rethrow;
+    }
+    notifyListeners();
+  }
+
+  void unload() {
+    _revision++;
+    _opened = false;
+    _start = null;
+    _startingSeek = false;
+    hasPlayed = false;
+    errorCode = null;
+    _buffering = false;
+    _hls?.destroy();
+    _hls = null;
+    video.pause();
+    video.querySelector('track')?.remove();
+    video.removeAttribute('src');
+    video.load();
+  }
+
+  void selectSubtitle(SubtitleSource? source, String fallbackLabel) {
+    video.querySelector('track')?.remove();
+    if (source == null) return;
+    final url = GatewayCodec.mediaPath(source.url);
+    final track = web.HTMLTrackElement()
+      ..kind = 'subtitles'
+      ..src = url
+      ..label = source.title ?? fallbackLabel
+      ..srclang = source.language ?? 'und';
+    video.appendChild(track);
+    track.track.mode = 'showing';
+  }
+
+  static Duration _seconds(double value) => value.isFinite && value > 0
+      ? Duration(milliseconds: (value * 1000).round())
+      : Duration.zero;
+
+  @override
+  bool get playing => _opened && !video.paused && !video.ended;
+  @override
+  bool get buffering => _opened && _buffering;
+  @override
+  double? get downloadBytesPerSecond => null;
+  @override
+  Duration get position =>
+      _opened ? _seconds(video.currentTime) : Duration.zero;
+  @override
+  Duration get duration => _opened ? _seconds(video.duration) : Duration.zero;
+  @override
+  Duration get buffer {
+    if (!_opened) return Duration.zero;
+    final at = video.currentTime;
+    final ranges = video.buffered;
+    for (var i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= at && at <= ranges.end(i)) {
+        return _seconds(ranges.end(i));
+      }
+    }
+    return position;
+  }
+
+  @override
+  double get volume => video.muted ? 0 : video.volume * 100;
+  @override
+  double get rate => video.playbackRate;
+  @override
+  Future<void> playOrPause() => playing ? pause() : play();
+  Future<void> play() async {
+    if (_opened) await video.play().toDart;
+  }
+
+  Future<void> pause() async => video.pause();
+  @override
+  Future<void> seek(Duration position) async {
+    if (!hasTimeline) return;
+    video.currentTime = position.inMilliseconds / 1000;
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    video
+      ..muted = volume <= 0
+      ..volume = volume.clamp(0, 100) / 100;
+  }
+
+  @override
+  Future<void> setRate(double rate) async => video.playbackRate = rate;
+
+  Future<void> toggleFullscreen() async {
+    if (fullscreen) {
+      await exitFullscreen();
+    } else if (web.document.fullscreenEnabled) {
+      await web.document.documentElement?.requestFullscreen().toDart;
+    } else if (video.hasProperty('webkitEnterFullscreen'.toJS).toDart) {
+      video.callMethod<JSAny?>('webkitEnterFullscreen'.toJS);
+    }
+  }
+
+  Future<void> exitFullscreen() async {
+    if (web.document.fullscreenElement != null) {
+      await web.document.exitFullscreen().toDart;
+    } else if (_iosFullscreen &&
+        video.hasProperty('webkitExitFullscreen'.toJS).toDart) {
+      video.callMethod<JSAny?>('webkitExitFullscreen'.toJS);
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final (target, event, callback) in _listeners) {
+      target.removeEventListener(event, callback);
+    }
+    _listeners.clear();
+    unload();
+    video.remove();
+    fullscreenState.dispose();
+    super.dispose();
+  }
+}

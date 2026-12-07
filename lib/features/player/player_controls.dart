@@ -39,6 +39,8 @@ class PlayerControls extends ConsumerStatefulWidget {
     this.onScreenshot,
     this.topLeftOverlay,
     this.gesturesEnabled = true,
+    this.fullscreenAvailable = true,
+    this.subtitleStyleAvailable = true,
     super.key,
   });
 
@@ -53,6 +55,8 @@ class PlayerControls extends ConsumerStatefulWidget {
   final Future<void> Function()? onScreenshot;
   final Widget? topLeftOverlay;
   final bool gesturesEnabled;
+  final bool fullscreenAvailable;
+  final bool subtitleStyleAvailable;
 
   @override
   ConsumerState<PlayerControls> createState() => _PlayerControlsState();
@@ -484,18 +488,20 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                                 ],
                                                 const Spacer(),
                                                 episodeButton(menu: true),
-                                                PlayerControlButton(
-                                                  key: const ValueKey(
-                                                    'player-subtitle-style',
+                                                if (widget
+                                                    .subtitleStyleAvailable)
+                                                  PlayerControlButton(
+                                                    key: const ValueKey(
+                                                      'player-subtitle-style',
+                                                    ),
+                                                    label: l.subtitleStyle,
+                                                    icon: FLucideIcons
+                                                        .slidersHorizontal,
+                                                    onPress: () =>
+                                                        showSubtitleStyleDialog(
+                                                          context,
+                                                        ),
                                                   ),
-                                                  label: l.subtitleStyle,
-                                                  icon: FLucideIcons
-                                                      .slidersHorizontal,
-                                                  onPress: () =>
-                                                      showSubtitleStyleDialog(
-                                                        context,
-                                                      ),
-                                                ),
                                                 PlayerControlButton(
                                                   key: const ValueKey(
                                                     'player-shortcuts',
@@ -523,20 +529,21 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                                     onPress: () =>
                                                         unawaited(screenshot()),
                                                   ),
-                                                PlayerControlButton(
-                                                  key: const ValueKey(
-                                                    'player-fullscreen',
+                                                if (widget.fullscreenAvailable)
+                                                  PlayerControlButton(
+                                                    key: const ValueKey(
+                                                      'player-fullscreen',
+                                                    ),
+                                                    label: widget.fullscreen
+                                                        ? l.exitFullscreen
+                                                        : l.enterFullscreen,
+                                                    icon: widget.fullscreen
+                                                        ? FLucideIcons.minimize
+                                                        : FLucideIcons.maximize,
+                                                    onPress: () => _perform(
+                                                      widget.onToggleFullscreen,
+                                                    ),
                                                   ),
-                                                  label: widget.fullscreen
-                                                      ? l.exitFullscreen
-                                                      : l.enterFullscreen,
-                                                  icon: widget.fullscreen
-                                                      ? FLucideIcons.minimize
-                                                      : FLucideIcons.maximize,
-                                                  onPress: () => _perform(
-                                                    widget.onToggleFullscreen,
-                                                  ),
-                                                ),
                                               ],
                                             ),
                                           ],

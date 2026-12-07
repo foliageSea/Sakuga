@@ -1,0 +1,181 @@
+import 'data/media_server/media_models.dart';
+
+/// Explicit allowlist of data exchanged by the Web client and its gateway.
+/// Upstream headers, URLs and adapter playback sessions are intentionally
+/// never serialized. The caller must replace images with gateway URLs.
+abstract final class GatewayCodec {
+  static Map<String, Object> encodeUser(MediaUser value) => {
+    'id': value.id,
+    'name': value.name,
+  };
+
+  static MediaUser decodeUser(Map<String, dynamic> json) =>
+      MediaUser(id: json['id'] as String, name: json['name'] as String);
+
+  static Map<String, Object> encodeLibrary(MediaLibrary value) => {
+    'id': value.id,
+    'name': value.name,
+    'type': value.type.name,
+  };
+
+  static MediaLibrary decodeLibrary(Map<String, dynamic> json) => MediaLibrary(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    type: MediaLibraryType.values.byName(json['type'] as String),
+  );
+
+  static Map<String, Object?> encodeItem(
+    MediaItem value, {
+    required String? Function(MediaImageResource) artworkUrl,
+  }) => {
+    'id': value.id,
+    'name': value.name,
+    'type': value.type.name,
+    'seriesId': value.seriesId,
+    'seriesName': value.seriesName,
+    'seasonId': value.seasonId,
+    'indexNumber': value.indexNumber,
+    'parentIndexNumber': value.parentIndexNumber,
+    'played': value.played,
+    'playbackPositionMs': value.playbackPosition?.inMilliseconds,
+    'lastPlayedAt': value.lastPlayedAt?.toUtc().toIso8601String(),
+    'reportedPlayedPercentage': value.reportedPlayedPercentage,
+    'primaryImageAspectRatio': value.primaryImageAspectRatio,
+    'overview': value.overview,
+    'genres': value.genres,
+    'studios': value.studios,
+    'people': value.people.map((p) => _encodePerson(p, artworkUrl)).toList(),
+    'officialRating': value.officialRating,
+    'communityRating': value.communityRating,
+    'productionYear': value.productionYear,
+    'runtimeMs': value.runtime?.inMilliseconds,
+    'childCount': value.childCount,
+    'recursiveItemCount': value.recursiveItemCount,
+    'poster': _encodeImage(value.poster, artworkUrl),
+    'seriesPoster': _encodeImage(value.seriesPoster, artworkUrl),
+    'backdrop': _encodeImage(value.backdrop, artworkUrl),
+    'logo': _encodeImage(value.logo, artworkUrl),
+  };
+
+  static MediaItem decodeItem(Map<String, dynamic> json) => MediaItem(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    type: MediaType.values.byName(json['type'] as String),
+    seriesId: json['seriesId'] as String?,
+    seriesName: json['seriesName'] as String?,
+    seasonId: json['seasonId'] as String?,
+    indexNumber: json['indexNumber'] as int?,
+    parentIndexNumber: json['parentIndexNumber'] as int?,
+    played: json['played'] as bool,
+    playbackPosition: _duration(json['playbackPositionMs']),
+    lastPlayedAt: _date(json['lastPlayedAt']),
+    reportedPlayedPercentage: (json['reportedPlayedPercentage'] as num?)
+        ?.toDouble(),
+    primaryImageAspectRatio: (json['primaryImageAspectRatio'] as num?)
+        ?.toDouble(),
+    overview: json['overview'] as String?,
+    genres: (json['genres'] as List).cast<String>(),
+    studios: (json['studios'] as List).cast<String>(),
+    people: _list(json['people'], _decodePerson),
+    officialRating: json['officialRating'] as String?,
+    communityRating: (json['communityRating'] as num?)?.toDouble(),
+    productionYear: json['productionYear'] as int?,
+    runtime: _duration(json['runtimeMs']),
+    childCount: json['childCount'] as int?,
+    recursiveItemCount: json['recursiveItemCount'] as int?,
+    poster: _decodeImage(json['poster']),
+    seriesPoster: _decodeImage(json['seriesPoster']),
+    backdrop: _decodeImage(json['backdrop']),
+    logo: _decodeImage(json['logo']),
+  );
+
+  static Map<String, Object?> encodePage(
+    MediaItemsPage value, {
+    required String? Function(MediaImageResource) artworkUrl,
+  }) => {
+    'items': value.items
+        .map((item) => encodeItem(item, artworkUrl: artworkUrl))
+        .toList(),
+    'totalRecordCount': value.totalRecordCount,
+    'hasMore': value.hasMore,
+    'nextStartIndex': value.nextStartIndex,
+  };
+
+  static MediaItemsPage decodePage(Map<String, dynamic> json) => MediaItemsPage(
+    items: _list(json['items'], decodeItem),
+    totalRecordCount: json['totalRecordCount'] as int?,
+    hasMore: json['hasMore'] as bool?,
+    nextStartIndex: json['nextStartIndex'] as int?,
+  );
+
+  static Map<String, Object?> _encodePerson(
+    MediaPerson value,
+    String? Function(MediaImageResource) artworkUrl,
+  ) => {
+    'id': value.id,
+    'name': value.name,
+    'role': value.role,
+    'type': value.type,
+    'image': _encodeImage(value.image, artworkUrl),
+  };
+
+  static MediaPerson _decodePerson(Map<String, dynamic> json) => MediaPerson(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    role: json['role'] as String,
+    type: json['type'] as String,
+    image: _decodeImage(json['image']),
+  );
+
+  static Map<String, String>? _encodeImage(
+    MediaImageResource? artwork,
+    String? Function(MediaImageResource) artworkUrl,
+  ) {
+    final url = artwork == null ? null : artworkUrl(artwork);
+    if (url == null) return null;
+    // Native cache keys may contain an upstream URL or a credential.
+    return {'url': mediaPath(url), 'cacheKey': url};
+  }
+
+  static MediaImageResource? _decodeImage(Object? value) {
+    if (value == null) return null;
+    final json = value as Map<String, dynamic>;
+    final url = mediaPath(json['url'] as String);
+    return MediaImageResource(urlTemplate: url, cacheKey: url);
+  }
+
+  /// Only resource addresses below the gateway's reserved media route can
+  /// reach HTML media elements and image renderers.
+  static String mediaPath(String path) {
+    final uri = Uri.tryParse(path);
+    if (!path.startsWith('/media/') ||
+        uri == null ||
+        uri.hasAuthority ||
+        uri.hasScheme ||
+        uri.hasFragment ||
+        !uri.path.startsWith('/media/') ||
+        path.contains('\\') ||
+        path.contains(RegExp(r'[\x00-\x20\x7f]')) ||
+        uri.pathSegments.any(
+          (part) =>
+              part == '.' ||
+              part == '..' ||
+              part.contains('/') ||
+              part.contains('\\'),
+        )) {
+      throw const FormatException('Invalid gateway resource path');
+    }
+    return path;
+  }
+
+  static Duration? _duration(Object? value) =>
+      value == null ? null : Duration(milliseconds: value as int);
+
+  static DateTime? _date(Object? value) =>
+      value == null ? null : DateTime.parse(value as String).toUtc();
+
+  static List<T> _list<T>(
+    Object? value,
+    T Function(Map<String, dynamic>) decode,
+  ) => (value as List).cast<Map<String, dynamic>>().map(decode).toList();
+}

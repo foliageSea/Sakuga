@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/media_server/media_models.dart';
@@ -19,7 +20,7 @@ final resumeItemsProvider = FutureProvider.autoDispose<List<MediaItem>>((
 ) async {
   final library = await ref.watch(libraryViewsProvider.future);
   final client = library.client;
-  if (client.server.type.syncsPlaybackProgress) {
+  if (kIsWeb || client.server.type.syncsPlaybackProgress) {
     return client.resume(library.userId);
   }
   const limit = 12;

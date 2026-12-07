@@ -1,20 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/jellyfin/jellyfin_auth.dart';
 
 import '../../core/settings/settings.dart';
-import '../media_browser/media_browser_auth.dart';
-import '../media_server/server_probe.dart';
-import 'jellyfin_protocol.dart';
+import '../media_browser/media_browser_auth.dart' show loadOrCreateDeviceId;
 
-typedef JellyfinAuthResult = MediaBrowserAuthResult;
-
-class JellyfinAuthService extends MediaBrowserAuthService {
-  JellyfinAuthService({super.dio});
-  @override
-  String authBaseUrl(String baseUrl) => normalizeBaseUrl(baseUrl);
-  @override
-  Map<String, String> authHeaders(String deviceId, String username) =>
-      jellyfinAuthHeaders(deviceId: deviceId, username: username);
-}
+export 'package:sakuga_media/data/jellyfin/jellyfin_auth.dart';
 
 final jellyfinAuthProvider = Provider<JellyfinAuthService>(
   (ref) => JellyfinAuthService(),

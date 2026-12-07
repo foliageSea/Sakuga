@@ -26,7 +26,7 @@ class NativeDesktopWindowController extends DesktopWindowController
   @override
   bool get available => isDesktop;
   @override
-  bool get macOS => Platform.isMacOS;
+  bool get macOS => !kIsWeb && Platform.isMacOS;
   bool _maximized = false, _fullScreen = false, _focused = true;
   @override
   bool get maximized => _maximized;

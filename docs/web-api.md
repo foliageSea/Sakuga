@@ -1,0 +1,35 @@
+# Web 网关接口
+
+[部署与配置](web.md) · [文档索引](README.md)
+
+Flutter Web 和网关通过同站点的 `/api/v1`（JSON）和 `/media/`（资源）通信。原生客户端不依赖网关。此接口用于同版本 Web 前端，不是面向第三方客户端的稳定公开 API。
+
+## 登录与错误
+
+| 方法、路径（相对 `/api/v1`） | 请求 → 响应 |
+| --- | --- |
+| `GET /health` | 无需认证 → `{ok: true}` |
+| `GET /auth/session` | 无需认证 → `{authenticated: boolean}` |
+| `POST /auth/login` | `{password}` → `{authenticated: true}`，设置 HttpOnly 会话 Cookie |
+| `POST /auth/logout` | 204，撤销会话和已分配的资源 |
+
+其他接口需要有效的会话 Cookie。写请求必须附带与部署配置一致的 `Origin`；有正文时使用 `Content-Type: application/json`。错误响应为 `{error: "code"}`，例如 `siteAuth`（站点会话需登录）、`auth`（上游认证失败）、`conflict`（编辑版本过期）、`forbidden`（不允许的站点 Origin 或上游）、`certificate`、`timeout`、`rateLimited` 或 `unsupported`。错误不包含原始上游响应。
+
+## 服务器与浏览
+
+- `GET /servers` 返回可用服务器列表；`POST /servers` 新增；`PATCH /servers/{id}` 编辑；`DELETE /servers/{id}?revision=N` 删除。响应记录包含 `id/name/type/baseUrl/username/authMode/configured/revision/userId`，绿联还返回可选的证书指纹。编辑请求用现有 `revision` 避免覆盖并发更新。
+- 创建／编辑／`POST /servers/test` 发送显示名、服务器类型、地址、认证方式及认证所需字段；测试不保存。账号模式下显式发送空 `password` 表示使用无密码账号，而编辑时省略该字段才表示保留已有会话。Jellyfin API Key 模式用测试结果里的 `users` 选择并绑定用户；后续媒体操作只使用后端绑定的上游用户。站点口令、上游账号密码、令牌和 API Key 均不作为服务器记录返回。
+- `POST /servers/fingerprint` 接收 `{baseUrl}`，返回 `{fingerprint}`。指纹读取不会验证证书身份；应独立核对再保存。
+- 服务器路径下提供 `GET /users`、`/libraries`、`/libraries/{id}/items`、`/libraries/{id}/genres`、`/libraries/{id}/years`、`/items/{id}`、`/series/{id}/seasons`、`/series/{id}/episodes`、`/search?term=…`、`/resume`、`/latest`、`/random`。分页保留 `totalRecordCount`、`hasMore`、`nextStartIndex`（无对应信息时可为 null）。Jellyfin／Emby 支持 `PUT /items/{id}/played`，请求为 `{played: boolean}`。
+
+## 播放与资源
+
+`POST /servers/{id}/items/{itemId}/playback` 可传 `startPositionMs`、`maxStreamingBitrate`、`maxVideoHeight`、`forceTranscode`，返回 `sessionId`、同源 `url`、`format`（`file` 或 `hls`）、`playMethod`、可用字幕及三个整数毫秒字段：
+
+- `initialPositionMs`：上游时间轴中的目标位置。
+- `startPositionMs`：对浏览器媒体元素应用的初始 seek 位置。
+- `positionOffsetMs`：把媒体元素的当前时间转换为上游时间轴时累加的偏移。
+
+`POST /playback/{id}/events` 接收 `{seq, event, positionMs, paused, completed, failed, volume}`。先发送 `started`，之后可发 `progress`、`paused` 或 `stopped`。重复或更早的序号不重复写入；关闭会话可发 `stopped`，未起播可用 `DELETE /playback/{id}` 释放。浏览器异常关闭时，以最后成功收到的快照为准，后台清理过期播放。
+
+图片、影片、字幕和 HLS 的下级资源使用不透明的 `/media/…` URL，绑定发起请求的站点会话。有认证的 `GET/HEAD` 可访问，不提供接受任意 URL 的代理。文件流支持单段 HTTP Range；转换后的清单和字幕不接受字节范围。不要记录或向其他站点分享这些资源地址。

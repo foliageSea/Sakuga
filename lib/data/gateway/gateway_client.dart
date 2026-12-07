@@ -1,0 +1,348 @@
+import 'package:sakuga_media/gateway_codec.dart';
+
+import '../media_server/media_models.dart';
+import '../media_server/media_server_client.dart';
+import '../media_server/playback_models.dart';
+import '../media_server/server_profile.dart';
+import 'gateway_api.dart';
+
+class GatewayPlaybackSession implements PlaybackSession {
+  GatewayPlaybackSession({
+    required this.id,
+    required this.format,
+    required this.serverId,
+  });
+
+  final String id;
+  final String format;
+  final String serverId;
+  int _seq = 0;
+  Map<String, Object?>? _startPayload;
+  bool _startAcknowledged = false;
+}
+
+class GatewayMediaServerClient implements MediaServerClient {
+  const GatewayMediaServerClient(this.api, this.server);
+
+  final GatewayApi api;
+  @override
+  final ServerProfile server;
+
+  @override
+  bool get isConfigured => server.userId.isNotEmpty;
+
+  List<String> _path(List<String> rest) => ['servers', server.id, ...rest];
+
+  Future<T> _get<T>(
+    List<String> path,
+    T Function(Object?) decode, {
+    Map<String, dynamic>? query,
+  }) async =>
+      _decode(await api.request('GET', _path(path), query: query), decode);
+
+  @override
+  Future<List<MediaUser>> users() =>
+      _get(['users'], (value) => _maps(value, GatewayCodec.decodeUser));
+
+  @override
+  Future<List<MediaLibrary>> views(String userId) =>
+      _get(['libraries'], (value) => _maps(value, GatewayCodec.decodeLibrary));
+
+  @override
+  Future<List<String>> genres(String userId, String parentId) => _get([
+    'libraries',
+    parentId,
+    'genres',
+  ], (value) => (value as List).cast<String>().toList());
+
+  @override
+  Future<List<int>> years(String userId, String parentId) => _get([
+    'libraries',
+    parentId,
+    'years',
+  ], (value) => (value as List).cast<int>().toList());
+
+  @override
+  Future<MediaItemsPage> items(
+    String userId,
+    String parentId, {
+    int startIndex = 0,
+    int limit = 60,
+    Set<MediaType> types = const {
+      MediaType.movie,
+      MediaType.series,
+      MediaType.episode,
+      MediaType.video,
+      MediaType.musicVideo,
+    },
+    MediaSort sort = MediaSort.name,
+    String? genre,
+    bool? isPlayed,
+    int? year,
+    bool descending = false,
+  }) => _get(
+    ['libraries', parentId, 'items'],
+    (value) => GatewayCodec.decodePage(value as Map<String, dynamic>),
+    query: {
+      'startIndex': '$startIndex',
+      'limit': '$limit',
+      'types': types.map((value) => value.name).toList(),
+      'sort': sort.name,
+      'descending': '$descending',
+      'genre': ?genre,
+      if (isPlayed != null) 'isPlayed': '$isPlayed',
+      if (year != null) 'year': '$year',
+    },
+  );
+
+  @override
+  Future<MediaItem> item(String userId, String itemId) => _get([
+    'items',
+    itemId,
+  ], (value) => GatewayCodec.decodeItem(value as Map<String, dynamic>));
+
+  Future<List<MediaItem>> _items(
+    List<String> path, {
+    Map<String, dynamic>? query,
+  }) => _get(
+    path,
+    (value) => _maps(value, GatewayCodec.decodeItem),
+    query: query,
+  );
+
+  @override
+  Future<List<MediaItem>> seasons(String userId, String seriesId) =>
+      _items(['series', seriesId, 'seasons']);
+
+  @override
+  Future<List<MediaItem>> episodes(
+    String userId,
+    String seriesId, {
+    String? seasonId,
+  }) =>
+      _items(['series', seriesId, 'episodes'], query: {'seasonId': ?seasonId});
+
+  @override
+  Future<List<MediaItem>> resume(String userId, {int limit = 12}) =>
+      _items(['resume'], query: {'limit': '$limit'});
+
+  @override
+  Future<List<MediaItem>> latest(String userId, {int limit = 12}) =>
+      _items(['latest'], query: {'limit': '$limit'});
+
+  @override
+  Future<List<MediaItem>> randomItems(String userId, {int limit = 8}) =>
+      _items(['random'], query: {'limit': '$limit'});
+
+  @override
+  Future<List<MediaItem>> search(
+    String userId,
+    String term, {
+    int limit = 60,
+  }) => _items(['search'], query: {'term': term, 'limit': '$limit'});
+
+  @override
+  Future<PlaybackSource> playbackSource(
+    String userId,
+    String itemId, {
+    Duration? startPosition,
+    int? maxStreamingBitrate,
+    int? maxVideoHeight,
+  }) => openPlayback(
+    userId,
+    itemId,
+    startPosition: startPosition,
+    maxStreamingBitrate: maxStreamingBitrate,
+    maxVideoHeight: maxVideoHeight,
+  );
+
+  Future<PlaybackSource> openPlayback(
+    String userId,
+    String itemId, {
+    Duration? startPosition,
+    int? maxStreamingBitrate,
+    int? maxVideoHeight,
+    bool forceTranscode = false,
+  }) async => _decode(
+    await api.request(
+      'POST',
+      _path(['items', itemId, 'playback']),
+      body: {
+        'startPositionMs': ?startPosition?.inMilliseconds,
+        'maxStreamingBitrate': ?maxStreamingBitrate,
+        'maxVideoHeight': ?maxVideoHeight,
+        if (forceTranscode) 'forceTranscode': true,
+      },
+    ),
+    (value) {
+      final json = value as Map<String, dynamic>;
+      final format = json['format'] as String;
+      if (format != 'file' && format != 'hls') throw const FormatException();
+      return PlaybackSource(
+        url: GatewayCodec.mediaPath(json['url'] as String),
+        headers: const {},
+        session: GatewayPlaybackSession(
+          id: json['sessionId'] as String,
+          format: format,
+          serverId: server.id,
+        ),
+        playMethod: PlayMethod.values.byName(json['playMethod'] as String),
+        startPosition: Duration(milliseconds: json['startPositionMs'] as int),
+        initialPosition: Duration(
+          milliseconds: json['initialPositionMs'] as int,
+        ),
+        positionOffset: Duration(milliseconds: json['positionOffsetMs'] as int),
+        subtitles: _maps(
+          json['subtitles'],
+          (subtitle) => SubtitleSource(
+            url: GatewayCodec.mediaPath(subtitle['url'] as String),
+            title: subtitle['title'] as String?,
+            language: subtitle['language'] as String?,
+          ),
+        ),
+      );
+    },
+  );
+
+  GatewayPlaybackSession _session(PlaybackSession session) {
+    if (session is! GatewayPlaybackSession || session.serverId != server.id) {
+      throw const GatewayFailure('invalidData');
+    }
+    return session;
+  }
+
+  Future<void> playbackEvent(
+    PlaybackSession session, {
+    required String event,
+    required Duration position,
+    required bool paused,
+    required bool completed,
+    required bool failed,
+    required double volume,
+  }) async {
+    final active = _session(session);
+    final isStart = event == 'started';
+    if (isStart && active._startAcknowledged) return;
+    Map<String, Object?> payload() => {
+      'seq': ++active._seq,
+      'event': event,
+      'positionMs': position.inMilliseconds,
+      'paused': paused,
+      'completed': completed,
+      'failed': failed,
+      'volume': volume.clamp(0, 100),
+    };
+    // A lost response need not mean a lost event. Keep the first start snapshot
+    // and sequence until the gateway acknowledges it; its duplicate is a no-op.
+    final body = isStart ? (active._startPayload ??= payload()) : payload();
+    Future<Object?> send() =>
+        api.request('POST', ['playback', active.id, 'events'], body: body);
+    try {
+      await send();
+    } on GatewayFailure catch (error) {
+      if (!isStart || !const {'network', 'timeout'}.contains(error.code)) {
+        rethrow;
+      }
+      await send();
+    }
+    if (isStart) {
+      active._startAcknowledged = true;
+      active._startPayload = null;
+    }
+  }
+
+  @override
+  Future<void> stopTranscoding(PlaybackSession session) async {
+    await api.request('DELETE', ['playback', _session(session).id]);
+  }
+
+  @override
+  Future<void> reportPlaybackStarted(
+    PlaybackSession session, {
+    required Duration position,
+    required bool isPaused,
+    double volume = 100,
+  }) => playbackEvent(
+    session,
+    event: 'started',
+    position: position,
+    paused: isPaused,
+    completed: false,
+    failed: false,
+    volume: volume,
+  );
+
+  @override
+  Future<void> reportPlaybackProgress(
+    PlaybackSession session, {
+    required Duration position,
+    required bool isPaused,
+    double volume = 100,
+  }) => playbackEvent(
+    session,
+    event: isPaused ? 'paused' : 'progress',
+    position: position,
+    paused: isPaused,
+    completed: false,
+    failed: false,
+    volume: volume,
+  );
+
+  @override
+  Future<void> reportPlaybackStopped(
+    PlaybackSession session, {
+    required Duration position,
+    required bool failed,
+    double volume = 100,
+  }) => playbackEvent(
+    session,
+    event: 'stopped',
+    position: position,
+    paused: true,
+    completed: false,
+    failed: failed,
+    volume: volume,
+  );
+
+  @override
+  Future<void> updatePlaybackPosition(
+    String userId,
+    String itemId, {
+    required Duration position,
+    bool? played,
+    PlaybackSession? session,
+  }) async {
+    // The Web player writes progress through playback events so the gateway can
+    // fence stale reports. There is no side channel to update a different item.
+  }
+
+  @override
+  Future<void> setPlayed(
+    String userId,
+    String itemId, {
+    required bool played,
+  }) async {
+    await api.request(
+      'PUT',
+      _path(['items', itemId, 'played']),
+      body: {'played': played},
+    );
+  }
+
+  static T _decode<T>(Object? value, T Function(Object?) decode) {
+    try {
+      return decode(value);
+    } on FormatException {
+      throw const GatewayFailure('invalidData');
+    } on TypeError {
+      throw const GatewayFailure('invalidData');
+    } on ArgumentError {
+      throw const GatewayFailure('invalidData');
+    }
+  }
+
+  static List<T> _maps<T>(
+    Object? value,
+    T Function(Map<String, dynamic>) decode,
+  ) => (value as List).cast<Map<String, dynamic>>().map(decode).toList();
+}

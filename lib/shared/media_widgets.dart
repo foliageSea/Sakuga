@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show CircularProgressIndicator;
@@ -24,6 +25,16 @@ class MediaImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = this.url;
     if (url == null) return MediaPlaceholder(icon: icon);
+    if (kIsWeb) {
+      return Image.network(
+        url,
+        fit: fit,
+        gaplessPlayback: true,
+        frameBuilder: (_, child, frame, _) =>
+            frame == null ? MediaPlaceholder(icon: icon) : child,
+        errorBuilder: (_, _, _) => MediaPlaceholder(icon: icon),
+      );
+    }
     return CachedNetworkImage(
       imageUrl: url,
       httpHeaders: headers,

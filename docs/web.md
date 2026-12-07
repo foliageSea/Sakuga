@@ -1,0 +1,47 @@
+# Web 自托管（Docker Compose）
+
+[返回项目说明](../README.md) · [本地开发与测试](development.md)
+
+Sakuga Web 由两个容器组成：Nginx 提供 Flutter JavaScript release 页面和本地 CanvasKit、hls.js；Dart AOT 网关保存站点数据、访问媒体服务器，并代理图片、字幕和播放请求。浏览器只访问 Sakuga 自己的 origin，不需要媒体服务器开启 CORS，也不会直接请求内网媒体服务器。**Web 不支持 Anime4K、libmpv 或本地离线播放；原生应用不受影响。**
+
+## 第一次启动
+
+需要 Docker Engine / Docker Desktop、Compose v2（`docker compose`）、OpenSSL 与足够的构建空间。首次构建会从 Docker Hub、Flutter、pub.dev、GitHub、npm 和 Google Fonts 下载依赖；运行时启动不需要外部 CDN。确认在项目根目录后执行：
+
+```sh
+sh deploy/init-secrets.sh
+export SAKUGA_ALLOWED_ORIGINS='https://jellyfin.example.net,http://192.168.1.22:8096'
+docker compose up --build -d --wait
+curl -fsS http://127.0.0.1:8080/api/v1/health
+```
+
+把示例地址改成实际的上游 origin；也可以先不设置白名单，启动后仍可登录，但不能配置媒体服务器。使用浏览器打开 **http://127.0.0.1:8080**，以本机 `deploy/secrets/site.password` 内的一行密码登录，再从「设置 → 服务器」添加媒体服务器，按所选类型输入账号、密码或 API Key。默认站点 origin 是 `127.0.0.1` 而不是 `localhost`。如端口冲突，启动前可设置 `SAKUGA_WEB_PORT=18080`，再访问相应端口。
+
+此版采用**单站点密码、单共享权限域**，没有注册、独立用户、管理员/只读角色或独立观看进度空间。拿到站点密码的人能管理网关上的媒体服务器配置和观看内容；只在自己或互相信任的人之间共享。不同家庭/权限组须各自部署；使用独立的 Compose 项目名（`docker compose -p <名称>`）、密码、加密密钥、卷和 origin。给网关配置权限最小的上游账号，不要复用站点密码。
+
+## 配置与持久化
+
+| 配置 | 默认与说明 |
+| --- | --- |
+| `SAKUGA_WEB_PORT` | `8080`，只发布在宿主机 IPv4 回环。后端没有发布端口。 |
+| `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。必须与浏览器实际访问的 scheme、主机及端口一致；不要填路径。HTTPS 时使用 Secure 会话 Cookie。 |
+| `SAKUGA_ALLOWED_ORIGINS` | 默认空，拒绝访问所有上游。逗号分隔精确的 scheme、主机及端口；不支持通配符。媒体服务器部署在子路径下时，白名单只填 origin，UI 中填完整服务地址。 |
+| `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。两个文件只读挂载到后端，Nginx 和前端构建均看不到。 |
+| `sakuga_data` | Compose 命名卷，挂载到后端 `/var/lib/sakuga`；保存 SQLite 数据（含加密的上游凭据）及站点数据。 |
+
+初始化器只创建新目录，不覆盖旧秘密。默认目录权限为 `0700`、内含两个文件为 `0444`，使本机只有目录所有者可进入，且容器内非 root 用户（UID/GID 10001）能读取单文件挂载。Linux Compose 本地文件秘密通常不支持 uid/gid 映射；若更改权限或使用 ACL、rootless Docker／用户命名空间，需自己确保后端 UID 可读。不要将目录或秘密放进共享路径、Git、镜像或跟踪日志。 `storage.key` 是单独生成的、经 Base64 编码的 32 字节随机密钥，**不是**站点密码。备份时停写或使用 SQLite 一致性备份，并将卷和对应的密钥安全保存；丢失密钥无法解密上游凭据。工作目录下的 `docker compose down` 保留卷； `docker compose down -v` 删除卷。更新用 `docker compose up --build -d --wait`。
+
+### 上游地址与 HTTPS
+
+- 网关容器必须能解析并访问白名单中的媒体服务器。允许明确配置的普通 LAN 地址；回环、链路本地、云元数据及其他特殊地址不允许作为上游， `localhost` 在容器里也不是宿主机。请配置媒体服务器最终地址，尤其是飞牛影视的 HTTPS 地址；网关不会跨 origin 跟随重定向（包括 HTTP 到 HTTPS 的升级）。DNS 解析及连接也受地址策略约束。不要为了连接一个服务而放宽到不相关的 origin。
+- 对上游优先用受信任证书的 HTTPS。内网 HTTP 会以明文在网关与上游之间传输认证信息，仅在受信任隔离网络显式使用。绿联的自签名证书按[服务器指南](servers.md)核验叶证书 SHA-256 指纹后配置；这不会绕过地址白名单。不要关闭 TLS 验证以绕过证书错误。
+- 非本机浏览器使用时，把可信的 HTTPS 反向代理放在同一宿主机，指向 `http://127.0.0.1:8080`，设置 `SAKUGA_PUBLIC_ORIGIN=https://sakuga.example.net`。代理整个站点（包括 `/api/v1/` 和 `/media/`）；保留浏览器的 Host / Origin、Cookie、Range、响应状态和长度，不应为 API 或媒体启用响应缓冲、错误页改写或共享缓存，也不要记录含媒体能力令牌的路径/查询。只发布 HTTPS，HTTP 重定向到 HTTPS。不要直接将后端或 Nginx 的 HTTP 端口公开到局域网或互联网。
+- `GET /api/v1/health` 是不需登录的就绪探针，不表示上游媒体服务器正常。其它 API 和媒体响应不进入浏览器/共享 HTTP 缓存；没有应用 Service Worker。静态启动文件和 Flutter engine 使用稳定 URL，需重新验证；仅版本化 hls.js 文件为长期缓存。
+
+## 浏览器和媒体限制
+
+已在 Chromium 上做端到端验证。Safari（含 iOS）和 Firefox 未实测，可按浏览器媒体能力尝试。播放器优先用原生 HLS（例如 Safari），没有原生 HLS 时使用镜像附带的 hls.js 和 MSE。浏览器/系统必须支持视频编码和音频轨道，通常选择 **H.264 + AAC / MP4 或 HLS** 最稳妥。HEVC、AV1、HDR、DTS、TrueHD、多声道音频和 MKV 支持因浏览器、系统与硬件而异；能看见媒体条目不表示能解码。初次播放可能需要手动点击浏览器播放按钮。
+
+Jellyfin / Emby 可在媒体服务器启用转码后为不兼容的资源提供适用的流；网关本身不转码。飞牛和绿联主要使用直播放，建议提前准备浏览器能解码的版本。Web 可用上游提供的外部文本字幕：WebVTT 可直接读取，SRT 由网关转换为 WebVTT。不支持原生播放器的 ASS 样式、容器内嵌字幕或图形字幕。画质选项取决于上游是否提供可用转码。
+
+见[开发文档](development.md#web-开发与部署验证)了解可重复的 Compose / Chromium 冒烟检查。

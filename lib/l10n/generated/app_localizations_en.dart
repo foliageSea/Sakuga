@@ -10,6 +10,44 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get webSignIn => 'Sign in';
+
+  @override
+  String get webSignOut => 'Sign out';
+
+  @override
+  String get webSitePassword => 'Site password';
+
+  @override
+  String get webSignInRejected => 'That site password was not accepted.';
+
+  @override
+  String get webSignInRateLimited =>
+      'Too many attempts. Try again in a moment.';
+
+  @override
+  String get webConnectionNotAllowed =>
+      'This server origin is not approved. Check the gateway’s allowed origins.';
+
+  @override
+  String get webServerConflict =>
+      'The server settings changed. Reopen this editor and try again.';
+
+  @override
+  String get webSelectMediaUser => 'Media user';
+
+  @override
+  String get webTestForUsers =>
+      'Test the connection to choose a Jellyfin user.';
+
+  @override
+  String get webPlayPrompt => 'Click to play';
+
+  @override
+  String get webUnsupportedPlayback =>
+      'Your browser cannot play this video format.';
+
+  @override
   String get appTitle => 'Sakuga';
 
   @override

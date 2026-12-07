@@ -20,16 +20,18 @@ class RuntimeEnvironment {
   });
 
   factory RuntimeEnvironment.fromPlatform() => RuntimeEnvironment(
-    operatingSystem: Platform.operatingSystem,
-    operatingSystemVersion: Platform.operatingSystemVersion,
-    dartVersion: Platform.version,
+    operatingSystem: kIsWeb ? 'Web' : Platform.operatingSystem,
+    operatingSystemVersion: kIsWeb ? '—' : Platform.operatingSystemVersion,
+    dartVersion: kIsWeb ? '—' : Platform.version,
     buildMode: kReleaseMode
         ? RuntimeBuildMode.release
         : kProfileMode
         ? RuntimeBuildMode.profile
         : RuntimeBuildMode.debug,
-    numberOfProcessors: Platform.numberOfProcessors,
-    systemLocale: Platform.localeName,
+    numberOfProcessors: kIsWeb ? 0 : Platform.numberOfProcessors,
+    systemLocale: kIsWeb
+        ? PlatformDispatcher.instance.locale.toLanguageTag()
+        : Platform.localeName,
   );
 
   final String operatingSystem;

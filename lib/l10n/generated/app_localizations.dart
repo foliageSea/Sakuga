@@ -98,6 +98,72 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @webSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get webSignIn;
+
+  /// No description provided for @webSignOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get webSignOut;
+
+  /// No description provided for @webSitePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Site password'**
+  String get webSitePassword;
+
+  /// No description provided for @webSignInRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'That site password was not accepted.'**
+  String get webSignInRejected;
+
+  /// No description provided for @webSignInRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Try again in a moment.'**
+  String get webSignInRateLimited;
+
+  /// No description provided for @webConnectionNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This server origin is not approved. Check the gateway’s allowed origins.'**
+  String get webConnectionNotAllowed;
+
+  /// No description provided for @webServerConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The server settings changed. Reopen this editor and try again.'**
+  String get webServerConflict;
+
+  /// No description provided for @webSelectMediaUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Media user'**
+  String get webSelectMediaUser;
+
+  /// No description provided for @webTestForUsers.
+  ///
+  /// In en, this message translates to:
+  /// **'Test the connection to choose a Jellyfin user.'**
+  String get webTestForUsers;
+
+  /// No description provided for @webPlayPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Click to play'**
+  String get webPlayPrompt;
+
+  /// No description provided for @webUnsupportedPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Your browser cannot play this video format.'**
+  String get webUnsupportedPlayback;
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:

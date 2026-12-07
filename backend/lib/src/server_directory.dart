@@ -1,0 +1,486 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
+import 'package:sakuga_media/data/emby/emby_auth.dart';
+import 'package:sakuga_media/data/emby/emby_client.dart';
+import 'package:sakuga_media/data/fnmovie/fnmovie_auth.dart';
+import 'package:sakuga_media/data/fnmovie/fnmovie_client.dart';
+import 'package:sakuga_media/data/jellyfin/jellyfin_auth.dart';
+import 'package:sakuga_media/data/jellyfin/jellyfin_client.dart';
+import 'package:sakuga_media/data/media_server/media_models.dart';
+import 'package:sakuga_media/data/media_server/media_server_client.dart';
+import 'package:sakuga_media/data/media_server/server_profile.dart';
+import 'package:sakuga_media/data/media_server/server_probe.dart';
+import 'package:sakuga_media/data/ugreen/ugreen_auth.dart';
+import 'package:sakuga_media/data/ugreen/ugreen_client.dart';
+import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
+
+import 'api_error.dart';
+import 'resources.dart';
+import 'security.dart';
+
+class BoundServer {
+  const BoundServer(
+    this.profile,
+    this.userId,
+    this.revision,
+    this.progressId,
+    this.userDisplayName,
+  );
+
+  final ServerProfile profile;
+
+  /// For key authentication this is NOT stored in ServerProfile.userId, since
+  /// that model uses a nonempty userId to infer account authentication.
+  final String userId;
+  final String userDisplayName;
+  final int revision;
+  final String progressId;
+  String get id => profile.id;
+  String get authMode => profile.usesAccount ? 'account' : 'apiKey';
+
+  JsonObject toPublicJson() => {
+    'id': id,
+    'name': profile.name,
+    'type': profile.type.name,
+    'baseUrl': profile.baseUrl,
+    'username': profile.usesAccount ? profile.username : userDisplayName,
+    'authMode': authMode,
+    'configured': true,
+    'revision': revision,
+    'userId': userId,
+    if (profile.type == MediaServerType.ugreen)
+      'certificateFingerprint': profile.certificateFingerprint,
+  };
+
+  String toStorage() => jsonEncode({
+    'profile': profile.toJson(),
+    'boundUserId': userId,
+    'userDisplayName': userDisplayName,
+    'revision': revision,
+    'progressId': progressId,
+  });
+
+  factory BoundServer.fromStorage(String data) {
+    final json = jsonDecode(data) as JsonObject;
+    return BoundServer(
+      ServerProfile.fromJson(json['profile'] as JsonObject),
+      json['boundUserId'] as String,
+      json['revision'] as int,
+      json['progressId'] as String,
+      json['userDisplayName'] as String? ?? '',
+    );
+  }
+}
+
+class AdapterScope {
+  AdapterScope(this.client, this._dio);
+  final MediaServerClient client;
+  final Dio _dio;
+  void close() => _dio.close(force: true);
+}
+
+class ServerDirectory {
+  ServerDirectory._(this._store, this._policy, this._resources, this._servers);
+
+  static Future<ServerDirectory> open(
+    EncryptedStore store,
+    OutboundPolicy policy,
+    ResourceService resources,
+  ) async {
+    final saved = await store.loadAll('servers');
+    return ServerDirectory._(
+      store,
+      policy,
+      resources,
+      saved.map((id, value) => MapEntry(id, BoundServer.fromStorage(value))),
+    );
+  }
+
+  final EncryptedStore _store;
+  final OutboundPolicy _policy;
+  final ResourceService _resources;
+  final Map<String, BoundServer> _servers;
+  final _browsers = <String, AdapterScope>{};
+  final _writes = SerialQueue();
+  int _verifications = 0;
+
+  Future<T> _bounded<T>(Future<T> Function() operation) async {
+    if (_verifications >= 8) throw const ApiError(429, 'rateLimited');
+    _verifications++;
+    try {
+      return await operation();
+    } finally {
+      _verifications--;
+    }
+  }
+
+  Iterable<BoundServer> get servers => _servers.values;
+  BoundServer server(String id) => _servers[id] ?? (throw ApiError.notFound);
+  bool current(BoundServer server) => identical(_servers[server.id], server);
+  void checkCurrent(BoundServer server) {
+    if (!current(server)) throw ApiError.conflict;
+  }
+
+  AdapterScope browser(BoundServer server) =>
+      _browsers.putIfAbsent(server.id, () => _openAdapter(server.profile));
+
+  AdapterScope player(
+    BoundServer server,
+    String owner, {
+    bool forceTranscode = false,
+  }) => _openAdapter(
+    server.profile,
+    owner: owner,
+    forceTranscode: forceTranscode,
+  );
+
+  AdapterScope _openAdapter(
+    ServerProfile profile, {
+    String? owner,
+    bool forceTranscode = false,
+  }) {
+    final dio = _dio(profile);
+    return AdapterScope(switch (profile.type) {
+      MediaServerType.jellyfin => JellyfinClient(
+        server: profile,
+        dio: dio,
+        browserPlayback: owner != null,
+        forceTranscode: forceTranscode,
+      ),
+      MediaServerType.emby => EmbyClient(
+        server: profile,
+        dio: dio,
+        browserPlayback: owner != null,
+        forceTranscode: forceTranscode,
+      ),
+      MediaServerType.fnmovie => FnMovieClient(
+        server: profile,
+        dio: dio,
+        startPlayback: owner == null
+            ? null
+            : _resources.fnMovieStarter(owner: owner, profile: profile),
+      ),
+      MediaServerType.ugreen => UgreenClient(
+        server: profile,
+        dio: dio,
+        startPlayback: owner == null
+            ? null
+            : _resources.ugreenStarter(owner: owner, profile: profile),
+      ),
+    }, dio);
+  }
+
+  Dio _dio(ServerProfile profile) {
+    final origin = Uri.parse(profile.baseUrl);
+    _policy.requireAllowed(origin);
+    return Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 15),
+          followRedirects: false,
+        ),
+      )
+      ..httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () => _policy.createClient(
+          origin: origin,
+          certificateSha256: profile.certificateFingerprint.isEmpty
+              ? null
+              : profile.certificateFingerprint,
+        ),
+      )
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onError: (error, handler) {
+            if (error.error case SecurityException(code: 'certificate')) {
+              // Auth adapters may intentionally discard the opaque Dio error.
+              // Preserve the safe TLS failure category without exposing a cause.
+              handler.next(
+                error.copyWith(
+                  type: DioExceptionType.badCertificate,
+                  error: const HandshakeException(
+                    'Upstream certificate rejected',
+                  ),
+                ),
+              );
+            } else {
+              handler.next(error);
+            }
+          },
+        ),
+      );
+  }
+
+  Future<String> fingerprint(JsonObject input) => _bounded(() async {
+    final url = normalizeUgreenBaseUrl(str(input, 'baseUrl', max: 2048) ?? '');
+    final origin = Uri.parse(url);
+    return fetchUgreenCertificateFingerprint(
+      url,
+      resolveAddress: (uri) => _policy.resolveAddress(uri, origin: origin),
+    );
+  });
+
+  Future<List<MediaUser>> test(
+    JsonObject input, {
+    required void Function() checkOwner,
+  }) async {
+    final id = str(input, 'id');
+    final prior = id == null ? null : server(id);
+    final expected = number(input, 'revision', min: 1);
+    if (expected != null && prior?.revision != expected)
+      throw ApiError.conflict;
+    final candidate = await _bounded(() => _verify(input, prior, test: true));
+    if (prior != null) checkCurrent(prior);
+    checkOwner();
+    return candidate.users;
+  }
+
+  Future<BoundServer> save(
+    JsonObject input, {
+    String? id,
+    required void Function() checkOwner,
+    required void Function(BoundServer) invalidate,
+  }) async {
+    final prior = id == null ? null : server(id);
+    final expected = number(input, 'revision', min: 1);
+    if (prior != null && prior.revision != expected) throw ApiError.conflict;
+    if (prior == null && expected != null) throw ApiError.invalid;
+    final result = await _bounded(() => _verify(input, prior, test: false));
+    return _writes.run(() async {
+      checkOwner();
+      if (prior != null) checkCurrent(prior);
+      if (prior == null && _servers.length >= 128) {
+        throw const ApiError(429, 'rateLimited');
+      }
+      final profile = result.profile;
+      final stable =
+          result.identityPreserving &&
+          prior != null &&
+          prior.userId == result.boundUserId &&
+          prior.profile.remoteServerId == profile.remoteServerId &&
+          prior.profile.baseUrl == profile.baseUrl;
+      final bound = BoundServer(
+        profile,
+        result.boundUserId,
+        (prior?.revision ?? 0) + 1,
+        stable ? prior.progressId : newToken(),
+        result.users
+                .where((u) => u.id == result.boundUserId)
+                .firstOrNull
+                ?.name ??
+            '',
+      );
+      await _store.save('servers', bound.id, bound.toStorage());
+      _servers[bound.id] = bound;
+      if (prior != null) {
+        _browsers.remove(prior.id)?.close();
+        invalidate(prior);
+      }
+      return bound;
+    });
+  }
+
+  Future<void> remove(
+    String id,
+    int expected, {
+    required void Function() checkOwner,
+    required void Function(BoundServer) invalidate,
+  }) => _writes.run(() async {
+    checkOwner();
+    final prior = server(id);
+    if (prior.revision != expected) throw ApiError.conflict;
+    await _store.delete('servers', id);
+    _servers.remove(id);
+    _browsers.remove(id)?.close();
+    invalidate(prior);
+  });
+
+  Future<
+    ({
+      ServerProfile profile,
+      String boundUserId,
+      List<MediaUser> users,
+      bool identityPreserving,
+    })
+  >
+  _verify(JsonObject input, BoundServer? prior, {required bool test}) async {
+    final previous = prior?.profile;
+    final typeName = str(input, 'type') ?? previous?.type.name;
+    final type = MediaServerType.values
+        .where((e) => e.name == typeName)
+        .firstOrNull;
+    if (type == null) throw ApiError.invalid;
+    final baseUrl = _baseUrl(
+      str(input, 'baseUrl', max: 2048) ?? previous?.baseUrl ?? '',
+      type,
+    );
+    _policy.requireAllowed(Uri.parse(baseUrl));
+    final name = (str(input, 'name') ?? previous?.name ?? '').trim();
+    if (name.isEmpty && !test) throw ApiError.invalid;
+    final mode = str(input, 'authMode') ?? prior?.authMode ?? 'account';
+    if (mode != 'account' && mode != 'apiKey' ||
+        mode == 'apiKey' && type != MediaServerType.jellyfin) {
+      throw ApiError.invalid;
+    }
+    final account = mode == 'account';
+    final username = account
+        ? (str(input, 'username') ?? previous?.username ?? '').trim()
+        : '';
+    final password = str(input, 'password', max: 4096);
+    final key = (str(input, 'apiKey', max: 4096) ?? '').trim();
+    final requestedUser = account
+        ? ''
+        : (str(input, 'userId') ??
+                  (prior?.authMode == mode ? prior?.userId : null) ??
+                  '')
+              .trim();
+    if (requestedUser.isNotEmpty) identifier(requestedUser);
+    if (account && (username.isEmpty || key.isNotEmpty) ||
+        !account && password?.isNotEmpty == true) {
+      throw ApiError.invalid;
+    }
+    final pinInput = str(input, 'certificateFingerprint');
+    final pin = type == MediaServerType.ugreen
+        ? normalizeUgreenFingerprint(
+            pinInput ??
+                (previous?.type == type
+                    ? previous?.certificateFingerprint
+                    : null) ??
+                '',
+          )
+        : '';
+    if (type != MediaServerType.ugreen && pinInput?.isNotEmpty == true)
+      throw ApiError.invalid;
+    final same =
+        prior != null &&
+        previous != null &&
+        previous.type == type &&
+        previous.baseUrl == baseUrl &&
+        prior.authMode == mode &&
+        previous.certificateFingerprint == pin &&
+        (account
+            ? previous.username == username
+            : prior.userId == requestedUser);
+    var profile = ServerProfile(
+      id: prior?.id ?? newToken(),
+      name: name,
+      baseUrl: baseUrl,
+      type: type,
+      username: username,
+      certificateFingerprint: pin,
+      deviceId: same ? previous.deviceId : newToken(),
+      apiKey: account
+          ? ''
+          : (key.isNotEmpty ? key : (same ? previous.apiKey : '')),
+      accessToken: account && same ? previous.accessToken : '',
+      userId: account && same ? previous.userId : '',
+      remoteServerId: same ? previous.remoteServerId : '',
+    );
+    if (account && password != null) {
+      profile = await _login(profile, password);
+    } else if (account ? profile.accessToken.isEmpty : profile.apiKey.isEmpty) {
+      throw ApiError.invalid;
+    }
+    if (!account && requestedUser.isEmpty && !test) throw ApiError.invalid;
+    // Only probe the configured service with the credentials intended for it;
+    // using a public System/Info endpoint would not verify the binding.
+    final scoped = _openAdapter(profile);
+    try {
+      final users = await scoped.client.users();
+      final id = account ? profile.userId : requestedUser;
+      if (users.isEmpty || id.isNotEmpty && !users.any((u) => u.id == id)) {
+        throw const ApiError(403, 'auth');
+      }
+      if (id.isNotEmpty) {
+        identifier(id);
+        await scoped.client.views(id);
+      }
+      return (
+        profile: profile,
+        boundUserId: id,
+        users: users,
+        identityPreserving: same,
+      );
+    } finally {
+      scoped.close();
+    }
+  }
+
+  Future<ServerProfile> _login(ServerProfile profile, String password) async {
+    final dio = _dio(profile);
+    try {
+      if (profile.type == MediaServerType.fnmovie) {
+        final auth = await FnMovieAuthService(dio: dio).authenticate(
+          baseUrl: profile.baseUrl,
+          username: profile.username,
+          password: password,
+        );
+        final base = _baseUrl(auth.baseUrl, profile.type);
+        _policy.requireAllowed(
+          Uri.parse(base),
+          origin: Uri.parse(profile.baseUrl),
+        );
+        // fnOS binds a token to the verified login but has no separate user GUID.
+        return profile.copyWith(
+          baseUrl: base,
+          accessToken: auth.accessToken,
+          userId: profile.id,
+        );
+      }
+      final result = await switch (profile.type) {
+        MediaServerType.jellyfin => JellyfinAuthService(dio: dio).authenticate(
+          baseUrl: profile.baseUrl,
+          username: profile.username,
+          password: password,
+          deviceId: profile.deviceId,
+        ),
+        MediaServerType.emby => EmbyAuthService(dio: dio).authenticate(
+          baseUrl: profile.baseUrl,
+          username: profile.username,
+          password: password,
+          deviceId: profile.deviceId,
+        ),
+        MediaServerType.ugreen => UgreenAuthService(dio: dio).authenticate(
+          baseUrl: profile.baseUrl,
+          username: profile.username,
+          password: password,
+          deviceId: profile.deviceId,
+          fingerprint: profile.certificateFingerprint,
+        ),
+        MediaServerType.fnmovie => throw StateError('unreachable'),
+      };
+      return profile.copyWith(
+        accessToken: result.accessToken,
+        userId: identifier(result.userId),
+        username: result.username,
+        remoteServerId: result.remoteServerId,
+      );
+    } finally {
+      dio.close(force: true);
+    }
+  }
+
+  static String _baseUrl(String raw, MediaServerType type) {
+    if (type == MediaServerType.ugreen) return normalizeUgreenBaseUrl(raw);
+    final url = Uri.parse(normalizeBaseUrl(raw));
+    if (url.authority.contains('@') ||
+        url.hasQuery ||
+        url.hasFragment ||
+        url.port < 1 ||
+        url.port > 65535) {
+      throw ApiError.invalid;
+    }
+    return url.toString().replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  Future<void> close() async {
+    await _writes.idle;
+    for (final client in _browsers.values) {
+      client.close();
+    }
+    _browsers.clear();
+  }
+}

@@ -53,6 +53,32 @@ fvm flutter run -d linux \
 
 替换为实际可访问的测试流。不要把生产令牌写入构建参数或分发带测试参数的程序。
 
+## Web 开发与部署验证
+
+Web 端通过同源 API 访问 Dart 网关。推荐从仓库根目录启动[完整 Compose 环境](web.md)，而非只运行 `flutter run -d chrome`（后者不提供网关或版本化 hls.js）：
+
+```sh
+docker compose config --quiet
+sh deploy/init-secrets.sh  # 仅首次，或为新的独立测试目录初始化
+docker compose up --build -d --wait
+npm --prefix tool/web-smoke ci  # Node.js 20+
+PLAYWRIGHT_BROWSERS_PATH="$PWD/tool/web-smoke/.browsers" tool/web-smoke/node_modules/.bin/playwright install chromium
+PLAYWRIGHT_BROWSERS_PATH="$PWD/tool/web-smoke/.browsers" npm --prefix tool/web-smoke run smoke
+```
+
+使用已安装的 Chromium 时，设置 `SAKUGA_CHROMIUM` 为可执行文件路径即可。检查覆盖匿名就绪、访问控制、同源登录 Cookie、退出、客户端深链接、静态文件与 API/媒体缓存策略、本地 CanvasKit/hls.js 以及无应用 Service Worker。验证脚本读取测试实例的 `SAKUGA_SECRET_DIR/site.password`，不把密码作为命令行参数或输出；若修改回环端口或 HTTPS origin，应将对应环境变量同时传给 Compose 和脚本。
+
+**实机媒体联调（可选）**：在仅供测试的网关中，通过 `SAKUGA_SMOKE_FIXTURES` 指定私有 JSON 文件路径。文件是一个数组；每条包含 `type`（`jellyfin` 或 `emby`）、`baseUrl`、`username`、`password`、`directTitle`（可直放的 MP4 媒体标题）及可选 `hlsTitle`（可转码成 HLS 的媒体标题）。脚本创建并清理临时网关服务器配置，验证媒体库、图片、Range 206、字幕、HLS 清单和分片。若样片含外部 SRT，可设 `expectSubtitles: true` 要求返回 WebVTT 字幕；设 `SAKUGA_SMOKE_BROWSER_PLAY=1` 可额外检查 Chromium 页面上的点击播放、解码、跳播、续播以及本地 hls.js 播放，会写入专用上游测试账号的播放进度。需要网关能访问白名单中的测试服务器；不要使用正式媒体账号或提交夹具凭据。
+
+单独检查前端 release 编译：
+
+```sh
+fvm flutter build web --release --no-web-resources-cdn --no-wasm-dry-run
+sh deploy/fetch-web-assets.sh build/web
+```
+
+前端镜像从 [.fvmrc](../.fvmrc) 选择同一个 Flutter SDK，并执行相同的构建步骤；不使用 `--wasm`（CanvasKit 自身仍需要 Wasm）。后端代码位于 [backend/](../backend/)，与应用共享 [纯 Dart 媒体协议包](../packages/sakuga_media/)。在 `backend/` 目录内运行 `fvm dart pub get`、`fvm dart test` 或 `fvm dart compile exe bin/server.dart -o /tmp/sakuga-gateway`；本机运行 AOT 网关需要系统 SQLite 动态库，并使用 [Compose 环境变量](../compose.yaml) 的等效本机路径与站点 origin。
+
 ## 检查与联调
 
 ```sh

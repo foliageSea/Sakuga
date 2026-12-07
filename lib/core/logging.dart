@@ -54,6 +54,7 @@ Future<void> _initializeLogging(
     }
   });
   try {
+    if (kIsWeb) return;
     final directory = fileStore == null
         ? await getApplicationSupportDirectory()
         : null;
