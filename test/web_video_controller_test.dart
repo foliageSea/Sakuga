@@ -98,7 +98,11 @@ void main() {
       // Swap in a local fixture on the DOM alone; production load() still
       // confines source addresses to the gateway's /media path.
       controller.video.src = _silentWave();
-      await controller.play();
+      await _waitUntil(() => controller.hasTimeline);
+      expect(controller.playing, isFalse);
+      expect(controller.playRequested, isFalse);
+      await controller.playOrPause();
+      expect(controller.playRequested, isTrue);
       await _waitUntil(() => controller.hasPlayed && controller.hasTimeline);
       expect(controller.playing, isTrue);
       expect(controller.duration, const Duration(seconds: 8));
@@ -106,8 +110,9 @@ void main() {
         controller.position,
         greaterThanOrEqualTo(const Duration(seconds: 2)),
       );
-      await controller.pause();
+      await controller.playOrPause();
       expect(controller.playing, isFalse);
+      expect(controller.playRequested, isFalse);
       await controller.seek(const Duration(seconds: 5));
       await _waitUntil(() => !controller.video.seeking);
       expect(controller.position, const Duration(seconds: 5));

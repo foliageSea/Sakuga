@@ -64,12 +64,10 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   int _generation = 0;
   int? _subtitleIndex;
   bool _loading = true;
-  bool _prompt = true;
   bool _failed = false;
   bool _unsupported = false;
   bool _exiting = false;
   bool _handlingError = false;
-  bool _playRequested = false;
 
   @override
   void initState() {
@@ -112,8 +110,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     _switching.value = true;
     setState(() {
       _loading = true;
-      _prompt = true;
-      _playRequested = false;
       _failed = false;
       _unsupported = false;
       _handlingError = false;
@@ -164,7 +160,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
         _selectSubtitle(preferredSubtitle);
       }
       setState(() => _loading = false);
-      if (autoPlay && !_failed) unawaited(_play());
+      if (autoPlay && !_failed) unawaited(_continuePlayback());
     } catch (error) {
       if (!_current(generation)) return;
       setState(() {
@@ -188,14 +184,12 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   bool _current(int generation) =>
       mounted && !_exiting && generation == _generation;
 
-  Future<void> _play() async {
-    final generation = _generation;
-    _playRequested = true;
+  Future<void> _continuePlayback() async {
     try {
       await _controller.play();
     } catch (_) {
-      // A play() rejected for lack of user activation is not a media failure.
-      if (_current(generation) && !_failed) setState(() => _prompt = true);
+      // A browser may block playback after an async source change. The user
+      // can resume from the bottom toolbar instead.
     }
   }
 
@@ -213,7 +207,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
           (active.source.session as GatewayPlaybackSession).format == 'file' &&
           active.client.server.type.supportsPlaybackQuality) {
         final resumeAt = _timelinePosition(active);
-        final autoPlay = active.started || _playRequested || !_prompt;
+        final autoPlay = _controller.playRequested;
         // Avoid re-entering load() from a synchronous controller notification.
         scheduleMicrotask(() {
           if (!mounted || _active != active || _exiting) return;
@@ -238,7 +232,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     }
     if (_failed || active.closed) return;
     final isPlaying = _controller.playing;
-    if (isPlaying && _prompt) setState(() => _prompt = false);
     if (_controller.hasTimeline && _controller.hasPlayed && !active.started) {
       active.started = true;
       active.paused = !isPlaying;
@@ -550,6 +543,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 fullscreenAvailable: _controller.supportsFullscreen,
                 subtitleStyleAvailable: false,
                 gesturesEnabled: !_loading && !_failed,
+                playbackEnabled: _active != null && !_loading && !_failed,
+                keepVisibleWhilePaused: true,
                 header: _header(context),
                 itemId: _itemId,
                 switching: _switching,
@@ -587,16 +582,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                       ),
                     ],
                   ),
-                ),
-              )
-            else if (_prompt)
-              Center(
-                child: FButton(
-                  key: const ValueKey('web-player-start'),
-                  builder: responsiveButtonContent,
-                  prefix: const Icon(FLucideIcons.play),
-                  onPress: () => unawaited(_play()),
-                  child: Text(l.webPlayPrompt),
                 ),
               ),
           ],

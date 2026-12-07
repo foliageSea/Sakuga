@@ -92,6 +92,21 @@ async function checkPlayback(api, path, headers, origin, item, hls, type, expect
   }
 }
 
+async function startFromToolbar(page, video) {
+  // The video element is still paused after negotiation; only the bottom
+  // toolbar exposes a Play button, not the old center overlay.
+  await video.waitFor({ state: 'attached' });
+  const play = page.getByRole('button', { name: 'Play', exact: true })
+    .and(page.locator(':not([aria-disabled="true"])'));
+  await play.waitFor({ state: 'attached', timeout: 30000 });
+  assert.equal(await page.getByRole('button', { name: 'Click to play', exact: true }).count(), 0);
+  assert.equal(await video.evaluate(element => element.paused), true);
+  const bounds = await play.boundingBox();
+  const { width, height } = page.viewportSize();
+  assert.ok(bounds && bounds.x < width / 4 && bounds.y > height * 0.75, 'Play must be at the bottom left');
+  await play.click({ force: true, timeout: 30000 });
+}
+
 async function checkBrowserVideo(context, item, type, profileId, enableSemantics) {
   const page = await context.newPage();
   try {
@@ -101,10 +116,8 @@ async function checkBrowserVideo(context, item, type, profileId, enableSemantics
     await page.goto('/player?item=' + encodeURIComponent(item.id));
     await page.waitForSelector('flutter-view', { state: 'attached' });
     await enableSemantics(page);
-    const open = page.getByRole('button', { name: 'Click to play', exact: true });
-    await open.click({ force: true, timeout: 30000 });
     const video = page.locator('video');
-    await video.waitFor({ state: 'attached' });
+    await startFromToolbar(page, video);
     const handle = await video.elementHandle();
     await page.waitForFunction(video => !video.paused && video.currentTime > 0.15, handle);
     const seek = await video.evaluate(element => {
@@ -127,7 +140,7 @@ async function checkBrowserVideo(context, item, type, profileId, enableSemantics
     await page.goto('/player?item=' + encodeURIComponent(item.id));
     await page.waitForSelector('flutter-view', { state: 'attached' });
     await enableSemantics(page);
-    await open.click({ force: true, timeout: 30000 });
+    await startFromToolbar(page, video);
     const resumed = await video.elementHandle();
     await page.waitForFunction(({video, seek}) => !video.paused && video.currentTime >= seek - 2,
       { video: resumed, seek }, { timeout: 12000 });
@@ -166,8 +179,9 @@ async function checkBrowserHls(context, item, type, profileId, enableSemantics) 
     assert.equal((await negotiation.json()).format, 'hls', type + ' HLS format');
     await page.waitForSelector('flutter-view', { state: 'attached' });
     await enableSemantics(page);
-    await page.getByRole('button', { name: 'Click to play', exact: true }).click({ force: true });
-    const video = await page.locator('video').elementHandle();
+    const element = page.locator('video');
+    await startFromToolbar(page, element);
+    const video = await element.elementHandle();
     await page.waitForFunction(video => !video.paused && video.currentTime > 0.15 &&
       video.currentSrc.startsWith('blob:'), video);
     console.log('PASS: ' + type + ' live HLS in Chromium via local hls.js/MSE');

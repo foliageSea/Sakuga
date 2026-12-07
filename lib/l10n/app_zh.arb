@@ -9,7 +9,6 @@
   "webServerConflict": "服务器配置已更改，请重新打开编辑窗口再试。",
   "webSelectMediaUser": "媒体用户",
   "webTestForUsers": "请先测试连接，再选择 Jellyfin 用户。",
-  "webPlayPrompt": "点击播放",
   "webUnsupportedPlayback": "此浏览器无法播放该视频格式。",
   "appTitle": "Sakuga",
   "home": "首页",

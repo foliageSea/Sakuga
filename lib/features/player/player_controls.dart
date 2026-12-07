@@ -39,6 +39,8 @@ class PlayerControls extends ConsumerStatefulWidget {
     this.onScreenshot,
     this.topLeftOverlay,
     this.gesturesEnabled = true,
+    this.playbackEnabled = true,
+    this.keepVisibleWhilePaused = false,
     this.fullscreenAvailable = true,
     this.subtitleStyleAvailable = true,
     super.key,
@@ -55,6 +57,8 @@ class PlayerControls extends ConsumerStatefulWidget {
   final Future<void> Function()? onScreenshot;
   final Widget? topLeftOverlay;
   final bool gesturesEnabled;
+  final bool playbackEnabled;
+  final bool keepVisibleWhilePaused;
   final bool fullscreenAvailable;
   final bool subtitleStyleAvailable;
 
@@ -166,8 +170,9 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
     );
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): () =>
-            _perform(widget.controller.playOrPause),
+        if (widget.playbackEnabled)
+          const SingleActivator(LogicalKeyboardKey.space): () =>
+              _perform(widget.controller.playOrPause),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             _seekBy(-settings.seekBackwardSeconds),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
@@ -219,6 +224,11 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                       _scheduleHide();
                     },
                     onTap: () {
+                      if (widget.keepVisibleWhilePaused &&
+                          !widget.controller.playing) {
+                        _reveal();
+                        return;
+                      }
                       if (_visible) {
                         setState(() => _visible = false);
                         _hideTimer?.cancel();
@@ -428,9 +438,13 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                                   icon: controller.playing
                                                       ? FLucideIcons.pause
                                                       : FLucideIcons.play,
-                                                  onPress: () => _perform(
-                                                    controller.playOrPause,
-                                                  ),
+                                                  onPress:
+                                                      widget.playbackEnabled
+                                                      ? () => _perform(
+                                                          controller
+                                                              .playOrPause,
+                                                        )
+                                                      : null,
                                                 ),
                                                 episodeButton(),
                                                 PlayerControlButton(

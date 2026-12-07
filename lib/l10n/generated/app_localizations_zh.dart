@@ -37,9 +37,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webTestForUsers => '请先测试连接，再选择 Jellyfin 用户。';
 
   @override
-  String get webPlayPrompt => '点击播放';
-
-  @override
   String get webUnsupportedPlayback => '此浏览器无法播放该视频格式。';
 
   @override

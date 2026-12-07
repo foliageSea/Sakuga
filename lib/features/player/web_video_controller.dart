@@ -78,6 +78,10 @@ class WebVideoController extends PlayerControlsController {
   Duration? _start;
   bool _startingSeek = false;
   bool hasPlayed = false;
+  bool _playRequested = false;
+
+  /// Whether this source was asked to play, including before it could decode.
+  bool get playRequested => _playRequested;
 
   bool get ended => _opened && video.ended;
   bool get hasTimeline =>
@@ -120,7 +124,9 @@ class WebVideoController extends PlayerControlsController {
           _buffering = false;
         case 'canplay':
         case 'pause':
+          _buffering = false;
         case 'ended':
+          _playRequested = false;
           _buffering = false;
         case 'waiting':
         case 'seeking':
@@ -212,6 +218,7 @@ class WebVideoController extends PlayerControlsController {
     _start = null;
     _startingSeek = false;
     hasPlayed = false;
+    _playRequested = false;
     errorCode = null;
     _buffering = false;
     _hls?.destroy();
@@ -270,10 +277,16 @@ class WebVideoController extends PlayerControlsController {
   @override
   Future<void> playOrPause() => playing ? pause() : play();
   Future<void> play() async {
-    if (_opened) await video.play().toDart;
+    if (!_opened) return;
+    _playRequested = true;
+    await video.play().toDart;
   }
 
-  Future<void> pause() async => video.pause();
+  Future<void> pause() async {
+    _playRequested = false;
+    video.pause();
+  }
+
   @override
   Future<void> seek(Duration position) async {
     if (!hasTimeline) return;

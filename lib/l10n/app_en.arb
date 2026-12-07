@@ -9,7 +9,6 @@
   "webServerConflict": "The server settings changed. Reopen this editor and try again.",
   "webSelectMediaUser": "Media user",
   "webTestForUsers": "Test the connection to choose a Jellyfin user.",
-  "webPlayPrompt": "Click to play",
   "webUnsupportedPlayback": "Your browser cannot play this video format.",
   "appTitle": "Sakuga",
   "home": "Home",

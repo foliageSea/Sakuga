@@ -41,9 +41,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Test the connection to choose a Jellyfin user.';
 
   @override
-  String get webPlayPrompt => 'Click to play';
-
-  @override
   String get webUnsupportedPlayback =>
       'Your browser cannot play this video format.';
 

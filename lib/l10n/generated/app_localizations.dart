@@ -152,12 +152,6 @@ abstract class AppLocalizations {
   /// **'Test the connection to choose a Jellyfin user.'**
   String get webTestForUsers;
 
-  /// No description provided for @webPlayPrompt.
-  ///
-  /// In en, this message translates to:
-  /// **'Click to play'**
-  String get webPlayPrompt;
-
   /// No description provided for @webUnsupportedPlayback.
   ///
   /// In en, this message translates to:
