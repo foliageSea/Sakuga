@@ -11,6 +11,10 @@ on:
         required: false
         type: boolean
         default: false
+      image_build:
+        description: 'Publish a Docker-only rebuild from the default branch (e.g. 2 for vX.Y.Z-build.2)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -35,6 +39,7 @@ jobs:
         shell: bash
         env:
           PUBLISH_SNAPSHOT: ${{ inputs.publish_snapshot }}
+          IMAGE_BUILD: ${{ inputs.image_build }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           release_tag=''
@@ -46,6 +51,18 @@ jobs:
               printf 'Expected tag %s for pubspec version %s, got %s.\n' "$release_tag" "$version" "$GITHUB_REF" >&2
               exit 1
             fi
+            publish=true
+          elif [[ -n "$IMAGE_BUILD" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+              echo 'Publishing a Docker-only rebuild requires selecting the default branch.' >&2
+              exit 1
+            fi
+            if [[ "$PUBLISH_SNAPSHOT" == true || ! "$IMAGE_BUILD" =~ ^[1-9][0-9]{0,19}$ ]]; then
+              echo 'Use a positive build number (up to 20 digits), without publish_snapshot.' >&2
+              exit 1
+            fi
+            version=$(bash tool/release.sh --version)
+            release_tag="v${version%+*}-build.$IMAGE_BUILD"
             publish=true
           elif [[ "$PUBLISH_SNAPSHOT" == true ]]; then
             if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
