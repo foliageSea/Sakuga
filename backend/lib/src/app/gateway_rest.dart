@@ -96,7 +96,7 @@ Handler _restErrors(Handler inner) => (request) async {
 };
 
 Handler _restAccessLog(Handler inner) => (request) {
-  final route = _routeName(_restPath(request));
+  final path = _loggedRestPath(_restPath(request));
   final method = switch (request.method) {
     'GET' ||
     'HEAD' ||
@@ -112,7 +112,7 @@ Handler _restAccessLog(Handler inner) => (request) {
   // The real handler still receives the original request, body, and context.
   final safeRequest = Request(
     method,
-    Uri(scheme: 'http', host: 'rest.invalid', path: '/$route'),
+    Uri(scheme: 'http', host: 'rest.invalid', path: '/api/v1/$path'),
   );
   late Response result;
   final logged =
@@ -123,14 +123,14 @@ Handler _restAccessLog(Handler inner) => (request) {
             return;
           }
           final status = result.statusCode;
-          if (route == 'health' && status >= 200 && status < 300) return;
+          if (path == 'health' && status >= 200 && status < 300) return;
           final error = result.context[_errorKey] as ApiError?;
           final level = switch ((status, error)) {
             (_, ApiError.unexpected) => Level.SEVERE,
             (429, _) || (>= 500, _) => Level.WARNING,
             _ => Level.FINE,
           };
-          _apiLog.log(level, message);
+          _apiLog.log(level, () => _formatRestAccessLine(message));
         },
       )((_) async {
         try {
@@ -146,23 +146,62 @@ Handler _restAccessLog(Handler inner) => (request) {
   return logged(safeRequest);
 };
 
-// Only fixed route families may appear in logs, never path segments/IDs.
-String _routeName(List<String>? path) => switch (path) {
+// Shelf emits h:mm:ss.uuuuuu. Keep its timestamp and aligned request columns,
+// but show the duration in milliseconds so the unit is obvious.
+final _shelfAccessLine = RegExp(
+  r'^(\S+) +(\d+):(\d{2}):(\d{2})\.(\d{6}) (.+)$',
+);
+
+String _formatRestAccessLine(String message) {
+  final match = _shelfAccessLine.firstMatch(message);
+  if (match == null) return message; // The original Shelf line is already safe.
+  final elapsed = Duration(
+    hours: int.parse(match[2]!),
+    minutes: int.parse(match[3]!),
+    seconds: int.parse(match[4]!),
+    microseconds: int.parse(match[5]!),
+  );
+  final fraction = (elapsed.inMicroseconds % 1000).toString().padLeft(3, '0');
+  final milliseconds = '${elapsed.inMilliseconds}.$fraction'.padLeft(9);
+  return '${match[1]}  $milliseconds ms  ${match[6]}';
+}
+
+// Use the API's route structure, but never echo unrecognized path segments or
+// dynamic IDs (including playback leases and upstream item IDs).
+String _loggedRestPath(List<String>? path) => switch (path) {
   ['health'] => 'health',
-  ['auth', 'session' || 'login' || 'logout'] => 'auth',
-  ['servers'] || ['servers', _] => 'servers',
-  ['servers', _, 'items', _, 'playback'] ||
-  ['playback', _] ||
-  ['playback', _, 'events'] => 'playback',
+  ['auth', final action && ('session' || 'login' || 'logout')] =>
+    'auth/$action',
+  ['servers'] => 'servers',
+  ['servers', final action && ('test' || 'fingerprint')] => 'servers/$action',
+  ['servers', _] => 'servers/:serverId',
   [
     'servers',
     _,
-    'users' || 'libraries' || 'latest' || 'random' || 'search' || 'resume',
-  ] ||
-  ['servers', _, 'libraries', _, 'genres' || 'years' || 'items'] ||
-  ['servers', _, 'items', _] ||
-  ['servers', _, 'items', _, 'played'] ||
-  ['servers', _, 'series', _, 'seasons' || 'episodes'] => 'browse',
+    final action &&
+        ('users' ||
+            'libraries' ||
+            'latest' ||
+            'random' ||
+            'search' ||
+            'resume'),
+  ] =>
+    'servers/:serverId/$action',
+  [
+    'servers',
+    _,
+    'libraries',
+    _,
+    final action && ('genres' || 'years' || 'items'),
+  ] =>
+    'servers/:serverId/libraries/:libraryId/$action',
+  ['servers', _, 'items', _] => 'servers/:serverId/items/:itemId',
+  ['servers', _, 'items', _, final action && ('playback' || 'played')] =>
+    'servers/:serverId/items/:itemId/$action',
+  ['servers', _, 'series', _, final action && ('seasons' || 'episodes')] =>
+    'servers/:serverId/series/:seriesId/$action',
+  ['playback', _] => 'playback/:sessionId',
+  ['playback', _, 'events'] => 'playback/:sessionId/events',
   _ => 'unknown',
 };
 

@@ -28,7 +28,7 @@ StreamSubscription<LogRecord> initializeBackendLogging({
     if (!record.loggerName.startsWith(_prefix)) return;
     // Never append record.error or record.stackTrace. Exceptions may contain
     // credential filenames, URLs, headers, or other operator/request data.
-    // Shelf supplies its own timestamp for API access records.
+    // API access records already carry the timestamp supplied by Shelf.
     final message = record.loggerName == backendApiLoggerName
         ? record.message
         : '${record.level.name}: ${record.time}: '

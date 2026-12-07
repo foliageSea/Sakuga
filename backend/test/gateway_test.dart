@@ -391,9 +391,10 @@ void main() {
     expect(records.length, 14);
 
     final syntax = RegExp(
-      r'^\d{4}-\d\d-\d\dT\S+ +\d+:\d\d:\d\d\.\d{6} '
+      r'^\d{4}-\d\d-\d\dT\S+ +\d+\.\d{3} ms {2}'
       r'(GET {5}|POST {4}|DELETE {2}|OTHER {3})\[(\d{3})\] '
-      r'/(auth|servers|browse|playback|unknown)$',
+      r'/api/v1/(auth/login|servers(?:/:serverId/(?:libraries|items/:itemId))?'
+      r'|playback/:sessionId|unknown)$',
     );
     for (final record in records) {
       final match = syntax.firstMatch(record.message);
@@ -411,18 +412,18 @@ void main() {
       expect(record.message, isNot(contains(leaseId)));
       expect(record.message, isNot(contains(app.cookie!)));
     }
-    expect(records.first.message, endsWith('OTHER   [403] /unknown'));
+    expect(records.first.message, endsWith('OTHER   [403] /api/v1/unknown'));
     expect(
       records.map((r) => r.message),
-      contains(endsWith('POST    [400] /servers')),
+      contains(endsWith('POST    [400] /api/v1/servers')),
     );
     expect(
       records.map((r) => r.message),
-      contains(endsWith('GET     [200] /browse')),
+      contains(endsWith('GET     [200] /api/v1/servers/:serverId/libraries')),
     );
     expect(
       records.map((r) => r.message),
-      contains(endsWith('DELETE  [204] /playback')),
+      contains(endsWith('DELETE  [204] /api/v1/playback/:sessionId')),
     );
   });
 
@@ -445,7 +446,7 @@ void main() {
     expect(
       record.message,
       matches(
-        r'^\d{4}-\d\d-\d\dT\S+ +\d+:\d\d:\d\d\.\d{6} POST {4}\[500\] /auth$',
+        r'^\d{4}-\d\d-\d\dT\S+ +\d+\.\d{3} ms {2}POST {4}\[500\] /api/v1/auth/login$',
       ),
     );
     expect(record.error, isNull);

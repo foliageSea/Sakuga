@@ -53,34 +53,31 @@ void main() {
     expect(err.join('\n'), isNot(contains('/home/')));
   });
 
-  test(
-    'writes Shelf lines without adding a second prefix or timestamp',
-    () async {
-      final out = <String>[];
-      final err = <String>[];
-      final previous = Logger.root.level;
-      final stop = initializeBackendLogging(
-        level: 'FINE',
-        writeOut: out.add,
-        writeError: err.add,
-      );
-      addTearDown(() async {
-        await stop.cancel();
-        Logger.root.level = previous;
-      });
+  test('writes API lines without adding a second prefix or timestamp', () async {
+    final out = <String>[];
+    final err = <String>[];
+    final previous = Logger.root.level;
+    final stop = initializeBackendLogging(
+      level: 'FINE',
+      writeOut: out.add,
+      writeError: err.add,
+    );
+    addTearDown(() async {
+      await stop.cancel();
+      Logger.root.level = previous;
+    });
 
-      final logger = Logger(backendApiLoggerName);
-      const success =
-          '2026-12-07T03:19:44.158828  0:00:00.000300 GET     [200] /auth';
-      const failure =
-          '2026-12-07T03:19:44.159828  0:00:00.001300 POST    [502] /servers';
-      logger.fine(success);
-      logger.warning(failure);
+    final logger = Logger(backendApiLoggerName);
+    const success =
+        '2026-12-07T03:19:44.158828      0.300 ms  GET     [200] /api/v1/auth/session';
+    const failure =
+        '2026-12-07T03:19:44.159828      1.300 ms  POST    [502] /api/v1/servers';
+    logger.fine(success);
+    logger.warning(failure);
 
-      expect(out, [success]);
-      expect(err, [failure]);
-    },
-  );
+    expect(out, [success]);
+    expect(err, [failure]);
+  });
 
   test('invalid level falls back to INFO without logging its value', () async {
     final out = <String>[];
