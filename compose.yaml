@@ -1,31 +1,14 @@
 name: sakuga
 
 services:
-  web:
+  # Keep the existing service name for deployments with network overrides.
+  backend:
+    image: sakuga:latest
     build:
       context: .
       dockerfile: Dockerfile
     ports:
       - "127.0.0.1:${SAKUGA_WEB_PORT:-8080}:8080"
-    depends_on:
-      backend:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    restart: unless-stopped
-
-  backend:
-    build:
-      context: .
-      dockerfile: backend.Dockerfile
     environment:
       SAKUGA_HOST: 0.0.0.0
       SAKUGA_PORT: "8080"
@@ -37,11 +20,7 @@ services:
     secrets: [sakuga_key, sakuga_password]
     volumes:
       - sakuga_data:/var/lib/sakuga
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+    # The image supplies the native Dart health check.
     read_only: true
     tmpfs:
       - /tmp

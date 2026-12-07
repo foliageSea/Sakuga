@@ -2,7 +2,7 @@
 
 [部署与配置](web.md) · [文档索引](README.md)
 
-Flutter Web 和网关通过同站点的 `/api/v1`（JSON）和 `/media/`（资源）通信。原生客户端不依赖网关。此接口用于同版本 Web 前端，不是面向第三方客户端的稳定公开 API。
+Docker 部署中，同一个 Dart 网关提供 Flutter Web 静态文件，以及同源的 `/api/v1`（JSON）和 `/media/`（资源）接口。原生客户端不依赖网关。此接口用于同版本 Web 前端，不是面向第三方客户端的稳定公开 API。
 
 ## 登录与错误
 

@@ -1,4 +1,4 @@
-name: Docker Images
+name: Docker Image
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_snapshot:
-        description: Publish sha-tagged images from the default branch (otherwise build only)
+        description: Publish a sha-tagged image from the default branch (otherwise build only)
         required: false
         type: boolean
         default: false
@@ -61,22 +61,14 @@ jobs:
             printf 'publish=%s\n' "$publish"
           } >> "$GITHUB_OUTPUT"
 
-  images:
-    name: Build ${{ matrix.service }} image
+  image:
+    name: Build Sakuga image
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - service: web
-            dockerfile: Dockerfile
-          - service: backend
-            dockerfile: backend.Dockerfile
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -97,8 +89,8 @@ jobs:
         id: metadata
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ${{ needs.prepare.outputs.repository }}-${{ matrix.service }}
-          # Avoid a mutable latest tag; deploy both services from the same version.
+          images: ${{ needs.prepare.outputs.repository }}
+          # Require an explicit version or commit tag rather than mutable latest.
           flavor: latest=false
           tags: |
             type=raw,value=${{ needs.prepare.outputs.release_tag || 'disabled' }},enable=${{ needs.prepare.outputs.release_tag != '' }},priority=900
@@ -106,14 +98,14 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.prepare.outputs.revision }}
-      - name: Build and optionally publish ${{ matrix.service }}
+      - name: Build and optionally publish Sakuga
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
+          file: Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ needs.prepare.outputs.publish == 'true' }}
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
-          cache-from: type=gha,scope=sakuga-${{ matrix.service }}
-          cache-to: type=gha,scope=sakuga-${{ matrix.service }},mode=max
+          cache-from: type=gha,scope=sakuga
+          cache-to: type=gha,scope=sakuga,mode=max

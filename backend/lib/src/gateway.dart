@@ -13,8 +13,8 @@ import 'resources.dart';
 import 'security.dart';
 import 'server_directory.dart';
 
-/// REST and media dispatch for the same-origin web service. Static content is
-/// served by the reverse proxy, never interpreted by this API.
+/// REST and media dispatch for the same-origin web service. Packaged assets
+/// are served separately by WebHost, never interpreted by this API.
 class Gateway {
   Gateway._(
     this._auth,

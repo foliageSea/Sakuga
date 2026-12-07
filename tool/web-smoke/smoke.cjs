@@ -43,6 +43,7 @@ async function check(context) {
   for (const path of [
     '/api/other', '/assets/missing.js', '/canvaskit/missing.wasm',
     '/vendor/hls.js/1.7.4/missing.js', '/flutter_service_worker.js',
+    '/api', '/api/v1', '/media', '/.env', '/assets/a%2Fb.js', '/not-a-sakuga-route',
   ]) {
     assert.equal((await api.get(path)).status(), 404, path);
   }
@@ -51,12 +52,21 @@ async function check(context) {
   assert.equal(index.status(), 200, 'client route should return the SPA');
   assert.match(index.headers()['content-type'] || '', /text\/html/);
   assert.match(index.headers()['cache-control'] || '', /\bno-cache\b/);
+  assert.match(index.headers()['content-security-policy'] || '', /frame-ancestors 'none'/);
+  assert.equal(index.headers()['x-content-type-options'], 'nosniff');
+  assert.equal(index.headers()['referrer-policy'], 'no-referrer');
   assert.match(await index.text(), /flutter_bootstrap\.js/);
   for (const path of ['/flutter_bootstrap.js', '/main.dart.js', '/canvaskit/canvaskit.wasm']) {
     const asset = await api.head(path);
     assert.equal(asset.status(), 200, path);
     assert.match(asset.headers()['cache-control'] || '', /\bno-cache\b/);
     if (path.endsWith('.wasm')) assert.match(asset.headers()['content-type'], /application\/wasm/);
+    if (path.endsWith('.js')) assert.match(asset.headers()['content-type'], /(?:text|application)\/javascript/);
+    const etag = asset.headers()['etag'];
+    assert.ok(etag, path + ' has a revalidation tag');
+    const cached = await api.get(path, { headers: { 'If-None-Match': etag } });
+    assert.equal(cached.status(), 304, path + ' revalidates without another body');
+    assert.match(cached.headers()['cache-control'] || '', /\bno-cache\b/);
   }
   const vendor = await api.head(hls);
   assert.equal(vendor.status(), 200);

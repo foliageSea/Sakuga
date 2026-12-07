@@ -63,7 +63,7 @@ void _protect(HttpResponse response) {
     'content-security-policy',
     "default-src 'none'; sandbox",
   );
-  response.headers.set(HttpHeaders.cacheControlHeader, 'private, no-cache');
+  response.headers.set(HttpHeaders.cacheControlHeader, 'private, no-store');
   response.headers.set('referrer-policy', 'no-referrer');
 }
 

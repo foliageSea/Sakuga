@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="许可证：Apache 2.0"></a>
 </p>
 
-Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。它可以浏览和搜索媒体库、播放电影和剧集、从上次进度继续观看，并使用 Anime4K 在客户端改善动画画质。原生播放器基于 media_kit / libmpv。Web 可用 Docker 自托管，使用浏览器播放器，不支持 Anime4K。
+Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。它可以浏览和搜索媒体库、播放电影和剧集、从上次进度继续观看，并使用 Anime4K 在客户端改善动画画质。原生播放器基于 media_kit / libmpv。Web 可用单个 Docker 容器自托管，使用浏览器播放器，不支持 Anime4K。
 
 ## 下载与安装
 
@@ -21,7 +21,7 @@ Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。
 | --- | --- |
 | Android 8.0+（arm64-v8a） | 下载 `.apk` 并安装。若旧版 APK 使用不同的签名，不能直接覆盖；先[备份服务器配置](docs/servers.md)，再卸载旧版并安装。 |
 | macOS 13+（Apple Silicon） | 打开 `.dmg`，把 Sakuga 拖到「应用程序」。当前打包流程不做 Developer ID 签名或 Apple 公证，下载的应用可能受到 Gatekeeper 限制。 |
-| Web（自托管） | [用 Docker Compose 部署](docs/web.md)，再通过浏览器访问；无须安装客户端。 |
+| Web（自托管） | [用 Docker Compose 部署](docs/web.md)，再通过浏览器访问；无须安装客户端。现有双容器部署请先看[升级步骤](docs/web.md#从旧版双容器部署升级)。 |
 | Windows 10/11（x64） | 有 `-setup.exe` 时可按提示安装（不需要管理员权限）；也可以解压整个 ZIP 后运行 `Sakuga.exe`，不要单独移动 EXE。libmpv 已随包提供；若系统提示缺少运行库，请安装[微软官方 Visual C++ Redistributable（x64）](https://aka.ms/vc14/vc_redist.x64.exe)。当前安装包和便携包未签名，可能触发 SmartScreen 提示。 |
 
 Linux 仅用于[本地开发与验证](docs/development.md)，不提供正式安装包。
@@ -39,7 +39,7 @@ Jellyfin 和 Emby 支持服务端转码、画质切换和外部字幕；飞牛�
 - [Web 自托管](docs/web.md)：Docker 部署、站点密码、上游白名单与浏览器限制。
 - [播放器指南](docs/playback.md)：画质、缓冲、字幕与平台差异。
 - [本地开发与测试](docs/development.md)：SDK、运行、构建与联调入口。
-- [打包与发布](docs/release.md)：Android 签名、macOS DMG、Windows 安装包和 GitHub Releases。
+- [打包与发布](docs/release.md)：Android 签名、macOS DMG、Windows 安装包、GitHub Releases 和 Web Docker 镜像。
 - [文档索引](docs/README.md)：技术专题、早期计划与调研记录。
 
 ## 许可与致谢

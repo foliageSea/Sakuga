@@ -77,11 +77,8 @@ tool/release.sh 0.1.6
 
 ## Web：Docker 镜像
 
-[Docker Images 工作流](../.github/workflows/docker.yml)独立于原生应用发行。推送与源码版本一致的 `vX.Y.Z` 标签后，会分别构建 Linux AMD64 / ARM64 的前端和后端镜像，并向 GitHub Container Registry（GitHub Packages）发布：
+[Docker Image 工作流](../.github/workflows/docker.yml)独立于原生应用发行。推送与源码版本一致的 `vX.Y.Z` 标签后，它将发布一个包含 Dart 网关和 Flutter Web 静态文件的多架构镜像到 GitHub Container Registry（GitHub Packages）：`ghcr.io/foliagesea/sakuga`，支持 `linux/amd64` 和 `linux/arm64`。fork 的镜像名为 `ghcr.io/<owner>/<repository>`（全小写），不附加 `-web` 或 `-backend`。
 
-- `ghcr.io/foliagesea/sakuga-web`：Flutter Web 和 Nginx。
-- `ghcr.io/foliagesea/sakuga-backend`：Dart 媒体网关。
+正式发布使用 `vX.Y.Z` 和 `sha-<完整提交 SHA>` 标签，不发布 `latest`。若发布失败，重跑失败的任务，不要重打标签。在 **Docker Image → Run workflow** 中可选择分支或标签做构建验证（默认不上传）；选择默认分支并勾选 `publish_snapshot`，可发布 `sha-<完整提交 SHA>` 快照。
 
-发布标签包括 `vX.Y.Z` 和 `sha-<完整提交 SHA>`，不发布 `latest`。若某个镜像发布失败，重跑失败的任务；部署前确认两个包都有同一标签。在 **Docker Images → Run workflow** 中可选择分支或标签做构建验证（默认不上传），也可选择默认分支并勾选 `publish_snapshot`，将两个镜像发布为 `sha-<完整提交 SHA>`，方便提前部署验证。
-
-工作流用内置 `GITHUB_TOKEN` 写入 GHCR，无须另外配置发布密钥。如果镜像包已存在且曾手动创建，需在包设置里授权本仓库的 Actions 写入；若要支持匿名拉取，还需在 GitHub Packages 中将两个包设为公开。镜像部署命令见 [Web 自托管](web.md#使用-github-packages-镜像)。
+工作流用内置 `GITHUB_TOKEN` 写入 GHCR，无须另外配置发布密钥。如果镜像包已存在且曾手动创建，需在包设置里授权本仓库的 Actions 写入；若要支持匿名拉取，还需在 GitHub Packages 中将该包设为公开。旧版发布到两个旧包的标签不会自动出现于新包。见 [GHCR 部署](web.md#使用-github-packages-镜像)与[双容器升级](web.md#从旧版双容器部署升级)。

@@ -5,7 +5,7 @@
 | 想做什么 | 从这里开始 |
 | --- | --- |
 | 比较 Web 与 Native 的功能 | [Web 与 Native 功能对比](platform-comparison.md) |
-| 通过 Docker 部署浏览器版 | [Web 自托管](web.md) · [Web 网关接口](web-api.md) |
+| 通过 Docker 部署浏览器版 | [Web 自托管](web.md) · [双容器升级](web.md#从旧版双容器部署升级) · [Web 网关接口](web-api.md) |
 | 比较不同服务器、添加或迁移服务器 | [媒体服务器指南](servers.md) |
 | 调整播放画质、缓冲、字幕或 Anime4K | [播放器指南](playback.md) |
 | 了解 ASS / SSA 渲染及验收方法 | [ASS / SSA 原生字幕](ass-subtitles.md) |
