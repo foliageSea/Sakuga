@@ -93,8 +93,8 @@ jobs:
           # Require an explicit version or commit tag rather than mutable latest.
           flavor: latest=false
           tags: |
-            type=raw,value=${{ needs.prepare.outputs.release_tag || 'disabled' }},enable=${{ needs.prepare.outputs.release_tag != '' }},priority=900
-            type=raw,value=sha-${{ needs.prepare.outputs.revision }}
+            type=raw,value=${{ needs.prepare.outputs.release_tag || 'disabled' }},enable=${{ needs.prepare.outputs.release_tag != '' }}
+            type=raw,value=sha-${{ needs.prepare.outputs.revision }},enable=${{ needs.prepare.outputs.release_tag == '' }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.prepare.outputs.revision }}

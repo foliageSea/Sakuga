@@ -79,6 +79,6 @@ tool/release.sh 0.1.6
 
 [Docker Image 工作流](../.github/workflows/docker.yml)独立于原生应用发行。推送与源码版本一致的 `vX.Y.Z` 标签后，它将发布一个包含 Dart 网关和 Flutter Web 静态文件的多架构镜像到 GitHub Container Registry（GitHub Packages）：`ghcr.io/foliagesea/sakuga`，支持 `linux/amd64` 和 `linux/arm64`。fork 的镜像名为 `ghcr.io/<owner>/<repository>`（全小写），不附加 `-web` 或 `-backend`。
 
-正式发布使用 `vX.Y.Z` 和 `sha-<完整提交 SHA>` 标签，不发布 `latest`。若发布失败，重跑失败的任务，不要重打标签。在 **Docker Image → Run workflow** 中可选择分支或标签做构建验证（默认不上传）；选择默认分支并勾选 `publish_snapshot`，可发布 `sha-<完整提交 SHA>` 快照。
+正式发布只使用 `vX.Y.Z` 标签，不发布 `latest`。镜像仍保留 `org.opencontainers.image.revision` 元数据，用于追溯源码提交。若发布失败，重跑失败的任务，不要重打标签。在 **Docker Image → Run workflow** 中可选择分支或标签做构建验证（默认不上传）；选择默认分支并勾选 `publish_snapshot`，可发布 `sha-<完整提交 SHA>` 快照。
 
 工作流用内置 `GITHUB_TOKEN` 写入 GHCR，无须另外配置发布密钥。如果镜像包已存在且曾手动创建，需在包设置里授权本仓库的 Actions 写入；若要支持匿名拉取，还需在 GitHub Packages 中将该包设为公开。部署方式见 [GHCR 部署](web.md#使用-github-packages-镜像)。
