@@ -482,10 +482,20 @@ child?auth=transcode
           SubtitleSource(
             url: base.resolve('/subs/$track').toString(),
             language: track.split('.').first,
+            index: 4,
+            embedded: track.endsWith('.vtt'),
           ),
       ],
     );
     expect(ref.subtitles, hasLength(4));
+    expect(ref.subtitles[0].index, 4);
+    expect(ref.subtitles.map((track) => track.embedded), [
+      false,
+      true,
+      false,
+      false,
+    ]);
+    expect(ref.subtitles[0].url, startsWith('/media/'));
     final en = await request(ref.subtitles[0].url);
     expect(en.status, 200);
     expect(en.headers.contentType?.mimeType, 'text/vtt');

@@ -70,6 +70,16 @@ PLAYWRIGHT_BROWSERS_PATH="$PWD/tool/web-smoke/.browsers" npm --prefix tool/web-s
 
 **实机媒体联调（可选）**：在仅供测试的网关中，通过 `SAKUGA_SMOKE_FIXTURES` 指定私有 JSON 文件路径。文件是一个数组；每条包含 `type`（`jellyfin` 或 `emby`）、`baseUrl`、`username`、`password`、`directTitle`（可直放的 MP4 媒体标题）及可选 `hlsTitle`（可转码成 HLS 的媒体标题）。脚本创建并清理临时网关服务器配置，验证媒体库、图片、Range 206、字幕、HLS 清单和分片。若样片含外部 SRT，可设 `expectSubtitles: true` 要求返回 WebVTT 字幕；设 `SAKUGA_SMOKE_BROWSER_PLAY=1` 可额外检查 Chromium 页面上的点击播放、解码、跳播、续播以及本地 hls.js 播放，会写入专用上游测试账号的播放进度。需要网关能访问白名单中的测试服务器；不要使用正式媒体账号或提交夹具凭据。
 
+**内嵌选轨联调：** 在准备好的 Jellyfin 和 Emby 专用测试容器上，运行下列脚本生成双 AAC 音轨（440 / 880 Hz）和内嵌 SubRip 样片，并验证上游实际返回的音频和字幕。测试媒体和配置不入 Git。
+
+```sh
+python3 tool/web-smoke/track-probe.py --prepare
+python3 tool/web-smoke/track-probe.py
+python3 tool/web-smoke/track-probe.py --smoke-config --docker-urls
+```
+
+将生成的私有配置作为 `SAKUGA_SMOKE_FIXTURES`，启用 `SAKUGA_SMOKE_BROWSER_PLAY=1`，对**独立测试网关**运行冒烟检查。使用 Docker 上游地址时，测试网关需加入两个测试容器的网络，并将对应 origin 加入白名单。检查会解码经网关返回的 HLS 音频，验证 Chromium 在非零进度切轨、保留画质与字幕、暂停时恢复默认音轨，以及关闭字幕。
+
 单独检查前端 release 编译：
 
 ```sh

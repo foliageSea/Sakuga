@@ -119,29 +119,79 @@ void main() {
     },
   );
 
-  test('subtitles use a single same-origin WebVTT DOM track', () {
-    final controller = WebVideoController();
-    addTearDown(controller.dispose);
-    controller.selectSubtitle(
-      const SubtitleSource(url: '/media/a/sub.vtt', language: 'en'),
-      'External',
-    );
-    final track =
-        controller.video.querySelector('track') as web.HTMLTrackElement;
-    expect(track.getAttribute('src'), '/media/a/sub.vtt');
-    expect(track.getAttribute('label'), 'External');
-    expect(track.getAttribute('srclang'), 'en');
-    expect(track.track.mode, 'showing');
-    controller.selectSubtitle(
-      const SubtitleSource(url: '/media/b/sub.vtt', language: 'ja'),
-      'External',
-    );
-    expect(controller.video.querySelectorAll('track').length, 1);
-    controller.selectSubtitle(null, 'External');
-    expect(controller.video.querySelector('track'), isNull);
-  });
+  test(
+    'subtitles confirm DOM load and retain the visible track on error',
+    () async {
+      final controller = WebVideoController();
+      addTearDown(controller.dispose);
+      final first = controller.selectSubtitle(
+        const SubtitleSource(url: '/media/a/sub.vtt', language: 'en'),
+        'External',
+      );
+      final track =
+          controller.video.querySelector('track') as web.HTMLTrackElement;
+      expect(track.getAttribute('src'), '/media/a/sub.vtt');
+      expect(track.getAttribute('label'), 'External');
+      expect(track.getAttribute('srclang'), 'en');
+      expect(track.track.mode, 'hidden');
+      track.dispatchEvent(web.Event('load'));
+      expect(await first, isTrue);
+      expect(track.track.mode, 'showing');
 
-  test('Web media and subtitles reject URLs off the scoped origin', () {
+      final broken = controller.selectSubtitle(
+        const SubtitleSource(url: '/media/b/sub.vtt', language: 'ja'),
+        'External',
+      );
+      final next = controller.video.querySelector(
+        'track[srclang="ja"]',
+      ) as web.HTMLTrackElement;
+      expect(track.track.mode, 'showing');
+      final rejected = expectLater(broken, throwsFormatException);
+      next.dispatchEvent(web.Event('error'));
+      await rejected;
+      expect(controller.video.querySelectorAll('track').length, 1);
+      expect(controller.video.querySelector('track'), track);
+      expect(await controller.selectSubtitle(null, 'External'), isTrue);
+      expect(controller.video.querySelector('track'), isNull);
+    },
+  );
+
+  test(
+    'a late track cannot replace a new selection or survive unload',
+    () async {
+      final controller = WebVideoController();
+      addTearDown(controller.dispose);
+      final first = controller.selectSubtitle(
+        const SubtitleSource(url: '/media/a/sub.vtt'),
+        'External',
+      );
+      final old = controller.video.querySelector('track')!;
+      final second = controller.selectSubtitle(
+        const SubtitleSource(url: '/media/b/sub.vtt'),
+        'External',
+      );
+      final next = controller.video.querySelector('track')!;
+      expect(await first, isFalse);
+      old.dispatchEvent(web.Event('load'));
+      next.dispatchEvent(web.Event('load'));
+      expect(await second, isTrue);
+      expect(next.getAttribute('src'), '/media/b/sub.vtt');
+
+      final pending = controller.selectSubtitle(
+        const SubtitleSource(url: '/media/c/sub.vtt'),
+        'External',
+      );
+      final stale = controller.video.querySelector(
+        'track[src="/media/c/sub.vtt"]',
+      )!;
+      controller.unload();
+      stale.dispatchEvent(web.Event('load'));
+      expect(await pending, isFalse);
+      expect(controller.video.querySelector('track'), isNull);
+    },
+  );
+
+  test('Web media and subtitles reject URLs off the scoped origin', () async {
     final controller = WebVideoController();
     addTearDown(controller.dispose);
     for (final url in [
@@ -156,8 +206,8 @@ void main() {
       );
       expect(() => controller.load(source, hls: false), throwsFormatException);
       expect(controller.video.getAttribute('src'), isNull);
-      expect(
-        () => controller.selectSubtitle(SubtitleSource(url: url), 'External'),
+      await expectLater(
+        controller.selectSubtitle(SubtitleSource(url: url), 'External'),
         throwsFormatException,
       );
       expect(controller.video.querySelector('track'), isNull);

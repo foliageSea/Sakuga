@@ -69,6 +69,8 @@ class WebVideoController extends PlayerControlsController {
   final fullscreenState = ValueNotifier(false);
   final _listeners = <(web.EventTarget, String, JSFunction)>[];
   _Hls? _hls;
+  web.HTMLTrackElement? _subtitle;
+  void Function()? _cancelSubtitle;
   int _revision = 0;
   bool _opened = false;
   bool _buffering = false;
@@ -86,6 +88,9 @@ class WebVideoController extends PlayerControlsController {
   bool get ended => _opened && video.ended;
   bool get hasTimeline =>
       _opened && video.readyState >= 1 && _start == null && !_startingSeek;
+  // HAVE_CURRENT_DATA: metadata alone can succeed before the first frame
+  // exposes an unsupported codec or broken HLS segment.
+  bool get hasPlayableTimeline => hasTimeline && video.readyState >= 2;
   bool get fullscreen => fullscreenState.value;
 
   void _updateFullscreen() {
@@ -224,22 +229,72 @@ class WebVideoController extends PlayerControlsController {
     _hls?.destroy();
     _hls = null;
     video.pause();
-    video.querySelector('track')?.remove();
+    _clearSubtitle();
     video.removeAttribute('src');
     video.load();
   }
 
-  void selectSubtitle(SubtitleSource? source, String fallbackLabel) {
-    video.querySelector('track')?.remove();
-    if (source == null) return;
+  void _clearSubtitle() {
+    _cancelSubtitle?.call();
+    _subtitle?.remove();
+    _subtitle = null;
+  }
+
+  /// Keep any playing subtitle until its replacement has actually loaded.
+  /// A newer selection or source change cancels the pending selection.
+  Future<bool> selectSubtitle(
+    SubtitleSource? source,
+    String fallbackLabel,
+  ) async {
+    _cancelSubtitle?.call();
+    if (source == null) {
+      _clearSubtitle();
+      return true;
+    }
     final url = GatewayCodec.mediaPath(source.url);
     final track = web.HTMLTrackElement()
       ..kind = 'subtitles'
       ..src = url
       ..label = source.title ?? fallbackLabel
       ..srclang = source.language ?? 'und';
+    final result = Completer<bool>();
+    Timer? timer;
+    late final JSFunction loaded;
+    late final JSFunction failed;
+    void finish({bool success = false, bool cancelled = false}) {
+      if (result.isCompleted) return;
+      timer?.cancel();
+      track.removeEventListener('load', loaded);
+      track.removeEventListener('error', failed);
+      _cancelSubtitle = null;
+      if (success) {
+        _subtitle?.remove();
+        _subtitle = track;
+        track.track.mode = 'showing';
+        result.complete(true);
+      } else {
+        track.remove();
+        if (cancelled) {
+          result.complete(false);
+        } else {
+          result.completeError(
+            const FormatException('Could not load subtitle'),
+          );
+        }
+      }
+    }
+
+    loaded = ((web.Event _) => finish(success: true)).toJS;
+    failed = ((web.Event _) => finish()).toJS;
+    _cancelSubtitle = () => finish(cancelled: true);
+    track.addEventListener('load', loaded);
+    track.addEventListener('error', failed);
     video.appendChild(track);
-    track.track.mode = 'showing';
+    // Hidden still requests the resource, but does not display it alongside
+    // the previous selection while loading.
+    track.track.mode = 'hidden';
+    timer = Timer(const Duration(seconds: 12), finish);
+    return result.future;
   }
 
   static Duration _seconds(double value) => value.isFinite && value > 0

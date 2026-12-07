@@ -16,6 +16,9 @@ class PlaybackSource {
     this.positionOffset = Duration.zero,
     this.subtitles = const [],
     this.playMethod = PlayMethod.directPlay,
+    this.mediaSourceId,
+    this.audioTracks = const [],
+    this.activeAudioStreamIndex,
   }) : initialPosition = initialPosition ?? startPosition;
   final String url;
   final PlayMethod playMethod;
@@ -25,11 +28,32 @@ class PlaybackSource {
   final Duration positionOffset;
   final Duration startPosition;
   final List<SubtitleSource> subtitles;
+
+  /// Upstream identity. Audio and subtitle stream indexes are scoped to it.
+  final String? mediaSourceId;
+  final List<PlaybackAudioTrack> audioTracks;
+  final int? activeAudioStreamIndex;
+}
+
+class PlaybackAudioTrack {
+  const PlaybackAudioTrack({required this.index, this.title, this.language});
+
+  final int index;
+  final String? title;
+  final String? language;
 }
 
 class SubtitleSource {
-  const SubtitleSource({required this.url, this.title, this.language});
+  const SubtitleSource({
+    required this.url,
+    this.title,
+    this.language,
+    this.index,
+    this.embedded,
+  });
   final String url;
   final String? title;
   final String? language;
+  final int? index;
+  final bool? embedded;
 }

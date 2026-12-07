@@ -151,6 +151,8 @@ class ResourceService {
               url: resource.url,
               title: track.title,
               language: track.language,
+              index: track.index,
+              embedded: track.embedded,
             ),
           );
         } on FormatException {

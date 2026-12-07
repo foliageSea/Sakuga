@@ -1,0 +1,323 @@
+@TestOn('browser')
+library;
+
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sakuga/app/theme.dart';
+import 'package:sakuga/core/settings/settings.dart';
+import 'package:sakuga/data/gateway/gateway_api.dart';
+import 'package:sakuga/data/gateway/gateway_client.dart';
+import 'package:sakuga/data/media_server/media_models.dart';
+import 'package:sakuga/data/media_server/playback_models.dart';
+import 'package:sakuga/data/media_server/server_profile.dart';
+import 'package:sakuga/features/library/library_providers.dart';
+import 'package:sakuga/features/player/player_controls.dart';
+import 'package:sakuga/features/player/web_player_page.dart';
+import 'package:sakuga/features/player/web_video_controller.dart';
+import 'package:sakuga/l10n/generated/app_localizations.dart';
+
+import 'fakes.dart';
+
+const _server = ServerProfile(
+  id: 'server',
+  name: 'Server',
+  baseUrl: 'https://nas.invalid',
+  userId: 'user',
+);
+const _audio = ValueKey('web-audio-menu');
+const _subtitles = ValueKey('web-subtitles-menu');
+
+class _Video extends WebVideoController {
+  final loaded = <String>[];
+  SubtitleSource? subtitle;
+  Duration currentTime = Duration.zero;
+  bool isPlaying = false;
+  @override
+  bool get hasTimeline => loaded.isNotEmpty;
+  @override
+  bool get hasPlayableTimeline => hasTimeline;
+  @override
+  Duration get position => currentTime;
+  @override
+  bool get playing => isPlaying;
+  @override
+  bool get playRequested => isPlaying;
+  @override
+  void load(PlaybackSource source, {required bool hls}) {
+    final id = (source.session as GatewayPlaybackSession).id;
+    loaded.add(id);
+    currentTime = source.startPosition;
+    errorCode = id == 'broken' ? 2 : null;
+  }
+
+  @override
+  void unload() {
+    super.unload();
+    subtitle = null;
+    isPlaying = false;
+  }
+
+  @override
+  Future<void> play() async => isPlaying = true;
+  @override
+  Future<void> pause() async => isPlaying = false;
+  @override
+  Future<bool> selectSubtitle(SubtitleSource? source, String label) async {
+    subtitle = source;
+    return true;
+  }
+}
+
+typedef _Request = ({
+  String item,
+  Duration? position,
+  String? source,
+  int? audio,
+  int? height,
+});
+
+class _Gateway extends GatewayMediaServerClient {
+  _Gateway(GatewayApi api) : super(api, _server);
+  final requests = <_Request>[];
+  final removed = <String>[];
+  final next = <Future<PlaybackSource>>[];
+  @override
+  Future<MediaItem> item(String userId, String itemId) async =>
+      MediaItem(id: itemId, name: itemId, type: MediaType.movie);
+  @override
+  Future<PlaybackSource> openPlayback(
+    String userId,
+    String itemId, {
+    Duration? startPosition,
+    int? maxStreamingBitrate,
+    int? maxVideoHeight,
+    bool forceTranscode = false,
+    String? mediaSourceId,
+    int? audioStreamIndex,
+  }) {
+    requests.add((
+      item: itemId,
+      position: startPosition,
+      source: mediaSourceId,
+      audio: audioStreamIndex,
+      height: maxVideoHeight,
+    ));
+    return next.removeAt(0);
+  }
+
+  @override
+  Future<void> stopTranscoding(PlaybackSession session) async {
+    removed.add((session as GatewayPlaybackSession).id);
+  }
+}
+
+PlaybackSource _source(
+  String id, {
+  int? audio,
+  Duration start = Duration.zero,
+  Duration offset = Duration.zero,
+  bool reorder = false,
+}) {
+  final first = SubtitleSource(
+    url: '/media/$id/1.vtt',
+    title: 'Same title',
+    index: 1,
+  );
+  final second = SubtitleSource(
+    url: '/media/$id/2.vtt',
+    title: 'Same title',
+    index: 2,
+  );
+  return PlaybackSource(
+    url: '/media/$id/video',
+    headers: const {},
+    session: GatewayPlaybackSession(
+      id: id,
+      format: audio == null ? 'file' : 'hls',
+      serverId: _server.id,
+    ),
+    startPosition: start,
+    positionOffset: offset,
+    initialPosition: start + offset,
+    mediaSourceId: 'source',
+    audioTracks: const [
+      PlaybackAudioTrack(index: 1, title: 'First audio'),
+      PlaybackAudioTrack(index: 2, title: 'Second audio'),
+    ],
+    activeAudioStreamIndex: audio,
+    subtitles: reorder ? [second, first] : [first, second],
+  );
+}
+
+Future<void> _tap(WidgetTester tester, Key key) async {
+  await tester.tap(find.byKey(key));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
+}
+
+void main() {
+  late _Gateway gateway;
+  late _Video video;
+  late ProviderContainer container;
+  setUp(() {
+    final api = GatewayApi(
+      client: MockClient((_) async => throw StateError('Unexpected request')),
+      origin: Uri.parse('https://sakuga.invalid'),
+    );
+    addTearDown(api.close);
+    gateway = _Gateway(api);
+    video = _Video();
+    container = ProviderContainer(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(MemorySettings()),
+        initialSettingsProvider.overrideWithValue(const AppSettings()),
+        activeServerProvider.overrideWithValue(_server),
+        libraryViewsProvider.overrideWith(
+          (_) async =>
+              LibraryData(client: gateway, userId: 'user', views: const []),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+  });
+
+  Widget app([String item = 'movie']) => UncontrolledProviderScope(
+    container: container,
+    child: MaterialApp(
+      locale: const Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...FLocalizations.localizationsDelegates,
+      ],
+      builder: (_, child) => FTheme(
+        data: createAppTheme(
+          const AppSettings(),
+          brightness: Brightness.dark,
+          touch: false,
+        ),
+        child: FToaster(child: child!),
+      ),
+      home: PlayerPage(itemId: item, createController: () => video),
+    ),
+  );
+
+  testWidgets(
+    'switch preserves paused state, same-source subtitle and position; Auto omits audio',
+    (tester) async {
+      gateway.next.add(
+        Future.value(_source('initial', offset: const Duration(seconds: 7))),
+      );
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      await _tap(tester, _subtitles);
+      await _tap(tester, const ValueKey('web-subtitle-2'));
+      expect(video.subtitle?.index, 2);
+      video.currentTime = const Duration(seconds: 5);
+
+      final negotiation = Completer<PlaybackSource>();
+      gateway.next.add(negotiation.future);
+      await _tap(tester, _audio);
+      await _tap(tester, const ValueKey('web-audio-2'));
+      expect(gateway.requests.last, (
+        item: 'movie',
+        position: const Duration(seconds: 12),
+        source: 'source',
+        audio: 2,
+        height: null,
+      ));
+      expect(video.loaded, ['initial']);
+      expect(
+        tester.widget<PlayerControlButton>(find.byKey(_audio)).onPress,
+        isNull,
+      );
+      expect(gateway.removed, isEmpty);
+      negotiation.complete(
+        _source(
+          'switch',
+          audio: 2,
+          start: const Duration(seconds: 12),
+          reorder: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(video.loaded, ['initial', 'switch']);
+      expect(video.subtitle?.url, '/media/switch/2.vtt');
+      expect(video.playing, isFalse);
+      expect(gateway.removed, ['initial']);
+
+      gateway.next.add(
+        Future.value(
+          _source('quality', audio: 2, start: const Duration(seconds: 12)),
+        ),
+      );
+      await _tap(tester, const ValueKey('quality-menu'));
+      await _tap(tester, const ValueKey('quality-720'));
+      expect(gateway.requests.last.audio, 2);
+      expect(gateway.requests.last.height, 720);
+      expect(gateway.requests.last.position, const Duration(seconds: 12));
+
+      gateway.next.add(Future.value(_source('auto')));
+      await _tap(tester, _audio);
+      expect(
+        tester
+            .widget<FItem>(find.byKey(const ValueKey('web-audio-2')))
+            .selected,
+        isTrue,
+      );
+      await _tap(tester, const ValueKey('web-audio-auto'));
+      expect(gateway.requests.last.audio, isNull);
+      expect(gateway.requests.last.source, 'source');
+      expect(gateway.requests.last.height, 720);
+      expect(video.playing, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'failed new source rolls back once; late candidate after item change is retired',
+    (tester) async {
+      gateway.next.add(Future.value(_source('initial')));
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      video.currentTime = const Duration(seconds: 11);
+      await video.play();
+      gateway.next.addAll([
+        Future.value(_source('broken', audio: 2)),
+        Future.value(_source('rollback')),
+      ]);
+      await _tap(tester, _audio);
+      await _tap(tester, const ValueKey('web-audio-2'));
+      await tester.pumpAndSettle();
+      expect(gateway.requests.map((r) => r.audio), [null, 2, null]);
+      expect(gateway.requests.last.position, const Duration(seconds: 11));
+      expect(video.loaded, ['initial', 'broken', 'rollback']);
+      expect(video.playing, isTrue);
+      expect(gateway.removed, ['initial', 'broken']);
+
+      final late = Completer<PlaybackSource>();
+      gateway.next.addAll([late.future, Future.value(_source('new-item'))]);
+      await _tap(tester, _audio);
+      await _tap(tester, const ValueKey('web-audio-2'));
+      await tester.pumpWidget(app('other'));
+      await tester.pump();
+      expect(gateway.requests.last.item, 'movie');
+      late.complete(_source('stale', audio: 2));
+      await tester.pumpAndSettle();
+      expect(gateway.requests.last.item, 'other');
+      expect(gateway.requests.last.audio, isNull);
+      expect(gateway.requests.last.source, isNull);
+      expect(video.loaded, ['initial', 'broken', 'rollback', 'new-item']);
+      expect(gateway.removed, contains('stale'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
+}

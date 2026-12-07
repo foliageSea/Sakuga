@@ -13,6 +13,8 @@ class EmbyClient extends MediaBrowserClient {
     Dio? dio,
     super.browserPlayback,
     super.forceTranscode,
+    super.browserMediaSourceId,
+    super.browserAudioStreamIndex,
   }) : super(
          dio: _configure(server, dio),
          headers: embyAuthHeaders(
@@ -97,7 +99,9 @@ class EmbyClient extends MediaBrowserClient {
     String itemId,
   ) {
     final provided = super.externalSubtitlePath(stream, source, itemId);
-    if (provided != null && provided.isNotEmpty) return provided;
+    if (browserPlayback || (provided != null && provided.isNotEmpty)) {
+      return provided;
+    }
     final codec = stream['Codec']?.toString().toLowerCase();
     final format = switch (codec) {
       'srt' || 'subrip' => 'srt',
@@ -144,6 +148,9 @@ class EmbyClient extends MediaBrowserClient {
       positionOffset: source.positionOffset,
       subtitles: source.subtitles,
       playMethod: source.playMethod,
+      mediaSourceId: source.mediaSourceId,
+      audioTracks: source.audioTracks,
+      activeAudioStreamIndex: source.activeAudioStreamIndex,
     );
   }
 

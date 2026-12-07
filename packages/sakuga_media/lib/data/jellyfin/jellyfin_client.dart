@@ -12,6 +12,8 @@ class JellyfinClient extends MediaBrowserClient {
     Dio? dio,
     super.browserPlayback,
     super.forceTranscode,
+    super.browserMediaSourceId,
+    super.browserAudioStreamIndex,
   }) : super(dio: _configure(server, dio), headers: _headers(server));
 
   static Map<String, String> _headers(ServerProfile server) =>

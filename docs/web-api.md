@@ -24,11 +24,15 @@ Flutter Web 和网关通过同站点的 `/api/v1`（JSON）和 `/media/`（资�
 
 ## 播放与资源
 
-`POST /servers/{id}/items/{itemId}/playback` 可传 `startPositionMs`、`maxStreamingBitrate`、`maxVideoHeight`、`forceTranscode`，返回 `sessionId`、同源 `url`、`format`（`file` 或 `hls`）、`playMethod`、可用字幕及三个整数毫秒字段：
+`POST /servers/{id}/items/{itemId}/playback` 可传 `startPositionMs`、`maxStreamingBitrate`、`maxVideoHeight`、`forceTranscode`。Jellyfin／Emby 还可传 `mediaSourceId` 以保持同一媒体源，以及非负整数 `audioStreamIndex` 指定音轨（必须同时传 `mediaSourceId`）。音轨索引来自该媒体源，不是列表下标。只传 `mediaSourceId` 而省略索引表示跟随上游默认选择；显式选轨要求上游协商出包含该音轨的兼容 HLS，不支持时返回 `unsupported`。
+
+响应包含 `sessionId`、同源 `url`、`format`（`file` 或 `hls`）、`playMethod`、`subtitles` 及三个整数毫秒字段：
 
 - `initialPositionMs`：上游时间轴中的目标位置。
 - `startPositionMs`：对浏览器媒体元素应用的初始 seek 位置。
 - `positionOffsetMs`：把媒体元素的当前时间转换为上游时间轴时累加的偏移。
+
+Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `index`，可附 `title`、`language`）和 `activeAudioStreamIndex`。无法确认实际音轨时不返回选中索引。字幕项包含同源 `url`，可附 `title`、`language`、原流 `index` 和 `embedded`（是否内嵌）；重开播放时按媒体源与原流索引匹配字幕，但需使用新会话的 `url`。
 
 `POST /playback/{id}/events` 接收 `{seq, event, positionMs, paused, completed, failed, volume}`。先发送 `started`，之后可发 `progress`、`paused` 或 `stopped`。重复或更早的序号不重复写入；关闭会话可发 `stopped`，未起播可用 `DELETE /playback/{id}` 释放。浏览器异常关闭时，以最后成功收到的快照为准，后台清理过期播放。
 

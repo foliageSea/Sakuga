@@ -85,6 +85,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
   @override
   void didUpdateWidget(PlayerControls oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.playbackEnabled) _scrubPosition = null;
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onPlaybackChanged);
       widget.controller.addListener(_onPlaybackChanged);
@@ -140,6 +141,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
   }
 
   Future<void> _seekBy(int seconds) {
+    if (!widget.playbackEnabled) return Future<void>.value();
     final controller = widget.controller;
     final milliseconds = (controller.position.inMilliseconds + seconds * 1000)
         .clamp(0, controller.duration.inMilliseconds);
@@ -358,7 +360,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                                     key: const ValueKey(
                                                       'player-seek',
                                                     ),
-                                                    enabled: duration > 0,
+                                                    enabled:
+                                                        widget
+                                                            .playbackEnabled &&
+                                                        duration > 0,
                                                     value: duration > 0
                                                         ? position.inMilliseconds /
                                                               duration
@@ -387,6 +392,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                                       );
                                                     },
                                                     onEnd: (value) async {
+                                                      if (!widget
+                                                          .playbackEnabled) {
+                                                        return;
+                                                      }
                                                       await _perform(
                                                         () => controller.seek(
                                                           Duration(

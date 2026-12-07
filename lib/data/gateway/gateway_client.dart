@@ -6,6 +6,12 @@ import '../media_server/playback_models.dart';
 import '../media_server/server_profile.dart';
 import 'gateway_api.dart';
 
+/// The gateway accepted the POST, but its playback response cannot be used.
+/// The prior lease may already have lost ownership of progress.
+class GatewayPlaybackResponseFailure extends GatewayFailure {
+  const GatewayPlaybackResponseFailure(super.code);
+}
+
 class GatewayPlaybackSession implements PlaybackSession {
   GatewayPlaybackSession({
     required this.id,
@@ -163,8 +169,10 @@ class GatewayMediaServerClient implements MediaServerClient {
     int? maxStreamingBitrate,
     int? maxVideoHeight,
     bool forceTranscode = false,
-  }) async => _decode(
-    await api.request(
+    String? mediaSourceId,
+    int? audioStreamIndex,
+  }) async {
+    final value = await api.request(
       'POST',
       _path(['items', itemId, 'playback']),
       body: {
@@ -172,37 +180,88 @@ class GatewayMediaServerClient implements MediaServerClient {
         'maxStreamingBitrate': ?maxStreamingBitrate,
         'maxVideoHeight': ?maxVideoHeight,
         if (forceTranscode) 'forceTranscode': true,
+        'mediaSourceId': ?mediaSourceId,
+        'audioStreamIndex': ?audioStreamIndex,
       },
-    ),
-    (value) {
-      final json = value as Map<String, dynamic>;
-      final format = json['format'] as String;
-      if (format != 'file' && format != 'hls') throw const FormatException();
-      return PlaybackSource(
-        url: GatewayCodec.mediaPath(json['url'] as String),
-        headers: const {},
-        session: GatewayPlaybackSession(
-          id: json['sessionId'] as String,
-          format: format,
-          serverId: server.id,
-        ),
-        playMethod: PlayMethod.values.byName(json['playMethod'] as String),
-        startPosition: Duration(milliseconds: json['startPositionMs'] as int),
-        initialPosition: Duration(
-          milliseconds: json['initialPositionMs'] as int,
-        ),
-        positionOffset: Duration(milliseconds: json['positionOffsetMs'] as int),
-        subtitles: _maps(
-          json['subtitles'],
-          (subtitle) => SubtitleSource(
-            url: GatewayCodec.mediaPath(subtitle['url'] as String),
-            title: subtitle['title'] as String?,
-            language: subtitle['language'] as String?,
+    );
+    try {
+      return _decode<PlaybackSource>(value, (value) {
+        final json = value as Map<String, dynamic>;
+        final format = json['format'] as String;
+        if (format != 'file' && format != 'hls') throw const FormatException();
+        final sourceId = json['mediaSourceId'] as String?;
+        final audioTracks = json['audioTracks'] == null
+            ? const <PlaybackAudioTrack>[]
+            : _maps(
+                json['audioTracks'],
+                (track) => PlaybackAudioTrack(
+                  index: _streamIndex(track['index'])!,
+                  title: track['title'] as String?,
+                  language: track['language'] as String?,
+                ),
+              );
+        final activeAudio = _streamIndex(json['activeAudioStreamIndex']);
+        if (mediaSourceId != null && sourceId != mediaSourceId ||
+            audioStreamIndex != null &&
+                (format != 'hls' ||
+                    activeAudio != audioStreamIndex ||
+                    !audioTracks.any(
+                      (track) => track.index == audioStreamIndex,
+                    ))) {
+          throw const GatewayFailure('unsupported');
+        }
+        return PlaybackSource(
+          url: GatewayCodec.mediaPath(json['url'] as String),
+          headers: const {},
+          session: GatewayPlaybackSession(
+            id: json['sessionId'] as String,
+            format: format,
+            serverId: server.id,
           ),
-        ),
-      );
-    },
-  );
+          playMethod: PlayMethod.values.byName(json['playMethod'] as String),
+          startPosition: Duration(milliseconds: json['startPositionMs'] as int),
+          initialPosition: Duration(
+            milliseconds: json['initialPositionMs'] as int,
+          ),
+          positionOffset: Duration(
+            milliseconds: json['positionOffsetMs'] as int,
+          ),
+          mediaSourceId: sourceId,
+          audioTracks: audioTracks,
+          activeAudioStreamIndex: activeAudio,
+          subtitles: _maps(
+            json['subtitles'],
+            (subtitle) => SubtitleSource(
+              url: GatewayCodec.mediaPath(subtitle['url'] as String),
+              title: subtitle['title'] as String?,
+              language: subtitle['language'] as String?,
+              index: _streamIndex(subtitle['index']),
+              embedded: subtitle['embedded'] as bool?,
+            ),
+          ),
+        );
+      });
+    } on GatewayFailure catch (error) {
+      // The server may have opened a session even if the response cannot be
+      // used by this player. Don't leave it running until lease expiry.
+      if (value case {'sessionId': final String id} when id.isNotEmpty) {
+        try {
+          await api.request('DELETE', ['playback', id]);
+        } on GatewayFailure {
+          // Expiry also releases undiscoverable or unreachable sessions.
+        }
+      }
+      throw GatewayPlaybackResponseFailure(error.code);
+    }
+  }
+
+  static int? _streamIndex(Object? value) {
+    if (value == null) return null;
+    if (value is! int || value < 0 || value > 0x7fffffff) {
+      throw const FormatException('Invalid stream index');
+    }
+    return value;
+  }
 
   GatewayPlaybackSession _session(PlaybackSession session) {
     if (session is! GatewayPlaybackSession || session.serverId != server.id) {

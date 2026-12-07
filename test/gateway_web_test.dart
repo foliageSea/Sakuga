@@ -152,6 +152,10 @@ void main() {
       expect(source.initialPosition.inMilliseconds, 3300);
       expect(source.positionOffset.inMilliseconds, 3300);
       expect(source.subtitles.single.language, 'ja');
+      expect(source.subtitles.single.index, isNull);
+      expect(source.mediaSourceId, isNull);
+      expect(source.audioTracks, isEmpty);
+      expect(source.activeAudioStreamIndex, isNull);
       await client.reportPlaybackStarted(
         source.session,
         position: source.initialPosition,
@@ -171,6 +175,103 @@ void main() {
       expect(events.last['volume'], 72.5);
     },
   );
+
+  test(
+    'playback decodes selected audio and stable subtitle identifiers',
+    () async {
+      final client = GatewayMediaServerClient(
+        api((request) async {
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {
+            'startPositionMs': 31500,
+            'maxVideoHeight': 720,
+            'mediaSourceId': 'source',
+            'audioStreamIndex': 7,
+          });
+          return json({
+            'sessionId': 'selected',
+            'url': '/media/play/selected/main.m3u8',
+            'format': 'hls',
+            'playMethod': 'transcode',
+            'startPositionMs': 31500,
+            'initialPositionMs': 31500,
+            'positionOffsetMs': 0,
+            'mediaSourceId': 'source',
+            'audioTracks': [
+              {'index': 7, 'title': 'Second audio', 'language': 'jpn'},
+              {'index': 1},
+            ],
+            'activeAudioStreamIndex': 7,
+            'subtitles': [
+              {
+                'url': '/media/play/selected/sub.vtt',
+                'index': 3,
+                'embedded': true,
+                'language': 'eng',
+              },
+            ],
+          });
+        }),
+        server,
+      );
+      final source = await client.openPlayback(
+        'bound',
+        'm',
+        startPosition: const Duration(milliseconds: 31500),
+        maxVideoHeight: 720,
+        mediaSourceId: 'source',
+        audioStreamIndex: 7,
+      );
+      expect(source.mediaSourceId, 'source');
+      expect(source.audioTracks.map((track) => track.index), [7, 1]);
+      expect(source.audioTracks.first.title, 'Second audio');
+      expect(source.audioTracks.first.language, 'jpn');
+      expect(source.activeAudioStreamIndex, 7);
+      expect(source.subtitles.single.index, 3);
+      expect(source.subtitles.single.embedded, isTrue);
+      expect(source.subtitles.single.url, '/media/play/selected/sub.vtt');
+    },
+  );
+
+  test('unconfirmed audio response releases the unwanted session', () async {
+    final calls = <String>[];
+    final client = GatewayMediaServerClient(
+      api((request) async {
+        calls.add('${request.method} ${request.url.path}');
+        if (request.method == 'DELETE') return http.Response('', 204);
+        return json({
+          'sessionId': 'unconfirmed',
+          'format': 'hls',
+          'mediaSourceId': 'source',
+          'audioTracks': [
+            {'index': 1},
+            {'index': 7},
+          ],
+          'activeAudioStreamIndex': 1,
+        });
+      }),
+      server,
+    );
+    await expectLater(
+      client.openPlayback(
+        'bound',
+        'm',
+        mediaSourceId: 'source',
+        audioStreamIndex: 7,
+      ),
+      throwsA(
+        isA<GatewayPlaybackResponseFailure>().having(
+          (error) => error.code,
+          'code',
+          'unsupported',
+        ),
+      ),
+    );
+    expect(calls, [
+      'POST /api/v1/servers/profile/items/m/playback',
+      'DELETE /api/v1/playback/unconfirmed',
+    ]);
+  });
 
   test(
     'start retries retain the original idempotent snapshot until ack',

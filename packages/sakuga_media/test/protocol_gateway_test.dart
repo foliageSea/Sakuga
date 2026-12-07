@@ -43,23 +43,42 @@ const _incompatible = <String, Object>{
   ],
 };
 const _hls = '/Videos/item/master.m3u8?VideoCodec=h264&AudioCodec=aac';
+final _multiAudio = <String, Object>{
+  ..._mp4,
+  'MediaStreams': [
+    {'Type': 'Video', 'Codec': 'h264', 'Index': 0},
+    {'Type': 'Audio', 'Codec': 'aac', 'Index': 4, 'Language': 'jpn'},
+    {'Type': 'Audio', 'Codec': 'aac', 'Index': 9, 'DisplayTitle': 'English'},
+    {'Type': 'Audio', 'Codec': 'aac', 'Index': 9, 'DisplayTitle': 'Duplicate'},
+    {'Type': 'Audio', 'Codec': 'aac', 'Index': -1},
+    {'Type': 'Audio', 'Codec': 'aac', 'Index': '5'},
+  ],
+};
 
 void main() {
   for (final type in [MediaServerType.jellyfin, MediaServerType.emby]) {
     group(type.name, () {
-      MediaServerClient client(Dio dio, {bool forceTranscode = false}) =>
-          type == MediaServerType.jellyfin
+      MediaServerClient client(
+        Dio dio, {
+        bool forceTranscode = false,
+        String? sourceId,
+        int? audioIndex,
+      }) => type == MediaServerType.jellyfin
           ? JellyfinClient(
               server: _server,
               dio: dio,
               browserPlayback: true,
               forceTranscode: forceTranscode,
+              browserMediaSourceId: sourceId,
+              browserAudioStreamIndex: audioIndex,
             )
           : EmbyClient(
               server: _server,
               dio: dio,
               browserPlayback: true,
               forceTranscode: forceTranscode,
+              browserMediaSourceId: sourceId,
+              browserAudioStreamIndex: audioIndex,
             );
 
       test(
@@ -79,6 +98,9 @@ void main() {
           );
           final body = adapter.requests.single.data as Map;
           expect(body['EnableDirectStream'], isFalse);
+          expect(body['SubtitleStreamIndex'], -1);
+          expect(body.containsKey('MediaSourceId'), isFalse);
+          expect(body.containsKey('AudioStreamIndex'), isFalse);
           expect(body['AllowVideoStreamCopy'], isFalse);
           expect(body['AllowAudioStreamCopy'], isFalse);
           final profile = body['DeviceProfile'] as Map;
@@ -168,6 +190,235 @@ void main() {
         );
       });
 
+      test('forces explicit audio through HLS on the requested source', () async {
+        final adapter = _Adapter(
+          (_) => {
+            'PlaySessionId': 'new',
+            'MediaSources': [
+              {..._mp4, 'Id': 'alternate', 'TranscodingUrl': _hls},
+              {
+                ..._multiAudio,
+                'DefaultAudioStreamIndex': 4,
+                if (type == MediaServerType.jellyfin)
+                  'DefaultSubtitleStreamIndex': -1,
+                'TranscodingUrl':
+                    '$_hls&audIOSTREAMindex=9&MediaSourceId=mp4'
+                    '${type == MediaServerType.jellyfin ? '&SubtitleMethod=Encode' : ''}',
+              },
+            ],
+          },
+        );
+        const position = Duration(milliseconds: 2345);
+        final result = await client(adapter.dio, sourceId: 'mp4', audioIndex: 9)
+            .playbackSource(
+              'user',
+              'item',
+              startPosition: position,
+              maxVideoHeight: 480,
+            );
+        final request = adapter.requests.single.data as Map;
+        expect(request['MediaSourceId'], 'mp4');
+        expect(request['AudioStreamIndex'], 9);
+        expect(request['StartTimeTicks'], 23450000);
+        expect(request['SubtitleStreamIndex'], -1);
+        expect(request['EnableDirectPlay'], isFalse);
+        expect(request['AllowVideoStreamCopy'], isFalse);
+        expect(result.playMethod, PlayMethod.transcode);
+        expect(result.startPosition, position);
+        expect(result.mediaSourceId, 'mp4');
+        expect(result.audioTracks.map((track) => track.index), [4, 9]);
+        expect(result.audioTracks.first.language, 'jpn');
+        expect(result.audioTracks.last.title, 'English');
+        expect(result.activeAudioStreamIndex, 9);
+        expect(
+          Uri.parse(result.url).queryParameters['SubtitleMethod'],
+          type == MediaServerType.jellyfin ? 'Encode' : null,
+        );
+      });
+
+      test(
+        'pins a source without forcing HLS or assuming direct audio',
+        () async {
+          final adapter = _Adapter(
+            (_) => {
+              'MediaSources': [
+                {..._mp4, 'Id': 'alternate'},
+                {..._multiAudio, 'DefaultAudioStreamIndex': 9},
+              ],
+            },
+          );
+          final result = await client(
+            adapter.dio,
+            sourceId: 'mp4',
+          ).playbackSource('user', 'item');
+          expect((adapter.requests.single.data as Map)['MediaSourceId'], 'mp4');
+          expect(result.playMethod, PlayMethod.directPlay);
+          expect(result.mediaSourceId, 'mp4');
+          expect(result.activeAudioStreamIndex, isNull);
+        },
+      );
+
+      test(
+        'rejects a matching default when URL audio evidence is missing',
+        () async {
+          final adapter = _Adapter(
+            (_) => {
+              'PlaySessionId': 'new',
+              'MediaSources': [
+                {
+                  ..._multiAudio,
+                  'DefaultAudioStreamIndex': 9,
+                  'TranscodingUrl': '$_hls&MediaSourceId=mp4',
+                },
+              ],
+            },
+          );
+          final pending = client(
+            adapter.dio,
+            sourceId: 'mp4',
+            audioIndex: 9,
+          ).playbackSource('user', 'item');
+          await expectLater(pending, throwsA(isA<UnsupportedError>()));
+          expect(adapter.requests.map((r) => r.method), ['POST', 'DELETE']);
+        },
+      );
+
+      for (final bad in [
+        {'TranscodingUrl': '$_hls&MediaSourceId=mp4&AudioStreamIndex=4'},
+        {
+          'TranscodingUrl':
+              '$_hls&MediaSourceId=mp4&AudioStreamIndex=9&Audiostreamindex=9',
+        },
+        {'TranscodingUrl': '$_hls&AudioStreamIndex=9'},
+        {'TranscodingUrl': '$_hls&AudioStreamIndex=9&MediaSourceId=alternate'},
+        {
+          'TranscodingUrl':
+              '$_hls&AudioStreamIndex=9&MediaSourceId=mp4&mediaSourceId=mp4',
+        },
+        {
+          'TranscodingUrl': '$_hls&AudioStreamIndex=9&MediaSourceId=alternate',
+          'Id': 'alternate',
+        },
+        {'TranscodingUrl': '$_hls&AudioStreamIndex=24&MediaSourceId=mp4'},
+        {'TranscodingUrl': '$_hls&AudioStreamIndex=&MediaSourceId=mp4'},
+        {'TranscodingUrl': '/Videos/item/stream.mp4?AudioStreamIndex=9'},
+      ]) {
+        test('rejects and retires unconfirmed browser audio: $bad', () async {
+          final adapter = _Adapter(
+            (_) => {
+              'PlaySessionId': 'new-encoding',
+              'MediaSources': [
+                {..._multiAudio, 'DefaultAudioStreamIndex': 9, ...bad},
+              ],
+            },
+          );
+          await expectLater(
+            client(
+              adapter.dio,
+              sourceId: 'mp4',
+              audioIndex: 9,
+            ).playbackSource('user', 'item'),
+            throwsA(isA<UnsupportedError>()),
+          );
+          final [_, cleanup] = adapter.requests;
+          expect(cleanup.method, 'DELETE');
+          expect(cleanup.uri.path, endsWith('/Videos/ActiveEncodings'));
+          expect(cleanup.uri.queryParameters['playSessionId'], 'new-encoding');
+        });
+      }
+
+      test(
+        'retries a burned default once with source-bound subtitles off',
+        () async {
+          final adapter = _Adapter((request) {
+            if (request.method == 'DELETE') return {};
+            final bound = (request.data as Map)['MediaSourceId'] == 'hevc';
+            return {
+              'PlaySessionId': bound ? 'clean' : 'first',
+              'MediaSources': [
+                {
+                  ..._incompatible,
+                  'DefaultSubtitleStreamIndex': bound ? -1 : 2,
+                  'TranscodingUrl': bound
+                      ? _hls
+                      : '$_hls&SubtitleStreamIndex=2&SubtitleMethod=Encode',
+                },
+              ],
+            };
+          });
+          final result = await client(adapter.dio)
+              .playbackSource('user', 'item');
+          expect(result.playMethod, PlayMethod.transcode);
+          final [probe, cleanup, bound] = adapter.requests;
+          expect((probe.data as Map)['SubtitleStreamIndex'], -1);
+          expect(cleanup.uri.queryParameters['playSessionId'], 'first');
+          expect((bound.data as Map)['MediaSourceId'], 'hevc');
+          expect((bound.data as Map)['SubtitleStreamIndex'], -1);
+        },
+      );
+
+      test(
+        'rejects lingering subtitle burn-in and retires both candidates',
+        () async {
+          var counter = 0;
+          final adapter = _Adapter(
+            (request) => request.method == 'DELETE'
+                ? {}
+                : {
+                    'PlaySessionId': 'encoding-${++counter}',
+                    'MediaSources': [
+                      {
+                        ..._incompatible,
+                        'TranscodingUrl': '$_hls&SubtitleMethod=Encode',
+                      },
+                    ],
+                  },
+          );
+          await expectLater(
+            client(adapter.dio).playbackSource('user', 'item'),
+            throwsA(isA<UnsupportedError>()),
+          );
+          expect(
+            adapter.requests
+                .where((r) => r.method == 'DELETE')
+                .map((r) => r.uri.queryParameters['playSessionId']),
+            ['encoding-1', 'encoding-2'],
+          );
+        },
+      );
+
+      for (final subtitleQuery in [
+        'SubtitleMethod=Encode&SubtitleStreamIndex=8',
+        'SubtitleMethod=Encode&SubtitleStreamIndex=-1&subtitleStreamIndex=-1',
+        'SubtitleMethod=Encode&subtitleMethod=Encode',
+        if (type == MediaServerType.emby) 'SubtitleMethod=Encode',
+      ]) {
+        test('rejects ambiguous or unsafe subtitle off: $subtitleQuery', () async {
+          final adapter = _Adapter(
+            (_) => {
+              'PlaySessionId': 'new',
+              'MediaSources': [
+                {
+                  ..._multiAudio,
+                  'DefaultSubtitleStreamIndex': -1,
+                  'TranscodingUrl':
+                      '$_hls&MediaSourceId=mp4&AudioStreamIndex=9&$subtitleQuery',
+                },
+              ],
+            },
+          );
+          await expectLater(
+            client(
+              adapter.dio,
+              sourceId: 'mp4',
+              audioIndex: 9,
+            ).playbackSource('user', 'item'),
+            throwsA(isA<UnsupportedError>()),
+          );
+          expect(adapter.requests.map((r) => r.method), ['POST', 'DELETE']);
+        });
+      }
+
       test(
         'returns external VTT and SRT, synthesizing missing delivery URLs',
         () async {
@@ -181,6 +432,9 @@ void main() {
                     {
                       'Type': 'Subtitle',
                       'Codec': 'webvtt',
+                      'Index': 2,
+                      'IsExternal': false,
+                      'SupportsExternalStream': true,
                       'DeliveryUrl': '/Videos/item/negotiated.vtt',
                     },
                     {
@@ -189,8 +443,16 @@ void main() {
                           ? 'subrip'
                           : 'srt',
                       'Index': 3,
-                      'IsExternal': true,
+                      'IsExternal': false,
+                      'SupportsExternalStream': true,
                       'Language': 'eng',
+                    },
+                    {
+                      'Type': 'Subtitle',
+                      'Codec': 'srt',
+                      'Index': 3,
+                      'DeliveryMethod': 'External',
+                      'DeliveryUrl': '/Videos/item/duplicate.srt',
                     },
                     {
                       'Type': 'Subtitle',
@@ -204,6 +466,26 @@ void main() {
                       'Index': 5,
                       'IsExternal': true,
                       'DeliveryUrl': '/Videos/item/unsupported.ass',
+                    },
+                    {
+                      'Type': 'Subtitle',
+                      'Codec': 'srt',
+                      'Index': 6,
+                      'DeliveryMethod': 'Hls',
+                      'DeliveryUrl': '/Videos/item/manifest.vtt',
+                    },
+                    {
+                      'Type': 'Subtitle',
+                      'Codec': 'srt',
+                      'Index': 7,
+                      'IsExternal': false,
+                      'Path': '/file/system/path.srt',
+                    },
+                    {
+                      'Type': 'Subtitle',
+                      'Codec': 'srt',
+                      'Index': -1,
+                      'DeliveryUrl': '/Videos/item/negative.srt',
                     },
                   ],
                 },
@@ -223,6 +505,10 @@ void main() {
             endsWith('/Videos/item/mp4/Subtitles/3/0/Stream.srt'),
           );
           expect(resource.queryParameters['CopyTimestamps'], 'true');
+          expect(vtt.index, 2);
+          expect(vtt.embedded, isTrue);
+          expect(srt.index, 3);
+          expect(srt.embedded, isTrue);
           expect(srt.language, 'eng');
         },
       );

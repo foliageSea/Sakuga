@@ -33,9 +33,9 @@ class PlaybackManager {
   final Duration _leaseTtl;
   final DateTime Function() _now;
   final _leases = <String, _Lease>{};
-  final _retired = <Future<void>>{};
-  final _inFlightByItem =
-      <(String, String), ({SerialQueue queue, int count})>{};
+  final _retired = <_Lease, Future<void>>{};
+  final _discarding = <Future<void>>{};
+  final _inFlightByItem = <(String, String), _ItemActivity>{};
   var _preparing = 0;
   Future<void>? _retry;
   int _retryCursor = 0;
@@ -50,18 +50,22 @@ class PlaybackManager {
     Future<T> Function() run,
   ) async {
     final key = (server.progressId, itemId);
-    final pending = _inFlightByItem[key] ?? (queue: SerialQueue(), count: 0);
-    _inFlightByItem[key] = (queue: pending.queue, count: pending.count + 1);
+    final activity = _retainItem(key);
     try {
-      return await pending.queue.run(run);
+      return await activity.queue.run(run);
     } finally {
-      final current = _inFlightByItem[key]!;
-      if (current.count == 1) {
-        _inFlightByItem.remove(key);
-      } else {
-        _inFlightByItem[key] = (queue: current.queue, count: current.count - 1);
-      }
+      _releaseItem(key, activity);
     }
+  }
+
+  _ItemActivity _retainItem((String, String) key) {
+    final activity = _inFlightByItem.putIfAbsent(key, _ItemActivity.new);
+    activity.references++;
+    return activity;
+  }
+
+  void _releaseItem((String, String) key, _ItemActivity activity) {
+    if (--activity.references == 0) _inFlightByItem.remove(key);
   }
 
   Future<JsonObject> create(
@@ -71,7 +75,7 @@ class PlaybackManager {
     JsonObject input,
   ) async {
     // Bound upstream renderer allocations, including negotiations in flight.
-    if (_leases.length + _preparing >= 256) {
+    if (_leases.length + _preparing + _discarding.length >= 256) {
       throw const ApiError(429, 'rateLimited');
     }
     final start = number(input, 'startPositionMs', max: 0x7fffffff);
@@ -83,9 +87,24 @@ class PlaybackManager {
     );
     final height = number(input, 'maxVideoHeight', min: 1, max: 8192);
     final transcode = flag(input, 'forceTranscode') ?? false;
-    if (transcode && !server.profile.type.supportsPlaybackQuality)
+    final mediaSourceId = str(input, 'mediaSourceId', max: 128);
+    final audioStreamIndex = number(input, 'audioStreamIndex', max: 0x7fffffff);
+    if (mediaSourceId == null
+        ? audioStreamIndex != null
+        : !_isSourceId(mediaSourceId)) {
+      throw ApiError.invalid;
+    }
+    final supportsTracks = switch (server.profile.type) {
+      MediaServerType.jellyfin || MediaServerType.emby => true,
+      _ => false,
+    };
+    if (!supportsTracks && (mediaSourceId != null || transcode)) {
       throw ApiError.unsupported;
+    }
     bool stillActive() => _ownerIsActive(owner) && _directory.current(server);
+    final key = (server.progressId, itemId);
+    final activity = _retainItem(key);
+    final sequence = ++activity.nextCreate;
     _preparing++;
     AdapterScope? adapter;
     PlaybackSource? source;
@@ -95,8 +114,14 @@ class PlaybackManager {
           ? await _progress.entry(server, itemId)
           : null;
       if (!stillActive()) throw ApiError.conflict;
-      adapter = _directory.player(server, owner, forceTranscode: transcode);
-      source = await adapter.client.playbackSource(
+      final player = adapter = _directory.player(
+        server,
+        owner,
+        forceTranscode: transcode,
+        mediaSourceId: mediaSourceId,
+        audioStreamIndex: audioStreamIndex,
+      );
+      final prepared = source = await player.client.playbackSource(
         server.userId,
         itemId,
         startPosition: start == null
@@ -109,60 +134,156 @@ class PlaybackManager {
         maxStreamingBitrate: bitrate,
         maxVideoHeight: height,
       );
-      if (!stillActive()) throw ApiError.conflict;
-      registered = _resources.registerPlayback(
-        owner: owner,
-        profile: server.profile,
-        source: source,
-      );
-      final sid = newToken();
-      for (final prior in _leases.values) {
-        if (prior.server.progressId == server.progressId &&
-            prior.itemId == itemId) {
-          prior.writesProgress = false;
+      // Upstream negotiation does not occupy the item queue. Only a validated,
+      // registered replacement can take over progress from an earlier lease.
+      return await activity.queue.run(() async {
+        if (!stillActive() || sequence < activity.lastSuccessfulCreate) {
+          throw ApiError.conflict;
         }
-      }
-      _leases[sid] = _Lease(
-        server: server,
-        id: sid,
-        owner: owner,
-        itemId: itemId,
-        adapter: adapter,
-        source: source,
-        resources: registered,
-        expiresAt: _now().add(_leaseTtl),
-      );
-      return {
-        'sessionId': sid,
-        'url': registered.url,
-        'format': registered.format,
-        'playMethod': source.playMethod.name,
-        'startPositionMs': source.startPosition.inMilliseconds,
-        'initialPositionMs': source.initialPosition.inMilliseconds,
-        'positionOffsetMs': source.positionOffset.inMilliseconds,
-        'subtitles': [
-          for (final subtitle in registered.subtitles)
-            {
-              'url': subtitle.url,
-              if (subtitle.title != null) 'title': subtitle.title,
-              if (subtitle.language != null) 'language': subtitle.language,
-            },
-        ],
-      };
-    } catch (_) {
-      if (source != null && adapter != null) {
-        final active = source;
-        await _bestEffort(
-          () => adapter!.client.stopTranscoding(active.session),
+        final profile = server.profile;
+        final returnedId = prepared.mediaSourceId;
+        final sourceId =
+            returnedId != null &&
+                _isSourceId(returnedId) &&
+                !_containsCredential(returnedId, profile)
+            ? returnedId
+            : null;
+        final audioTracks = sourceId == null
+            ? const <PlaybackAudioTrack>[]
+            : prepared.audioTracks;
+        final activeAudio =
+            audioTracks.any(
+              (track) => track.index == prepared.activeAudioStreamIndex,
+            )
+            ? prepared.activeAudioStreamIndex
+            : null;
+        if ((mediaSourceId != null && mediaSourceId != sourceId) ||
+            (audioStreamIndex != null &&
+                (audioStreamIndex != activeAudio ||
+                    prepared.playMethod != PlayMethod.transcode))) {
+          throw ApiError.unsupported;
+        }
+        final local = registered = _resources.registerPlayback(
+          owner: owner,
+          profile: profile,
+          source: prepared,
         );
+        if (audioStreamIndex != null && local.format != 'hls') {
+          throw ApiError.unsupported;
+        }
+        final sid = newToken();
+        final lease = _Lease(
+          server: server,
+          id: sid,
+          owner: owner,
+          itemId: itemId,
+          adapter: player,
+          source: prepared,
+          resources: local,
+          expiresAt: _now().add(_leaseTtl),
+        );
+        final reply = <String, dynamic>{
+          'sessionId': sid,
+          'url': local.url,
+          'format': local.format,
+          'playMethod': prepared.playMethod.name,
+          'startPositionMs': prepared.startPosition.inMilliseconds,
+          'initialPositionMs': prepared.initialPosition.inMilliseconds,
+          'positionOffsetMs': prepared.positionOffset.inMilliseconds,
+          'subtitles': [
+            for (final subtitle in local.subtitles)
+              {
+                'url': subtitle.url,
+                ..._trackLabels(subtitle.title, subtitle.language, profile),
+                if (subtitle.index != null) 'index': subtitle.index,
+                if (subtitle.embedded != null) 'embedded': subtitle.embedded,
+              },
+          ],
+          if (sourceId != null) 'mediaSourceId': sourceId,
+          'audioTracks': [
+            for (final track in audioTracks)
+              {
+                'index': track.index,
+                ..._trackLabels(track.title, track.language, profile),
+              },
+          ],
+          if (activeAudio != null) 'activeAudioStreamIndex': activeAudio,
+        };
+        // A DELETE or expiry can remove a lease from lookup before its final
+        // upstream report has reached the item queue. Fence it as well.
+        for (final prior in _leases.values.followedBy(_retired.keys)) {
+          if (prior.server.progressId == server.progressId &&
+              prior.itemId == itemId) {
+            prior.writesProgress = false;
+          }
+        }
+        _leases[sid] = lease;
+        activity.lastSuccessfulCreate = sequence;
+        return reply;
+      });
+    } catch (_) {
+      final player = adapter;
+      final prepared = source;
+      if (player != null && prepared != null) {
+        // Do not delay the failed response or hold the item queue while a
+        // discarded upstream allocation stops. It still counts against the cap.
+        final cleanup = _discard(player, prepared, registered);
+        _discarding.add(cleanup);
+        unawaited(cleanup.whenComplete(() => _discarding.remove(cleanup)));
+      } else {
+        player?.close();
       }
-      if (registered != null) await _bestEffort(registered.close);
-      adapter?.close();
       rethrow;
     } finally {
       _preparing--;
+      _releaseItem(key, activity);
     }
   }
+
+  static final _sourceIdPattern = RegExp(r'[A-Za-z0-9_-]{1,128}');
+  static bool _isSourceId(String value) =>
+      _sourceIdPattern.matchAsPrefix(value)?.end == value.length;
+
+  static final _privateLabel = RegExp(
+    r'[/\\]|[\x00-\x1f\x7f]|(?:api[_-]?key|access[_-]?token|token)\s*=|^(?:https?|file|smb|nfs|ftp|data|rtsp):',
+    caseSensitive: false,
+  );
+
+  static bool _containsCredential(String value, ServerProfile profile) => [
+    profile.accessToken,
+    profile.apiKey,
+  ].any((credential) => credential.isNotEmpty && value.contains(credential));
+
+  static JsonObject _trackLabels(
+    String? title,
+    String? language,
+    ServerProfile profile,
+  ) {
+    bool displayable(String? value) =>
+        value != null &&
+        value.length <= 512 &&
+        !_privateLabel.hasMatch(value) &&
+        !_containsCredential(value, profile);
+    return {
+      if (displayable(title)) 'title': title,
+      if (displayable(language)) 'language': language,
+    };
+  }
+
+  Future<void> _discard(
+    AdapterScope adapter,
+    PlaybackSource source,
+    RegisteredPlayback? registered,
+  ) => _bestEffort(() async {
+    try {
+      if (registered != null) await _bestEffort(registered.close);
+      await adapter.client
+          .stopTranscoding(source.session)
+          .timeout(const Duration(seconds: 3));
+    } finally {
+      adapter.close();
+    }
+  });
 
   Future<void> event(String sid, String owner, JsonObject payload) async {
     final event = _PlaybackEvent.parse(payload);
@@ -221,14 +342,16 @@ class PlaybackManager {
         final session = lease.source.session;
         if (event.kind == _EventKind.started) {
           lease.started = true;
-          await _bestEffort(
-            () => client.reportPlaybackStarted(
-              session,
-              position: event.position,
-              isPaused: event.paused,
-              volume: event.volume,
-            ),
-          );
+          if (lease.writesProgress) {
+            await _bestEffort(
+              () => client.reportPlaybackStarted(
+                session,
+                position: event.position,
+                isPaused: event.paused,
+                volume: event.volume,
+              ),
+            );
+          }
         } else if (lease.writesProgress) {
           await _bestEffort(
             () => client.reportPlaybackProgress(
@@ -275,7 +398,9 @@ class PlaybackManager {
     final session = lease.source.session;
     try {
       await _bestEffort(lease.resources.close);
-      if (lease.started) {
+      // Jellyfin/Emby may persist the reported stop position. Once fenced by
+      // a replacement, this lease can clean up but must not write upstream.
+      if (lease.started && lease.writesProgress) {
         await _bestEffort(
           () => client.reportPlaybackStopped(
             session,
@@ -307,8 +432,8 @@ class PlaybackManager {
         await _closeLease(lease);
       }),
     );
-    _retired.add(closed);
-    unawaited(closed.whenComplete(() => _retired.remove(closed)));
+    _retired[lease] = closed;
+    unawaited(closed.whenComplete(() => _retired.remove(lease)));
     return closed;
   }
 
@@ -390,7 +515,7 @@ class PlaybackManager {
     for (final lease in _leases.values.toList()) {
       _retire(lease);
     }
-    await Future.wait(_retired.toList());
+    await Future.wait([..._retired.values, ..._discarding]);
   }
 
   static Future<void> _bestEffort(Future<void> Function() action) async {
@@ -401,6 +526,13 @@ class PlaybackManager {
       // upstream adapter is disconnected. Never log transport arguments.
     }
   }
+}
+
+class _ItemActivity {
+  final queue = SerialQueue();
+  int references = 0;
+  int nextCreate = 0;
+  int lastSuccessfulCreate = 0;
 }
 
 class _Lease {

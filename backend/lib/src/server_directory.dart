@@ -131,16 +131,22 @@ class ServerDirectory {
     BoundServer server,
     String owner, {
     bool forceTranscode = false,
+    String? mediaSourceId,
+    int? audioStreamIndex,
   }) => _openAdapter(
     server.profile,
     owner: owner,
     forceTranscode: forceTranscode,
+    mediaSourceId: mediaSourceId,
+    audioStreamIndex: audioStreamIndex,
   );
 
   AdapterScope _openAdapter(
     ServerProfile profile, {
     String? owner,
     bool forceTranscode = false,
+    String? mediaSourceId,
+    int? audioStreamIndex,
   }) {
     final dio = _dio(profile);
     return AdapterScope(switch (profile.type) {
@@ -149,12 +155,16 @@ class ServerDirectory {
         dio: dio,
         browserPlayback: owner != null,
         forceTranscode: forceTranscode,
+        browserMediaSourceId: mediaSourceId,
+        browserAudioStreamIndex: audioStreamIndex,
       ),
       MediaServerType.emby => EmbyClient(
         server: profile,
         dio: dio,
         browserPlayback: owner != null,
         forceTranscode: forceTranscode,
+        browserMediaSourceId: mediaSourceId,
+        browserAudioStreamIndex: audioStreamIndex,
       ),
       MediaServerType.fnmovie => FnMovieClient(
         server: profile,

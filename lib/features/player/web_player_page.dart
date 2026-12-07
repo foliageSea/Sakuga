@@ -43,9 +43,10 @@ final _refreshPlaybackProvider = Provider((ref) {
 
 /// Web player shares the Flutter controls, but delegates all media to <video>.
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({super.key, this.itemId});
+  const PlayerPage({super.key, this.itemId, this.createController});
 
   final String? itemId;
+  final WebVideoController Function()? createController;
 
   @override
   ConsumerState<PlayerPage> createState() => _WebPlayerPageState();
@@ -53,7 +54,8 @@ class PlayerPage extends ConsumerStatefulWidget {
 
 class _WebPlayerPageState extends ConsumerState<PlayerPage>
     with WidgetsBindingObserver {
-  final _controller = WebVideoController();
+  late final _controller =
+      widget.createController?.call() ?? WebVideoController();
   final _switching = ValueNotifier(false);
   late final void Function(_ActivePlayback) _refreshPlayback;
   late final ValueNotifier<String?> _itemId;
@@ -62,7 +64,12 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   PlaybackQuality? _quality;
   Timer? _heartbeat;
   int _generation = 0;
-  int? _subtitleIndex;
+  SubtitleSource? _subtitle;
+  Future<void> _opening = Future<void>.value();
+  void Function()? _cancelTimelineWait;
+  int _subtitleRevision = 0;
+  bool _subtitleLoading = false;
+  _PlaybackSnapshot? _retrySnapshot;
   bool _loading = true;
   bool _failed = false;
   bool _unsupported = false;
@@ -97,88 +104,253 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   Future<void> _open({
     String? itemId,
     bool changeItem = false,
-    Duration? resumeAt,
-    bool forceTranscode = false,
     bool autoPlay = false,
-    bool preserveSubtitle = false,
-  }) async {
-    if (!mounted || _exiting) return;
+    _PlaybackSnapshot? snapshot,
+    _PlaybackSnapshot? rollback,
+    String? switchError,
+  }) {
+    if (!mounted || _exiting) return Future<void>.value();
     final generation = ++_generation;
-    final preferredSubtitle = preserveSubtitle ? _subtitleIndex : null;
-    final stopping = _detach();
+    _cancelTimelineWait?.call();
+    final previous = _active;
+    final canKeepPrevious =
+        !changeItem &&
+        rollback != null &&
+        previous != null &&
+        !previous.closed &&
+        _controller.errorCode == null;
     if (changeItem) _itemId.value = itemId;
+    final stopping = canKeepPrevious ? null : _detach();
     _switching.value = true;
     setState(() {
       _loading = true;
       _failed = false;
       _unsupported = false;
       _handlingError = false;
-      _subtitleIndex = null;
+      _retrySnapshot = null;
       if (changeItem) _item = null;
     });
-    GatewayMediaServerClient? client;
-    PlaybackSource? source;
-    try {
-      // Start the new request once the previous playback has reported its last
-      // position. In case of network loss, the API's expiry still owns cleanup.
-      await stopping.timeout(const Duration(seconds: 2), onTimeout: () {});
+    if (canKeepPrevious) unawaited(_controller.pause());
+
+    // Serialise playback POSTs even when a route/server change supersedes one.
+    // A late response still owns a gateway lease and must be retired.
+    return _opening = _opening.then((_) async {
       if (!_current(generation)) return;
-      final id = _itemId.value;
-      if (id == null || id.isEmpty) throw const FormatException('Missing item');
-      final library = await ref.read(libraryViewsProvider.future);
-      if (!_current(generation)) return;
-      final upstream = library.client;
-      if (upstream is! GatewayMediaServerClient) {
-        throw const FormatException('Missing gateway client');
+      try {
+        await stopping?.timeout(const Duration(seconds: 2), onTimeout: () {});
+        if (!_current(generation)) return;
+        final id = _itemId.value;
+        if (id == null || id.isEmpty) {
+          throw const FormatException('Missing item');
+        }
+        final library = await ref.read(libraryViewsProvider.future);
+        if (!_current(generation)) return;
+        final upstream = library.client;
+        if (upstream is! GatewayMediaServerClient) {
+          throw const FormatException('Missing gateway client');
+        }
+        final item =
+            previous != null &&
+                !changeItem &&
+                previous.client.server.id == upstream.server.id
+            ? previous.item
+            : await upstream.item(library.userId, id);
+        if (!_current(generation)) return;
+        var requested =
+            snapshot ??
+            _PlaybackSnapshot(
+              position: item.playbackPosition,
+              autoPlay: autoPlay,
+              quality: _quality,
+            );
+        var recovering = false;
+        var triedFallback = false;
+        while (_current(generation)) {
+          PlaybackSource? source;
+          var installed = false;
+          try {
+            source = await upstream.openPlayback(
+              library.userId,
+              id,
+              startPosition: requested.position,
+              maxStreamingBitrate: requested.quality?.bitrate,
+              maxVideoHeight: requested.quality?.height,
+              forceTranscode: requested.forced,
+              mediaSourceId: requested.mediaSourceId,
+              audioStreamIndex: requested.audioIndex,
+            );
+            if (!_current(generation)) return;
+            final session = source.session as GatewayPlaybackSession;
+            final retired = _detach();
+            if (canKeepPrevious) {
+              // Give the old upstream Stopped event a head start, so it
+              // normally cannot race the new lease's Started event.
+              await retired.timeout(
+                const Duration(seconds: 2),
+                onTimeout: () {},
+              );
+              if (!_current(generation)) return;
+            }
+            final candidate = _ActivePlayback(
+              client: upstream,
+              userId: library.userId,
+              item: item,
+              source: source,
+              forced: requested.forced,
+              audioIndex: requested.audioIndex,
+            );
+            installed = true;
+            _active = candidate;
+            _controller.load(source, hls: session.format == 'hls');
+            if (_controller.errorCode case final code?) {
+              throw _MediaLoadFailure(code);
+            }
+            // Initial loads keep the existing click-to-play flow; the browser
+            // may defer preload until a user gesture. Only wait for media data
+            // before committing a switch that has a previous choice to recover.
+            if (rollback != null) await _waitForTimeline();
+            if (!_current(generation) || _active != candidate) return;
+            if (_controller.errorCode case final code?) {
+              throw _MediaLoadFailure(code);
+            }
+            setState(() {
+              _item = item;
+              _quality = requested.quality;
+              _loading = false;
+            });
+            _restoreSubtitle(candidate, requested);
+            if (requested.autoPlay) unawaited(_continuePlayback());
+            if (recovering && switchError != null) _notify(switchError);
+            return;
+          } catch (error) {
+            if (!_current(generation)) return;
+            // A direct-play decode failure can still be negotiated as HLS.
+            if (error is _MediaLoadFailure &&
+                error.unsupported &&
+                !requested.forced &&
+                !triedFallback &&
+                (source?.session as GatewayPlaybackSession?)?.format ==
+                    'file' &&
+                upstream.server.type.supportsPlaybackQuality) {
+              triedFallback = true;
+              requested = requested.forceHls();
+              unawaited(_detach(failed: true));
+              continue;
+            }
+            // The existing element was not replaced if negotiation failed.
+            if (source == null &&
+                canKeepPrevious &&
+                !recovering &&
+                _active == previous &&
+                _controller.errorCode == null &&
+                _rejectedBeforeAllocation(error)) {
+              setState(() => _loading = false);
+              if (rollback.autoPlay) unawaited(_continuePlayback());
+              if (switchError != null) _notify(switchError);
+              return;
+            }
+            if (rollback != null && !recovering) {
+              // A malformed/lost success response may have created a lease
+              // and fenced the old one. Re-negotiate instead of resuming it.
+              if (installed) unawaited(_detach(failed: true));
+              recovering = true;
+              requested = rollback;
+              continue;
+            }
+            unawaited(_detach(failed: true));
+            _failOpen(error, requested);
+            return;
+          } finally {
+            if (source != null && !installed) {
+              unawaited(_release(upstream, source.session));
+            }
+          }
+        }
+      } catch (error) {
+        if (!_current(generation)) return;
+        if (canKeepPrevious &&
+            _active == previous &&
+            _controller.errorCode == null) {
+          setState(() => _loading = false);
+          if (rollback.autoPlay) unawaited(_continuePlayback());
+          if (switchError != null) _notify(switchError);
+        } else {
+          _failOpen(error, snapshot);
+        }
+      } finally {
+        if (_current(generation)) {
+          setState(() => _switching.value = false);
+        }
       }
-      client = upstream;
-      final item = await upstream.item(library.userId, id);
-      if (!_current(generation)) return;
-      source = await upstream.openPlayback(
-        library.userId,
-        id,
-        startPosition: resumeAt ?? item.playbackPosition,
-        maxStreamingBitrate: _quality?.bitrate,
-        maxVideoHeight: _quality?.height,
-        forceTranscode: forceTranscode,
-      );
-      if (!_current(generation)) return;
-      final session = source.session as GatewayPlaybackSession;
-      _item = item;
-      final active = _ActivePlayback(
-        client: upstream,
-        userId: library.userId,
-        item: item,
-        source: source,
-        forced: forceTranscode,
-      );
-      _active = active;
-      _controller.load(source, hls: session.format == 'hls');
-      if (!_current(generation) || _active != active) return;
-      if (preferredSubtitle != null &&
-          preferredSubtitle < source.subtitles.length) {
-        _selectSubtitle(preferredSubtitle);
+    });
+  }
+
+  static bool _rejectedBeforeAllocation(Object error) =>
+      error is GatewayFailure &&
+      error is! GatewayPlaybackResponseFailure &&
+      error.code != 'network' &&
+      error.code != 'timeout';
+
+  void _restoreSubtitle(_ActivePlayback active, _PlaybackSnapshot snapshot) {
+    if (snapshot.subtitleIndex == null) return;
+    if (snapshot.mediaSourceId != null &&
+        snapshot.mediaSourceId == active.source.mediaSourceId) {
+      for (final track in active.source.subtitles) {
+        if (track.index == snapshot.subtitleIndex) {
+          unawaited(_selectSubtitle(active, track, restore: true));
+          return;
+        }
       }
-      setState(() => _loading = false);
-      if (autoPlay && !_failed) unawaited(_continuePlayback());
-    } catch (error) {
-      if (!_current(generation)) return;
-      setState(() {
-        _loading = false;
-        _failed = true;
-        _unsupported = error is GatewayFailure && error.code == 'unsupported';
-      });
-      if (_active != null) unawaited(_detach());
-    } finally {
-      if (client != null &&
-          source != null &&
-          !_current(generation) &&
-          _active?.source != source) {
-        // A response may arrive *after* navigation or a newer open.
-        unawaited(_release(client, source.session));
-      }
-      if (_current(generation)) _switching.value = false;
     }
+    _notifySubtitleError();
+  }
+
+  void _notify(String message) => notifyUser(context, message);
+
+  void _notifySubtitleError() => _notify(context.l10n.subtitleError);
+
+  void _failOpen(Object error, _PlaybackSnapshot? retry) {
+    setState(() {
+      _loading = false;
+      _failed = true;
+      _unsupported =
+          error is GatewayFailure && error.code == 'unsupported' ||
+          error is _MediaLoadFailure && error.unsupported;
+      _retrySnapshot = retry;
+    });
+  }
+
+  Future<void> _waitForTimeline() {
+    final ready = Completer<void>();
+    Timer? timeout;
+    late final VoidCallback changed;
+    void finish([Object? error]) {
+      if (ready.isCompleted) return;
+      timeout?.cancel();
+      _controller.removeListener(changed);
+      _cancelTimelineWait = null;
+      if (error == null) {
+        ready.complete();
+      } else {
+        ready.completeError(error);
+      }
+    }
+
+    changed = () {
+      if (_controller.errorCode case final code?) {
+        finish(_MediaLoadFailure(code));
+      } else if (_controller.hasPlayableTimeline) {
+        finish();
+      }
+    };
+    _cancelTimelineWait = finish;
+    _controller.addListener(changed);
+    timeout = Timer(
+      const Duration(seconds: 20),
+      () => finish(TimeoutException('Media timeline was not ready')),
+    );
+    changed();
+    return ready.future;
   }
 
   bool _current(int generation) =>
@@ -197,36 +369,29 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     if (!mounted || _exiting) return;
     final active = _active;
     if (active == null) return;
+    // During negotiation the previous element is paused; during source load
+    // _waitForTimeline owns errors until the candidate is committed.
+    if (_loading) return;
     final error = _controller.errorCode;
     if (error != null && !_handlingError) {
       _handlingError = true;
+      final failure = _MediaLoadFailure(error);
+      final snapshot = _snapshot(active);
       // Don't start another transcode for a network error or an HLS failure.
-      final unsupported = error == 3 || error == 4;
-      if (unsupported &&
+      if (failure.unsupported &&
           !active.forced &&
           (active.source.session as GatewayPlaybackSession).format == 'file' &&
           active.client.server.type.supportsPlaybackQuality) {
-        final resumeAt = _timelinePosition(active);
-        final autoPlay = _controller.playRequested;
         // Avoid re-entering load() from a synchronous controller notification.
         scheduleMicrotask(() {
-          if (!mounted || _active != active || _exiting) return;
-          unawaited(
-            _open(
-              resumeAt: resumeAt,
-              forceTranscode: true,
-              autoPlay: autoPlay,
-              preserveSubtitle: true,
-            ),
-          );
+          if (!mounted || _active != active || _exiting || _switching.value) {
+            return;
+          }
+          unawaited(_open(snapshot: snapshot.forceHls()));
         });
         return;
       }
-      setState(() {
-        _loading = false;
-        _failed = true;
-        _unsupported = unsupported;
-      });
+      _failOpen(failure, snapshot);
       unawaited(_finish(active, failed: true));
       return;
     }
@@ -339,39 +504,73 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     }
   }
 
-  Future<void> _detach() {
+  Future<void> _detach({bool? failed}) {
     final active = _active;
     _active = null;
+    _subtitleRevision++;
+    _subtitle = null;
+    _subtitleLoading = false;
     final stopping = active == null
         ? Future<void>.value()
         : _finish(
             active,
-            failed: _failed,
+            failed: failed ?? _failed,
           ).whenComplete(() => _refreshPlayback(active));
     _controller.unload();
     return stopping;
   }
 
-  Future<void> _setQuality(PlaybackQuality? quality) async {
-    final active = _active;
-    if (!_exiting &&
-        !_switching.value &&
-        active != null &&
-        quality != _quality) {
-      final resumeAt = _timelinePosition(active);
-      final playing = _controller.playing;
-      _quality = quality;
-      await _open(
-        resumeAt: resumeAt,
-        autoPlay: playing,
-        preserveSubtitle: true,
-      );
+  _PlaybackSnapshot _snapshot(_ActivePlayback active) => _PlaybackSnapshot(
+    position: _timelinePosition(active),
+    quality: _quality,
+    autoPlay: _controller.playRequested || _controller.playing,
+    forced: active.forced,
+    mediaSourceId: active.source.mediaSourceId,
+    audioIndex: active.audioIndex,
+    subtitleIndex: _subtitle?.index,
+  );
+
+  Future<void> _setQuality(
+    _ActivePlayback active,
+    PlaybackQuality? quality,
+  ) async {
+    if (_exiting ||
+        _switching.value ||
+        _failed ||
+        _active != active ||
+        quality == _quality) {
+      return;
     }
+    final snapshot = _snapshot(active);
+    await _open(
+      snapshot: snapshot.withQuality(quality),
+      rollback: snapshot,
+      switchError: context.l10n.playbackError,
+    );
+  }
+
+  Future<void> _setAudio(_ActivePlayback active, int? index) async {
+    if (_exiting ||
+        _switching.value ||
+        _failed ||
+        _active != active ||
+        index == active.audioIndex ||
+        active.source.mediaSourceId == null ||
+        (index != null &&
+            !active.source.audioTracks.any((track) => track.index == index))) {
+      return;
+    }
+    final snapshot = _snapshot(active);
+    await _open(
+      snapshot: snapshot.withAudio(index),
+      rollback: snapshot,
+      switchError: context.l10n.audioTrackError,
+    );
   }
 
   Future<void> _selectEpisode(MediaItem episode) async {
     if (_exiting || _switching.value || episode.id == _itemId.value) return;
-    final playing = _controller.playing;
+    final playing = _controller.playRequested || _controller.playing;
     final opening = _open(
       itemId: episode.id,
       changeItem: true,
@@ -382,17 +581,36 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     await opening;
   }
 
-  void _selectSubtitle(int? index) {
-    final active = _active;
-    if (active == null) return;
+  Future<void> _selectSubtitle(
+    _ActivePlayback active,
+    SubtitleSource? track, {
+    bool restore = false,
+  }) async {
+    if (_active != active ||
+        _failed ||
+        _exiting ||
+        (!restore && _switching.value)) {
+      return;
+    }
+    if (!_subtitleLoading && _subtitle == track) return;
+    final revision = ++_subtitleRevision;
+    bool current() =>
+        mounted &&
+        !_exiting &&
+        _active == active &&
+        revision == _subtitleRevision;
+    setState(() => _subtitleLoading = track != null);
     try {
-      _controller.selectSubtitle(
-        index == null ? null : active.source.subtitles[index],
+      final selected = await _controller.selectSubtitle(
+        track,
         context.l10n.externalSubtitle,
       );
-      setState(() => _subtitleIndex = index);
+      if (selected && current()) setState(() => _subtitle = track);
     } catch (_) {
-      notifyUser(context, context.l10n.subtitleError);
+      // The DOM controller only replaces a visible track on successful load.
+      if (current()) _notifySubtitleError();
+    } finally {
+      if (current()) setState(() => _subtitleLoading = false);
     }
   }
 
@@ -400,6 +618,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     if (_exiting) return;
     _exiting = true;
     _generation++;
+    _cancelTimelineWait?.call();
     unawaited(_detach());
     if (_controller.fullscreen) {
       try {
@@ -433,6 +652,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     _generation++;
     _exiting = true;
     _heartbeat?.cancel();
+    _cancelTimelineWait?.call();
     _controller.removeListener(_onVideoChanged);
     unawaited(_detach());
     _controller.dispose();
@@ -446,6 +666,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     final item = _item;
     final active = _active;
     final subtitles = active?.source.subtitles ?? const <SubtitleSource>[];
+    final audio = active?.source.audioTracks ?? const <PlaybackAudioTrack>[];
+    final enabled = !_loading && !_failed && !_switching.value;
     return Row(
       spacing: 8,
       children: [
@@ -466,57 +688,89 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                   ),
                 ),
         ),
-        if (active != null && active.client.server.type.supportsPlaybackQuality)
+        if (active != null &&
+            active.client.server.type.supportsPlaybackQuality) ...[
           PlayerQualityMenu(
             selected: _quality,
-            enabled: !_loading && !_switching.value,
-            onChanged: _setQuality,
+            enabled: enabled,
+            onChanged: (quality) => _setQuality(active, quality),
           ),
-        if (subtitles.isNotEmpty && !_failed)
-          FPopoverMenu(
-            menuBuilder: (_, controller, _) => [
-              FItemGroup(
-                children: [
-                  FItem(
-                    title: Text(l.subtitlesOff),
-                    onPress: () {
-                      controller.hide();
-                      _selectSubtitle(null);
-                    },
-                  ),
-                  for (var i = 0; i < subtitles.length; i++)
-                    FItem(
-                      title: Text(
-                        subtitles[i].title ??
-                            subtitles[i].language ??
-                            l.externalSubtitle,
-                      ),
-                      selected: _subtitleIndex == i,
-                      suffix: _subtitleIndex == i
-                          ? const Icon(FLucideIcons.check)
-                          : null,
-                      onPress: () {
-                        controller.hide();
-                        _selectSubtitle(i);
-                      },
+          if ((active.source.mediaSourceId?.isNotEmpty ?? false) &&
+              audio.length >= 2)
+            _WebTrackMenu(
+              controlKey: const ValueKey('web-audio-menu'),
+              label: l.audioTracks,
+              icon: FLucideIcons.audioLines,
+              enabled: enabled,
+              choices: [
+                _WebTrackChoice(
+                  key: const ValueKey('web-audio-auto'),
+                  label: l.audioAutomatic,
+                  selected: active.audioIndex == null,
+                  onSelect: () => unawaited(_setAudio(active, null)),
+                ),
+                for (final (ordinal, track) in audio.indexed)
+                  _WebTrackChoice(
+                    key: ValueKey('web-audio-${track.index}'),
+                    label: _trackLabel(
+                      track.title,
+                      track.language,
+                      '${l.audioTrack} ${ordinal + 1}',
                     ),
-                ],
-              ),
-            ],
-            builder: (context, controller, child) => PlayerControlButton(
-              key: const ValueKey('web-subtitles-menu'),
-              label: l.subtitles,
-              icon: FLucideIcons.captions,
-              onPress: controller.toggle,
+                    selected: active.audioIndex == track.index,
+                    onSelect: () => unawaited(_setAudio(active, track.index)),
+                  ),
+              ],
             ),
+        ],
+        if (active != null && subtitles.isNotEmpty)
+          _WebTrackMenu(
+            controlKey: const ValueKey('web-subtitles-menu'),
+            label: l.subtitles,
+            icon: FLucideIcons.captions,
+            enabled: enabled && !_subtitleLoading,
+            choices: [
+              _WebTrackChoice(
+                key: const ValueKey('web-subtitle-off'),
+                label: l.subtitlesOff,
+                selected: _subtitle == null,
+                onSelect: () => unawaited(_selectSubtitle(active, null)),
+              ),
+              for (final (ordinal, track) in subtitles.indexed)
+                _WebTrackChoice(
+                  key: ValueKey(
+                    'web-subtitle-${track.index ?? 'legacy-$ordinal'}',
+                  ),
+                  label: _trackLabel(
+                    track.title,
+                    track.language,
+                    '${l.subtitleTrack} ${ordinal + 1}',
+                  ),
+                  selected: identical(_subtitle, track),
+                  onSelect: () => unawaited(_selectSubtitle(active, track)),
+                ),
+            ],
           ),
       ],
     );
   }
 
+  static String _trackLabel(String? title, String? language, String fallback) {
+    if (title != null && title.trim().isNotEmpty) return title.trim();
+    if (language != null && language.trim().isNotEmpty) return language.trim();
+    return fallback;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    ref.listen(activeServerProvider.select((server) => server?.id), (
+      previous,
+      next,
+    ) {
+      if (previous == next || _exiting) return;
+      unawaited(_open(itemId: _itemId.value, changeItem: true));
+    });
     return PopScope<void>(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) unawaited(_exit(navigate: false));
@@ -571,13 +825,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                       FButton(
                         key: const ValueKey('web-player-retry'),
                         builder: responsiveButtonContent,
-                        onPress: () => unawaited(
-                          _open(
-                            resumeAt: _active == null
-                                ? null
-                                : _timelinePosition(_active!),
-                          ),
-                        ),
+                        onPress: () =>
+                            unawaited(_open(snapshot: _retrySnapshot)),
                         child: Text(l.retry),
                       ),
                     ],
@@ -591,6 +840,128 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   }
 }
 
+class _WebTrackMenu extends StatelessWidget {
+  const _WebTrackMenu({
+    required this.controlKey,
+    required this.label,
+    required this.icon,
+    required this.enabled,
+    required this.choices,
+  });
+
+  final Key controlKey;
+  final String label;
+  final IconData icon;
+  final bool enabled;
+  final List<_WebTrackChoice> choices;
+
+  @override
+  Widget build(BuildContext context) => FPopoverMenu(
+    maxHeight: 420,
+    menuAnchor: .topRight,
+    childAnchor: .bottomRight,
+    menuBuilder: (_, controller, _) => [
+      FItemGroup(
+        children: [
+          for (final choice in choices)
+            FItem(
+              key: choice.key,
+              title: Text(
+                choice.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              selected: choice.selected,
+              suffix: choice.selected
+                  ? const Icon(FLucideIcons.check, size: 16)
+                  : null,
+              onPress: !enabled
+                  ? null
+                  : () {
+                      controller.hide();
+                      choice.onSelect();
+                    },
+            ),
+        ],
+      ),
+    ],
+    builder: (_, controller, _) => PlayerControlButton(
+      key: controlKey,
+      label: label,
+      icon: icon,
+      onPress: enabled ? controller.toggle : null,
+    ),
+  );
+}
+
+class _WebTrackChoice {
+  const _WebTrackChoice({
+    required this.key,
+    required this.label,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final Key key;
+  final String label;
+  final bool selected;
+  final VoidCallback onSelect;
+}
+
+class _MediaLoadFailure implements Exception {
+  const _MediaLoadFailure(this.code);
+  final int code;
+  bool get unsupported => code == 3 || code == 4;
+}
+
+class _PlaybackSnapshot {
+  const _PlaybackSnapshot({
+    required this.position,
+    required this.autoPlay,
+    this.quality,
+    this.forced = false,
+    this.mediaSourceId,
+    this.audioIndex,
+    this.subtitleIndex,
+  });
+
+  final Duration? position;
+  final bool autoPlay;
+  final PlaybackQuality? quality;
+  final bool forced;
+  final String? mediaSourceId;
+  final int? audioIndex;
+  final int? subtitleIndex;
+
+  _PlaybackSnapshot forceHls() => _PlaybackSnapshot(
+    position: position,
+    autoPlay: autoPlay,
+    quality: quality,
+    forced: true,
+    mediaSourceId: mediaSourceId,
+    audioIndex: audioIndex,
+    subtitleIndex: subtitleIndex,
+  );
+
+  _PlaybackSnapshot withQuality(PlaybackQuality? quality) => _PlaybackSnapshot(
+    position: position,
+    autoPlay: autoPlay,
+    quality: quality,
+    mediaSourceId: mediaSourceId,
+    audioIndex: audioIndex,
+    subtitleIndex: subtitleIndex,
+  );
+
+  _PlaybackSnapshot withAudio(int? index) => _PlaybackSnapshot(
+    position: position,
+    autoPlay: autoPlay,
+    quality: quality,
+    mediaSourceId: mediaSourceId,
+    audioIndex: index,
+    subtitleIndex: subtitleIndex,
+  );
+}
+
 class _ActivePlayback {
   _ActivePlayback({
     required this.client,
@@ -598,6 +969,7 @@ class _ActivePlayback {
     required this.item,
     required this.source,
     required this.forced,
+    required this.audioIndex,
   });
 
   final GatewayMediaServerClient client;
@@ -605,6 +977,7 @@ class _ActivePlayback {
   final MediaItem item;
   final PlaybackSource source;
   final bool forced;
+  final int? audioIndex;
   bool started = false;
   bool startAcknowledged = false;
   bool paused = true;

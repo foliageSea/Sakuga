@@ -20,6 +20,8 @@ abstract class MediaBrowserClient implements MediaServerClient {
     this.emby = false,
     this.browserPlayback = false,
     this.forceTranscode = false,
+    this.browserMediaSourceId,
+    this.browserAudioStreamIndex,
   }) : _dio =
            dio ??
            Dio(
@@ -42,7 +44,12 @@ abstract class MediaBrowserClient implements MediaServerClient {
 
   /// Retry negotiation without original-file playback.
   final bool forceTranscode;
+  final String? browserMediaSourceId;
+  final int? browserAudioStreamIndex;
   final Dio _dio;
+
+  int? get _requestedAudio => browserPlayback ? browserAudioStreamIndex : null;
+  bool get _allowDirectPlay => !forceTranscode && _requestedAudio == null;
 
   late final _mapper = MediaBrowserMapper(
     baseUrl: apiBaseUrl,
@@ -85,11 +92,14 @@ abstract class MediaBrowserClient implements MediaServerClient {
     Map<String, dynamic> source,
     String itemId,
   ) {
-    final provided = stream['DeliveryUrl'] as String?;
-    if (!browserPlayback || (provided != null && provided.isNotEmpty)) {
+    final provided = _string(stream['DeliveryUrl']);
+    if (!browserPlayback) return provided;
+    final providedUri = provided == null ? null : Uri.tryParse(provided);
+    if (providedUri != null &&
+        _browserTextSubtitlePath.hasMatch(providedUri.path)) {
       return provided;
     }
-    // A directly playable source may omit DeliveryUrl for external tracks.
+    // A directly playable source may omit DeliveryUrl for extractable tracks.
     // Ask the server for its subtitle stream, not the NAS filesystem path.
     if (stream['IsExternal'] != true &&
         stream['SupportsExternalStream'] != true &&
@@ -97,13 +107,9 @@ abstract class MediaBrowserClient implements MediaServerClient {
       return null;
     }
     final format = _browserSubtitleFormat(stream['Codec']);
-    final sourceId = source['Id'];
-    final index = stream['Index'];
-    if (format == null ||
-        sourceId is! String ||
-        sourceId.isEmpty ||
-        index is! int ||
-        index < 0) {
+    final sourceId = _browserSourceId(source['Id']);
+    final index = _streamIndex(stream['Index']);
+    if (format == null || sourceId == null || index == null) {
       return null;
     }
     return '/Videos/${Uri.encodeComponent(itemId)}/${Uri.encodeComponent(sourceId)}/Subtitles/$index/0/Stream.$format?CopyTimestamps=true';
@@ -126,6 +132,62 @@ abstract class MediaBrowserClient implements MediaServerClient {
     startPosition ??= Duration.zero;
     final startTimeTicks = mediaBrowserTicks(startPosition);
     final bitrate = maxStreamingBitrate ?? defaultMaxStreamingBitrate;
+    var requestedSource = browserPlayback ? browserMediaSourceId : null;
+    if ((requestedSource != null &&
+            _browserSourceId(requestedSource) == null) ||
+        (_requestedAudio != null &&
+            (requestedSource == null ||
+                _streamIndex(_requestedAudio) == null))) {
+      throw UnsupportedError('Invalid browser track selection');
+    }
+
+    // Some servers use default subtitle preference on an unbound probe even
+    // when asked for -1. Retry once on the chosen source, never another version.
+    while (true) {
+      final data = await _requestPlayback(
+        userId,
+        itemId,
+        startTimeTicks: startTimeTicks,
+        bitrate: bitrate,
+        maxVideoHeight: maxVideoHeight,
+        requestedSource: requestedSource,
+      );
+      final playSessionId = _string(data['PlaySessionId']) ?? '';
+      String? retrySource;
+      try {
+        final source = _selectPlaybackSource(data, requestedSource);
+        final hls = _canDirectPlay(source) ? null : _transcodingUrl(source);
+        if (browserPlayback &&
+            hls != null &&
+            !_browserSubtitlesAreSeparate(source, hls)) {
+          retrySource = requestedSource == null
+              ? _browserSourceId(source['Id'])
+              : null;
+          if (retrySource == null) {
+            throw UnsupportedError(
+              'Browser playback would include server subtitles',
+            );
+          }
+        } else {
+          return _buildPlaybackSource(data, source, itemId, startTimeTicks);
+        }
+      } catch (_) {
+        if (browserPlayback) await _discardNegotiation(playSessionId);
+        rethrow;
+      }
+      await _discardNegotiation(playSessionId);
+      requestedSource = retrySource;
+    }
+  }
+
+  Future<Map<String, dynamic>> _requestPlayback(
+    String userId,
+    String itemId, {
+    required int startTimeTicks,
+    required int bitrate,
+    required int? maxVideoHeight,
+    required String? requestedSource,
+  }) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/Items/$itemId/PlaybackInfo',
       queryParameters: {'userId': userId},
@@ -135,8 +197,11 @@ abstract class MediaBrowserClient implements MediaServerClient {
         'StartTimeTicks': startTimeTicks,
         // Servers fall back to transcoding when the source exceeds this limit.
         'MaxStreamingBitrate': bitrate,
-        'EnableDirectPlay': !forceTranscode,
+        'EnableDirectPlay': _allowDirectPlay,
         'EnableDirectStream': _allowDirectStream,
+        if (requestedSource != null) 'MediaSourceId': requestedSource,
+        if (_requestedAudio case final index?) 'AudioStreamIndex': index,
+        if (browserPlayback) 'SubtitleStreamIndex': -1,
         'EnableTranscoding': true,
         'AllowVideoStreamCopy': !browserPlayback,
         'AllowAudioStreamCopy': !browserPlayback,
@@ -163,8 +228,14 @@ abstract class MediaBrowserClient implements MediaServerClient {
         },
       },
     );
-    final data = response.data ?? const <String, dynamic>{};
-    final errorCode = data['ErrorCode'] as String?;
+    return response.data ?? const <String, dynamic>{};
+  }
+
+  Map<String, dynamic> _selectPlaybackSource(
+    Map<String, dynamic> data,
+    String? requestedSource,
+  ) {
+    final errorCode = _string(data['ErrorCode']);
     if (errorCode != null && errorCode.isNotEmpty) {
       if (browserPlayback && errorCode == 'NoCompatibleStream') {
         throw UnsupportedError('No browser-compatible playback source');
@@ -187,7 +258,12 @@ abstract class MediaBrowserClient implements MediaServerClient {
               )
               .toList()
         : sources;
-    final source = _preferredSource(eligibleSources);
+    final candidates = requestedSource == null
+        ? eligibleSources
+        : eligibleSources
+              .where((source) => source['Id'] == requestedSource)
+              .toList();
+    final source = _preferredSource(candidates);
     if (source == null) {
       if (browserPlayback) {
         throw UnsupportedError('No browser-compatible playback source');
@@ -201,8 +277,24 @@ abstract class MediaBrowserClient implements MediaServerClient {
       throw const AppException(FailureKind.invalidData, 'No playable source');
     }
 
-    final mediaSourceId = source['Id'] as String? ?? '';
-    final playSessionId = data['PlaySessionId'] as String? ?? '';
+    return source;
+  }
+
+  PlaybackSource _buildPlaybackSource(
+    Map<String, dynamic> data,
+    Map<String, dynamic> source,
+    String itemId,
+    int startTimeTicks,
+  ) {
+    final mediaSourceId = _string(source['Id']) ?? '';
+    final playSessionId = _string(data['PlaySessionId']) ?? '';
+    final selectableSource = browserPlayback
+        ? _browserSourceId(mediaSourceId)
+        : null;
+    final audioTracks = selectableSource == null
+        ? const <PlaybackAudioTrack>[]
+        : _browserAudioTracks(source);
+    final transcodingUrl = _transcodingUrl(source);
     final requiredHeaders = source['RequiredHttpHeaders'];
     final headers = <String, String>{
       ...authHeaders,
@@ -213,9 +305,15 @@ abstract class MediaBrowserClient implements MediaServerClient {
     final subtitles = _subtitleSources(source, itemId);
     final playMethod = _canDirectPlay(source)
         ? PlayMethod.directPlay
-        : _transcodingUrl(source) != null
+        : transcodingUrl != null
         ? PlayMethod.transcode
         : PlayMethod.directStream;
+    final activeAudio = _browserActiveAudio(
+      source,
+      audioTracks,
+      playMethod,
+      transcodingUrl,
+    );
     final session = createSession(
       itemId: itemId,
       mediaSourceId: mediaSourceId,
@@ -238,10 +336,12 @@ abstract class MediaBrowserClient implements MediaServerClient {
         subtitles: subtitles,
         session: session,
         playMethod: playMethod,
+        mediaSourceId: selectableSource,
+        audioTracks: audioTracks,
+        activeAudioStreamIndex: activeAudio,
       );
     }
 
-    final transcodingUrl = _transcodingUrl(source);
     if (transcodingUrl != null) {
       final isHls =
           browserPlayback ||
@@ -261,6 +361,9 @@ abstract class MediaBrowserClient implements MediaServerClient {
         subtitles: subtitles,
         session: session,
         playMethod: playMethod,
+        mediaSourceId: selectableSource,
+        audioTracks: audioTracks,
+        activeAudioStreamIndex: activeAudio,
       );
     }
 
@@ -293,6 +396,20 @@ abstract class MediaBrowserClient implements MediaServerClient {
         session.playSessionId.isEmpty) {
       return;
     }
+    await _stopTranscoding(session.playSessionId);
+  }
+
+  Future<void> _discardNegotiation(String playSessionId) async {
+    if (playSessionId.isEmpty) return;
+    try {
+      await _stopTranscoding(playSessionId);
+    } catch (_) {
+      // Keep the original unsupported/failure result. The server may already
+      // have retired this session or may not have started an encoding yet.
+    }
+  }
+
+  Future<void> _stopTranscoding(String playSessionId) async {
     final cancelToken = CancelToken();
     try {
       await _dio
@@ -300,7 +417,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
             '/Videos/ActiveEncodings',
             queryParameters: {
               'deviceId': playbackDeviceId,
-              'playSessionId': session.playSessionId,
+              'playSessionId': playSessionId,
             },
             cancelToken: cancelToken,
             options: Options(
@@ -828,7 +945,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
   bool get _allowDirectStream => !browserPlayback && !forceTranscode;
 
   bool _canDirectPlay(Map<String, dynamic> source) {
-    if (forceTranscode || source['SupportsDirectPlay'] != true) return false;
+    if (!_allowDirectPlay || source['SupportsDirectPlay'] != true) return false;
     if (!browserPlayback) return true;
     final containers = _formats(source['Container']).toSet();
     final path = source['Path'];
@@ -901,6 +1018,125 @@ abstract class MediaBrowserClient implements MediaServerClient {
     return false;
   }
 
+  static String? _string(Object? value) =>
+      value is String && value.isNotEmpty ? value : null;
+
+  static int? _streamIndex(Object? value) =>
+      value is int && value >= 0 && value <= 0x7fffffff ? value : null;
+
+  static final _safeSourceId = RegExp(r'[A-Za-z0-9_-]{1,128}');
+
+  static String? _browserSourceId(Object? value) =>
+      value is String && _safeSourceId.matchAsPrefix(value)?.end == value.length
+      ? value
+      : null;
+
+  static List<String> _queryValues(String url, String name) =>
+      Uri.parse(url).queryParametersAll.entries
+          .where((entry) => entry.key.toLowerCase() == name.toLowerCase())
+          .expand((entry) => entry.value)
+          .toList(growable: false);
+
+  static List<PlaybackAudioTrack> _browserAudioTracks(
+    Map<String, dynamic> source,
+  ) {
+    final seen = <int>{};
+    return List.unmodifiable([
+      for (final stream in _streams(source))
+        if (stream['Type'] == 'Audio')
+          if (_streamIndex(stream['Index']) case final index?)
+            if (seen.add(index))
+              PlaybackAudioTrack(
+                index: index,
+                title:
+                    _string(stream['DisplayTitle']) ?? _string(stream['Title']),
+                language: _string(stream['Language']),
+              ),
+    ]);
+  }
+
+  int? _browserActiveAudio(
+    Map<String, dynamic> source,
+    List<PlaybackAudioTrack> tracks,
+    PlayMethod method,
+    String? hls,
+  ) {
+    if (!browserPlayback) return null;
+    final requested = _requestedAudio;
+    final int? confirmed;
+    if (method == PlayMethod.transcode && hls != null) {
+      final ids = _queryValues(hls, 'MediaSourceId');
+      if ((requested != null || ids.isNotEmpty) &&
+          (ids.length != 1 || ids.single != source['Id'])) {
+        throw UnsupportedError(
+          'Browser HLS URL does not match the media source',
+        );
+      }
+      final indexes = _queryValues(hls, 'AudioStreamIndex');
+      if (indexes.isNotEmpty) {
+        confirmed =
+            indexes.length == 1 && RegExp(r'^[0-9]+$').hasMatch(indexes.single)
+            ? _streamIndex(int.tryParse(indexes.single))
+            : null;
+      } else {
+        // PlaybackInfo defaults are not authoritative for an HLS URL. Both
+        // servers can play the first audio stream when the URL omits its index,
+        // even when PlaybackInfo acknowledges the selected alternative.
+        confirmed = null;
+      }
+    } else {
+      // Direct MP4 is the original file. Which track its browser picks is not
+      // necessarily the server's preference on a multi-track source.
+      confirmed = tracks.length == 1 ? tracks.single.index : null;
+    }
+    final known = tracks.any((track) => track.index == confirmed);
+    if (requested != null && (!known || confirmed != requested)) {
+      throw UnsupportedError('Browser audio track was not confirmed');
+    }
+    return known ? confirmed : null;
+  }
+
+  static Iterable<Map<String, dynamic>> _streams(Map<String, dynamic> source) =>
+      (source['MediaStreams'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>();
+
+  bool _browserSubtitlesAreSeparate(Map<String, dynamic> source, String hls) {
+    final indexes = _queryValues(hls, 'SubtitleStreamIndex');
+    if (indexes.isNotEmpty && (indexes.length != 1 || indexes.single != '-1')) {
+      return false;
+    }
+    final methods = _queryValues(hls, 'SubtitleMethod');
+    if (methods.length > 1) return false;
+    if (methods.isNotEmpty) {
+      final method = methods.single.toLowerCase();
+      // Jellyfin can spell out Encode for a source-bound -1 selection even
+      // though its HLS URL has no selected subtitle index. Accept that inert
+      // method only with the explicit off result, never for a missing default.
+      final jellyfinOff =
+          !emby &&
+          method == 'encode' &&
+          source['DefaultSubtitleStreamIndex'] == -1;
+      if (!jellyfinOff && !const {'external', 'drop'}.contains(method)) {
+        return false;
+      }
+    }
+    final selected = _streamIndex(source['DefaultSubtitleStreamIndex']);
+    // A positive server default alone is not a burn-in, but only trust it
+    // when playback metadata says it is delivered separately.
+    return selected == null ||
+        _streams(source).any(
+          (stream) =>
+              stream['Type'] == 'Subtitle' &&
+              stream['Index'] == selected &&
+              stream['DeliveryMethod'] == 'External',
+        );
+  }
+
+  static final _browserTextSubtitlePath = RegExp(
+    r'[.](srt|vtt)$',
+    caseSensitive: false,
+  );
+
   static String? _browserSubtitleFormat(Object? codec) =>
       switch (codec?.toString().toLowerCase()) {
         'vtt' || 'webvtt' => 'vtt',
@@ -911,30 +1147,50 @@ abstract class MediaBrowserClient implements MediaServerClient {
   List<SubtitleSource> _subtitleSources(
     Map<String, dynamic> source,
     String itemId,
-  ) => (source['MediaStreams'] as List? ?? const [])
-      .whereType<Map<String, dynamic>>()
-      .where(
-        (stream) =>
-            stream['Type'] == 'Subtitle' &&
-            (!browserPlayback ||
-                _browserSubtitleFormat(stream['Codec']) != null) &&
-            stream['SupportsExternalStream'] != false &&
-            (stream['DeliveryMethod'] == null ||
-                stream['DeliveryMethod'] == 'External'),
-      )
-      .map((stream) {
-        final deliveryUrl = externalSubtitlePath(stream, source, itemId);
-        if (deliveryUrl == null || deliveryUrl.isEmpty) {
-          return null;
+  ) {
+    final subtitles = <SubtitleSource>[];
+    final seenIndexes = <int>{};
+    final seenUrls = <String>{};
+    for (final stream in _streams(source)) {
+      if (stream['Type'] != 'Subtitle' ||
+          (browserPlayback &&
+              _browserSubtitleFormat(stream['Codec']) == null) ||
+          stream['SupportsExternalStream'] == false ||
+          (stream['DeliveryMethod'] != null &&
+              stream['DeliveryMethod'] != 'External')) {
+        continue;
+      }
+      final deliveryUrl = externalSubtitlePath(stream, source, itemId);
+      if (deliveryUrl == null || deliveryUrl.isEmpty) continue;
+      final index = _streamIndex(stream['Index']);
+      // An absent legacy index still permits a provided URL, but negative or
+      // malformed indexes must not become selectable browser tracks.
+      if (browserPlayback && stream['Index'] != null && index == null) continue;
+      final url = subtitleUrl(deliveryUrl);
+      if (browserPlayback) {
+        if (seenUrls.contains(url) ||
+            (index != null && !seenIndexes.add(index))) {
+          continue;
         }
-        return SubtitleSource(
-          url: subtitleUrl(deliveryUrl),
-          title: (stream['DisplayTitle'] ?? stream['Title']) as String?,
-          language: stream['Language'] as String?,
-        );
-      })
-      .whereType<SubtitleSource>()
-      .toList();
+        seenUrls.add(url);
+      }
+      final embedded = switch (stream['IsExternal']) {
+        true => false,
+        false => true,
+        _ => null,
+      };
+      subtitles.add(
+        SubtitleSource(
+          url: url,
+          title: _string(stream['DisplayTitle']) ?? _string(stream['Title']),
+          language: _string(stream['Language']),
+          index: index,
+          embedded: embedded,
+        ),
+      );
+    }
+    return subtitles;
+  }
 
   static const _browserDeviceProfile = <String, dynamic>{
     'Name': 'Sakuga-Web',
