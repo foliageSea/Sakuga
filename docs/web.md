@@ -6,13 +6,13 @@ Sakuga Web 使用一个 Docker 镜像和一个容器（Compose 服务 `sakuga`�
 
 ## 第一次启动
 
-需要 Docker Engine / Docker Desktop、Docker Compose v2 和 OpenSSL。可使用 GitHub Packages 预构建镜像，也可从源码构建。两种方式都在仓库根目录运行，并且只在**首次部署**时生成站点口令和独立的存储密钥。从旧版升级请按[迁移步骤](#从旧版部署升级)保留现有数据和秘密。
+需要 Docker Engine / Docker Desktop、Docker Compose v2 和 OpenSSL。可使用 GitHub Packages 预构建镜像，也可从源码构建。两种方式都在仓库根目录运行，并且只在**首次部署**时生成站点口令和独立的存储密钥。
 
 ### 使用 GitHub Packages 镜像
 
-到 [仓库的 Packages 页面](https://github.com/foliageSea?tab=packages&repo_name=sakuga)选择 `ghcr.io/foliagesea/sakuga` 已发布的标签。该镜像同时提供 Linux AMD64 / ARM64，必须指定标签，没有 `latest`。请使用支持单容器的 [Compose 配置](../compose.yaml)及其 [GHCR 覆盖文件](../compose.ghcr.yaml)；旧版仅发布到两个旧包的标签不能直接用于新镜像。
+到 [仓库的 Packages 页面](https://github.com/foliageSea?tab=packages&repo_name=sakuga)选择 `ghcr.io/foliagesea/sakuga` 已发布的标签。该镜像同时提供 Linux AMD64 / ARM64，必须指定标签，没有 `latest`。请使用支持单容器的 [Compose 配置](../compose.yaml)及其 [GHCR 覆盖文件](../compose.ghcr.yaml)。
 
-运行以下命令（使用 Docker Compose **v2.24.4+**）。把示例中的 `vX.Y.Z` 换成实际标签。网页授权需要支持该功能的镜像版本；旧镜像仍需要预先设置非空的 `SAKUGA_ALLOWED_ORIGINS` 才能连接上游：
+运行以下命令（使用 Docker Compose **v2.24.4+**）。把示例中的 `vX.Y.Z` 换成实际标签：
 
 ```sh
 sh deploy/init-secrets.sh
@@ -21,7 +21,7 @@ docker compose -f compose.yaml -f compose.ghcr.yaml pull
 docker compose -f compose.yaml -f compose.ghcr.yaml up --no-build -d --wait
 ```
 
-私有镜像须先用有包读取权限的账号登录 `ghcr.io`（例如使用带 `read:packages` 的 GitHub PAT classic）；首次发布的新包默认可能是私有的。使用 fork 的镜像时，把 `SAKUGA_IMAGE_REPOSITORY` 设为小写的 `ghcr.io/<owner>/<repository>`，不要附加标签或服务后缀。已使用 `sakuga` 服务的实例更新时，改为新的标签再执行 `pull` 和 `up`，不要重新生成密钥。旧服务名为 `backend` 时请先按下文迁移。发布约定见 [GitHub 镜像发布](release.md#webdocker-镜像)。
+私有镜像须先用有包读取权限的账号登录 `ghcr.io`（例如使用带 `read:packages` 的 GitHub PAT classic）；首次发布的新包默认可能是私有的。使用 fork 的镜像时，把 `SAKUGA_IMAGE_REPOSITORY` 设为小写的 `ghcr.io/<owner>/<repository>`，不要附加标签或服务后缀。更新镜像时，改为新的标签再执行 `pull` 和 `up`，不要重新生成密钥。发布约定见 [GitHub 镜像发布](release.md#webdocker-镜像)。
 
 ### 从源码构建
 
@@ -40,33 +40,6 @@ docker compose up --build -d --wait
 
 此版采用**单站点密码、单共享权限域**，没有注册、独立用户、管理员/只读角色或独立观看进度空间。拿到站点密码的人能管理网关上的媒体服务器配置和观看内容；在默认模式下还可以授权新地址。因此只应自己使用，或与可信用户共享站点密码。不同家庭/权限组须各自部署；使用独立的 Compose 项目名（`docker compose -p <名称>`）、密码、加密密钥、卷和 origin。给网关配置权限最小的上游账号，不要复用站点密码。
 
-## 从旧版部署升级
-
-Compose 服务名从 `backend` 改为 `sakuga`，项目名、镜像名、端口和数据卷名不变。无论旧版是单容器 `backend`，还是 `web`（Nginx）加 `backend` 的双容器，都要先停止旧服务再切换。Compose 不会按新服务名自动替换旧容器。
-
-注意：升级后，未设置或留空的 `SAKUGA_ALLOWED_ORIGINS` 不再表示拒绝所有上游，而是允许已登录用户在网页确认后授权新 origin。若要由部署者限定可访问的媒体服务器，请在升级时配置非空白名单。严格模式不使用网页保存的授权；如果从严格模式切换到网页授权模式，原白名单中的地址不会自动授权，可在网页编辑对应服务器并测试连接。
-
-1. **确认项目并备份。** 沿用原 Compose 项目名（未自定义时为 `sakuga`），确认旧网关挂载的数据卷（通常为 `<项目名>_sakuga_data`），停写后备份或使用 SQLite 一致性备份。保留原环境配置、秘密目录、站点密码、`storage.key` 和旧版 Compose 文件及对应镜像。**不要重新初始化秘密或运行 `docker compose down -v`。**
-2. **更新覆盖配置并准备镜像。** 自定义 Compose 文件中的服务键从 `backend:` 改为 `sakuga:`，更新使用旧服务名的运维命令；如果反向代理通过 Docker 网络访问 `backend:8080` 或 `web:8080`，将目标改为 `sakuga:8080`。通过宿主机回环地址访问的反向代理不用改。用新版 Compose 文件执行 `config`，确认仍引用原数据卷、秘密、端口、站点 origin 和上游白名单；源码部署先 `build sakuga`，GHCR 部署先 `pull sakuga`。各命令都带上原项目名、环境文件及更新后的覆盖配置。
-3. **核对并停止旧容器。** 先列出同一项目的容器，确认旧网关的服务标签和挂载。仅对核对过的旧 `backend`（以及双容器部署里的旧 `web`）执行 `docker stop <容器ID>`，再用 `docker rm <容器ID>` 移除容器，**不要加 `-v`**。这样能释放宿主机端口和可能自定义的容器名，且不会误删同一项目的其他服务或命名卷。
-
-   ```sh
-   project=sakuga  # 必须与原部署的项目名一致
-   docker ps -a --filter "label=com.docker.compose.project=$project" \
-     --format 'table {{.ID}}\t{{.Names}}\t{{.Label "com.docker.compose.service"}}\t{{.Ports}}'
-   ```
-
-4. **启动新版并验证。** 使用与准备镜像时相同的参数启动 `sakuga`，确认容器健康。从原站点地址打开页面，验证能用原密码登录、看到已有媒体服务器并播放。升级会短暂中断服务；如有需要，请重新登录并打开播放器。
-
-   ```sh
-   # 源码部署：已经构建镜像
-   docker compose -p "$project" up --no-build -d --wait sakuga
-   # 或 GHCR 部署：已经拉取镜像
-   docker compose -p "$project" -f compose.yaml -f compose.ghcr.yaml up --no-build -d --wait sakuga
-   ```
-
-**回退：** 用新版配置停止并移除 `sakuga` 容器（不删除卷），恢复原 Compose 文件、覆盖配置和镜像，在同一项目下用原设置启动旧版。不要让新旧网关同时打开同一个卷。如果旧版不能读取新版写入的数据，先停服务，再恢复升级前的数据备份及对应的 `storage.key`；恢复旧备份会丢失升级后的写入。
-
 ## 配置与持久化
 
 | 配置 | 默认与说明 |
@@ -79,7 +52,7 @@ Compose 服务名从 `backend` 改为 `sakuga`，项目名、镜像名、端口�
 
 镜像内的 `SAKUGA_WEB_ROOT=/opt/sakuga/web` 指向随镜像构建的静态文件。使用 Compose 部署时无须在宿主机设置此变量，也不要把数据卷或秘密挂载到静态目录下。
 
-初始化器只创建新目录，不覆盖旧秘密。默认目录权限为 `0700`、内含两个文件为 `0444`，使本机只有目录所有者可进入，且容器内非 root 用户（UID/GID 10001）能读取单文件挂载。Linux Compose 本地文件秘密通常不支持 uid/gid 映射；若更改权限或使用 ACL、rootless Docker／用户命名空间，需自己确保容器的运行 UID 可读。不要将目录或秘密放进共享路径、Git、镜像或跟踪日志。`storage.key` 是单独生成的、经 Base64 编码的 32 字节随机密钥，**不是**站点密码。备份时停写或使用 SQLite 一致性备份，并将卷和对应的密钥安全保存；丢失密钥无法解密上游凭据。`docker compose down` 保留命名卷；`docker compose down -v` 会删除命名卷，不要用于升级或回退。已迁移至 `sakuga` 服务的源码部署用 `docker compose up --build -d --wait` 更新；镜像部署按上面的 GHCR 步骤更新。
+初始化器只创建新目录，不覆盖旧秘密。默认目录权限为 `0700`、内含两个文件为 `0444`，使本机只有目录所有者可进入，且容器内非 root 用户（UID/GID 10001）能读取单文件挂载。Linux Compose 本地文件秘密通常不支持 uid/gid 映射；若更改权限或使用 ACL、rootless Docker／用户命名空间，需自己确保容器的运行 UID 可读。不要将目录或秘密放进共享路径、Git、镜像或跟踪日志。`storage.key` 是单独生成的、经 Base64 编码的 32 字节随机密钥，**不是**站点密码。备份时停写或使用 SQLite 一致性备份，并将卷和对应的密钥安全保存；丢失密钥无法解密上游凭据。`docker compose down` 保留命名卷；`docker compose down -v` 会删除命名卷，不要用于更新。源码部署用 `docker compose up --build -d --wait` 更新；镜像部署按上面的 GHCR 步骤更新。
 
 ### 上游地址与 HTTPS
 

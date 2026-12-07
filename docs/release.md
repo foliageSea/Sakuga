@@ -81,4 +81,4 @@ tool/release.sh 0.1.6
 
 正式发布使用 `vX.Y.Z` 和 `sha-<完整提交 SHA>` 标签，不发布 `latest`。若发布失败，重跑失败的任务，不要重打标签。在 **Docker Image → Run workflow** 中可选择分支或标签做构建验证（默认不上传）；选择默认分支并勾选 `publish_snapshot`，可发布 `sha-<完整提交 SHA>` 快照。
 
-工作流用内置 `GITHUB_TOKEN` 写入 GHCR，无须另外配置发布密钥。如果镜像包已存在且曾手动创建，需在包设置里授权本仓库的 Actions 写入；若要支持匿名拉取，还需在 GitHub Packages 中将该包设为公开。旧版发布到两个旧包的标签不会自动出现于新包。见 [GHCR 部署](web.md#使用-github-packages-镜像)与[旧版迁移](web.md#从旧版部署升级)。
+工作流用内置 `GITHUB_TOKEN` 写入 GHCR，无须另外配置发布密钥。如果镜像包已存在且曾手动创建，需在包设置里授权本仓库的 Actions 写入；若要支持匿名拉取，还需在 GitHub Packages 中将该包设为公开。部署方式见 [GHCR 部署](web.md#使用-github-packages-镜像)。
