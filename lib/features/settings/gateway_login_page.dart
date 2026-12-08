@@ -80,6 +80,32 @@ class _GatewayLoginPageState extends ConsumerState<GatewayLoginPage> {
     }
   }
 
+  static Widget _buildPasswordToggle(
+    BuildContext context,
+    FTextFieldStyle style,
+    ValueNotifier<bool> obscure,
+    Set<FTextFieldVariant> variants,
+  ) {
+    final icons = context.theme.icons;
+    final l = FLocalizations.of(context) ?? FDefaultLocalizations();
+    final hidden = obscure.value;
+    return Padding(
+      padding: style.obscureButtonPadding,
+      child: FButton.icon(
+        style: style.obscureButtonStyle,
+        onPress: variants.contains(FTextFieldVariant.disabled)
+            ? null
+            : () => obscure.value = !obscure.value,
+        child: (hidden ? icons.eyeClosed : icons.eye)(
+          context,
+          semanticsLabel: hidden
+              ? l.passwordFieldUnobscureTextButtonSemanticsLabel
+              : l.passwordFieldObscureTextButtonSemanticsLabel,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -121,6 +147,17 @@ class _GatewayLoginPageState extends ConsumerState<GatewayLoginPage> {
                   else ...[
                     FTextField.password(
                       key: const ValueKey('gateway-site-password'),
+                      style: .delta(
+                        obscureButtonStyle: .delta(
+                          decoration: .delta([
+                            .remove({
+                              FTappableVariant.hovered,
+                              FTappableVariant.pressed,
+                            }),
+                          ]),
+                        ),
+                      ),
+                      suffixBuilder: _buildPasswordToggle,
                       control: .managed(controller: _password),
                       label: Text(l.webSitePassword),
                       textInputAction: TextInputAction.done,
