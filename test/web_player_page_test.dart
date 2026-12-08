@@ -46,6 +46,12 @@ class _Video extends WebVideoController {
 
   Duration currentTime = Duration.zero;
   bool isPlaying = false;
+
+  void fail(int code) {
+    errorCode = code;
+    notifyListeners();
+  }
+
   @override
   bool get hasTimeline => loaded.isNotEmpty;
   @override
@@ -223,6 +229,32 @@ void main() {
       home: PlayerPage(itemId: item, createController: () => video),
     ),
   );
+
+  testWidgets('a terminal media error shows a compact retry and resumes', (
+    tester,
+  ) async {
+    gateway.next.add(Future.value(_source('initial', audio: 2)));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    const position = Duration(seconds: 3);
+    video.currentTime = position;
+    await video.play();
+    const retryKey = ValueKey('web-player-retry');
+    final retry = find.byKey(retryKey);
+    expect(retry, findsNothing);
+
+    video.fail(2);
+    await tester.pumpAndSettle();
+    expect(video.playing, isFalse);
+    expect(tester.getSize(retry).width, lessThan(200));
+
+    gateway.next.add(Future.value(_source('retry', audio: 2, start: position)));
+    await _tap(tester, retryKey);
+    await tester.pumpAndSettle();
+    expect(gateway.requests.last.position, position);
+    expect(video.playing, isTrue);
+    expect(retry, findsNothing);
+  });
 
   testWidgets('Web captions use the shared rounded box and default placement', (
     tester,

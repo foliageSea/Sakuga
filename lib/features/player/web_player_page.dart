@@ -433,6 +433,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
         return;
       }
       _failOpen(failure, snapshot);
+      unawaited(_controller.pause());
       unawaited(_finish(active, failed: true));
       return;
     }
@@ -880,25 +881,38 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
               Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _unsupported
-                            ? l.webUnsupportedPlayback
-                            : l.playbackError,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Color(0xffffffff)),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xe6000000),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      const SizedBox(height: 12),
-                      FButton(
-                        key: const ValueKey('web-player-retry'),
-                        builder: responsiveButtonContent,
-                        onPress: () =>
-                            unawaited(_open(snapshot: _retrySnapshot)),
-                        child: Text(l.retry),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _unsupported
+                                  ? l.webUnsupportedPlayback
+                                  : l.playbackError,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Color(0xffffffff)),
+                            ),
+                            const SizedBox(height: 12),
+                            FButton(
+                              key: const ValueKey('web-player-retry'),
+                              mainAxisSize: MainAxisSize.min,
+                              builder: responsiveButtonContent,
+                              onPress: () =>
+                                  unawaited(_open(snapshot: _retrySnapshot)),
+                              child: Text(l.retry),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

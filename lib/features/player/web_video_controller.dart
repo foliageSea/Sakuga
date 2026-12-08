@@ -88,6 +88,7 @@ class WebVideoController extends PlayerControlsController {
   int _revision = 0;
   bool _opened = false;
   bool _buffering = false;
+  bool _pendingHlsFailure = false;
   bool _disposed = false;
   bool _iosFullscreen = false;
   int? errorCode;
@@ -243,8 +244,20 @@ class WebVideoController extends PlayerControlsController {
           _buffering = false;
       }
       _tryStartSeek();
+      _checkHlsFailure();
     }
     notifyListeners();
+  }
+
+  void _checkHlsFailure() {
+    if (!_pendingHlsFailure) return;
+    if (video.ended || errorCode != null) {
+      _pendingHlsFailure = false;
+    } else if (video.readyState < web.HTMLMediaElement.HAVE_FUTURE_DATA) {
+      _pendingHlsFailure = false;
+      errorCode = 2;
+      _buffering = false;
+    }
   }
 
   void _tryStartSeek() {
@@ -297,8 +310,11 @@ class WebVideoController extends PlayerControlsController {
                 _opened &&
                 revision == _revision &&
                 (fatal?.toDart ?? false)) {
-              errorCode = 2;
-              _buffering = false;
+              // A fatal loader error stops HLS fetching, not necessarily
+              // playback. Let the browser consume any playable buffered data
+              // before reporting the error, and don't fail a completed video.
+              _pendingHlsFailure = true;
+              _checkHlsFailure();
               notifyListeners();
             }
           }).toJS,
@@ -323,6 +339,7 @@ class WebVideoController extends PlayerControlsController {
     hasPlayed = false;
     _playRequested = false;
     errorCode = null;
+    _pendingHlsFailure = false;
     _buffering = false;
     _hls?.destroy();
     _hls = null;

@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,16 @@ import 'package:sakuga/features/player/playback_progress_repository.dart';
 import 'package:sakuga/features/player/web_video_controller.dart';
 
 class _FakePlaybackSession implements PlaybackSession {}
+
+@JS('Function')
+external JSFunction _jsFunction(String body);
+
+@JS('Object.defineProperty')
+external void _defineProperty(
+  JSObject object,
+  String name,
+  JSObject descriptor,
+);
 
 Future<void> _waitUntil(bool Function() ready) async {
   final elapsed = Stopwatch()..start();
@@ -119,6 +130,73 @@ void main() {
       expect(controller.position, const Duration(seconds: 5));
     },
   );
+
+  test('fatal HLS errors wait for buffered playback to stall', () {
+    final controller = WebVideoController();
+    final previousHls = globalContext['Hls'];
+    addTearDown(() {
+      controller.dispose();
+      globalContext['Hls'] = previousHls;
+    });
+    final hls = _jsFunction('''
+      this.loadSource = () => {};
+      this.attachMedia = (video) => { video.testHls = this; };
+      this.on = (_, listener) => { this.emitError = listener; };
+      this.destroy = () => {};
+    ''')..['isSupported'] = (() => true.toJS).toJS;
+    globalContext['Hls'] = hls;
+    controller.video['canPlayType'] = ((JSString _) => ''.toJS).toJS;
+    var readyState = web.HTMLMediaElement.HAVE_FUTURE_DATA;
+    var ended = false;
+    _defineProperty(
+      controller.video,
+      'readyState',
+      JSObject()..['get'] = (() => readyState.toJS).toJS,
+    );
+    _defineProperty(
+      controller.video,
+      'ended',
+      JSObject()..['get'] = (() => ended.toJS).toJS,
+    );
+    final source = PlaybackSource(
+      url: '/media/fixture/index.m3u8',
+      headers: const {},
+      session: _FakePlaybackSession(),
+    );
+    JSObject engine() => controller.video['testHls'] as JSObject;
+    void fail(JSObject instance, {bool fatal = true}) {
+      instance.callMethod<JSAny?>(
+        'emitError'.toJS,
+        'hlsError'.toJS,
+        JSObject()..['fatal'] = fatal.toJS,
+      );
+    }
+
+    controller.load(source, hls: true);
+    fail(engine());
+    expect(controller.errorCode, isNull);
+    controller.video.dispatchEvent(web.Event('timeupdate'));
+    expect(controller.errorCode, isNull);
+    readyState = web.HTMLMediaElement.HAVE_CURRENT_DATA;
+    controller.video.dispatchEvent(web.Event('waiting'));
+    expect(controller.errorCode, 2);
+
+    final retired = engine();
+    controller.load(source, hls: true);
+    fail(retired);
+    fail(engine(), fatal: false);
+    expect(controller.errorCode, isNull);
+    fail(engine());
+    expect(controller.errorCode, 2, reason: 'No future data on a new source');
+
+    readyState = web.HTMLMediaElement.HAVE_FUTURE_DATA;
+    controller.load(source, hls: true);
+    fail(engine());
+    ended = true;
+    readyState = web.HTMLMediaElement.HAVE_CURRENT_DATA;
+    controller.video.dispatchEvent(web.Event('ended'));
+    expect(controller.errorCode, isNull);
+  });
 
   test('WebVTT styling follows settings and newly selected tracks', () async {
     final controller = WebVideoController();
