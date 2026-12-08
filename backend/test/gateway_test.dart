@@ -139,20 +139,23 @@ void main() {
     );
 
     test('matches each request Host, including a nondefault port', () async {
-      app.dynamicOriginScheme = 'http';
+      app.dynamicOrigin = true;
       await app.restart();
 
-      for (final host in ['first.example', 'second.example:8080']) {
-        final reply = await login(host, 'http://$host');
+      for (final (host, scheme) in [
+        ('first.example', 'http'),
+        ('second.example:8080', 'https'),
+      ]) {
+        final reply = await login(host, '$scheme://$host');
         expect(reply.status, 200, reason: host);
         expect(reply.json, {'authenticated': true});
-        expect(reply.cookies.single.secure, isFalse);
+        expect(reply.cookies.single.secure, scheme == 'https');
       }
 
       for (final from in [
         'http://first.example',
         'http://second.example',
-        'https://second.example:8080',
+        'https://second.example:443',
       ]) {
         final reply = await login('second.example:8080', from);
         expect(reply.status, 403, reason: from);
@@ -162,7 +165,7 @@ void main() {
     });
 
     test('rejects replay of a session on a different host or port', () async {
-      app.dynamicOriginScheme = 'http';
+      app.dynamicOrigin = true;
       await app.restart();
 
       const host = 'site.example:8080';
@@ -184,7 +187,7 @@ void main() {
     });
 
     test('rejects a comma-folded Host instead of selecting one', () async {
-      app.dynamicOriginScheme = 'http';
+      app.dynamicOrigin = true;
       await app.restart();
 
       const hosts = 'first.example, second.example';
@@ -196,8 +199,29 @@ void main() {
       }
     });
 
+    test('rejects a browser-marked non-same-origin write', () async {
+      app.dynamicOrigin = true;
+      await app.restart();
+
+      const host = 'site.example';
+      for (final site in ['same-site', 'cross-site', 'none']) {
+        final reply = await login(
+          host,
+          'https://$host',
+          headers: {'Sec-Fetch-Site': site},
+        );
+        expect(reply.status, 403, reason: site);
+      }
+      final reply = await login(
+        host,
+        'https://$host',
+        headers: {'Sec-Fetch-Site': 'same-origin'},
+      );
+      expect(reply.status, 200);
+    });
+
     test('ignores forwarded host and scheme headers', () async {
-      app.dynamicOriginScheme = 'http';
+      app.dynamicOrigin = true;
       await app.restart();
 
       const host = 'site.example:8080';
@@ -220,31 +244,44 @@ void main() {
       expect(forwarded.cookies, isEmpty);
     });
 
-    test('configured HTTPS sets Secure on login and logout cookies', () async {
-      app.dynamicOriginScheme = 'https';
-      await app.restart();
+    test(
+      'browser HTTPS Origin sets Secure on login and logout cookies',
+      () async {
+        app.dynamicOrigin = true;
+        await app.restart();
 
-      // The socket still uses HTTP, as with a TLS-terminating reverse proxy.
-      const host = 'site.example';
-      final reply = await login(host, 'https://$host');
-      expect(reply.status, 200);
-      final session = reply.cookies.single;
-      expect(session.name, SiteAuth.cookieName);
-      expect(session.secure, isTrue);
-      expect(session.domain, isNull);
-      app.cookie = '${session.name}=${session.value}';
+        // The socket still uses HTTP, as with a TLS-terminating reverse proxy.
+        const host = 'site.example';
+        final reply = await login(host, 'https://$host');
+        expect(reply.status, 200);
+        final session = reply.cookies.single;
+        expect(session.name, SiteAuth.cookieName);
+        expect(session.secure, isTrue);
+        expect(session.domain, isNull);
+        app.cookie = '${session.name}=${session.value}';
 
-      final logout = await app.wire(
-        'POST',
-        '/api/v1/auth/logout',
-        origins: ['https://$host'],
-        headers: {HttpHeaders.hostHeader: host},
-        body: [],
-      );
-      expect(logout.status, 204);
-      expect(logout.cookies.single.secure, isTrue);
-      expect(logout.cookies.single.maxAge, 0);
-    });
+        final wrongScheme = await app.wire(
+          'POST',
+          '/api/v1/auth/logout',
+          origins: ['http://$host'],
+          headers: {HttpHeaders.hostHeader: host},
+          body: [],
+        );
+        expect(wrongScheme.status, 403);
+        expect(wrongScheme.cookies, isEmpty);
+
+        final logout = await app.wire(
+          'POST',
+          '/api/v1/auth/logout',
+          origins: ['https://$host'],
+          headers: {HttpHeaders.hostHeader: host},
+          body: [],
+        );
+        expect(logout.status, 204);
+        expect(logout.cookies.single.secure, isTrue);
+        expect(logout.cookies.single.maxAge, 0);
+      },
+    );
   });
 
   test('REST enforces byte and MIME limits on actual HTTP bodies', () async {
@@ -1289,7 +1326,7 @@ class Fixture {
   Future<void> Function(String?)? beforeCleanup;
   final updated = <int>[];
   Uri? extraOrigin;
-  String? dynamicOriginScheme;
+  bool dynamicOrigin = false;
   OutboundPolicy Function()? createPolicy;
   final lookups = <String>[];
   int upstreamRequests = 0;
@@ -1326,8 +1363,7 @@ class Fixture {
     );
     final auth = await SiteAuth.fromPasswordFile(
       passwordFile: file('password'),
-      publicOrigin: dynamicOriginScheme == null ? Uri.parse(origin) : null,
-      dynamicOriginScheme: dynamicOriginScheme,
+      publicOrigin: dynamicOrigin ? null : Uri.parse(origin),
       clockForTesting: authClock,
     );
     final policy =

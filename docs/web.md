@@ -52,7 +52,6 @@ docker compose up --build -d --wait
 | --- | --- |
 | `SAKUGA_WEB_PORT` | `8080`，只发布在宿主机 IPv4 回环（`127.0.0.1`），映射到容器的 `8080`。页面、API 和媒体共用此端口。 |
 | `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。固定地址时必须与浏览器实际访问的协议、主机及端口一致，不要填路径。也可设置 `*` 启用下述动态模式。HTTPS 时使用 Secure 会话 Cookie。 |
-| `SAKUGA_PUBLIC_SCHEME` | 仅在 `SAKUGA_PUBLIC_ORIGIN=*` 时使用。`https`（默认）或 `http`；必须匹配浏览器访问时的协议。`http` 仅建议用于本机开发，不要用于 NAS 对外访问。 |
 | `SAKUGA_ALLOWED_ORIGINS` | 未设置或留空（默认）：在网页确认后授权精确 origin。非空：严格模式，只允许部署者指定的 origin，网页不能放宽；例如 `https://jellyfin.example.net,http://192.168.1.22:8096`。用逗号分隔，每项只填协议、主机和端口，不带路径，不支持通配符。媒体服务器部署在子路径下时，在网页填写完整服务地址。 |
 | `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。站点口令 `site.password` 和存储密钥 `storage.key` 只读挂载到运行中的容器，不参与镜像构建，也不会作为 Web 静态文件提供。 |
 | `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存 SQLite 数据（含加密的上游凭据）及站点数据，包括网页确认的 origin 授权。 |
@@ -63,7 +62,9 @@ docker compose up --build -d --wait
 
 ### 动态站点地址
 
-支持此功能的镜像可设置 `SAKUGA_PUBLIC_ORIGIN: "*"`。此模式没有预设域名，仍要求写请求的浏览器 Origin 与请求的 Host（含端口）和配置的公开协议精确匹配；不读取 `X-Forwarded-*`。反向代理需要保留原始 Host（含非默认端口）和 Origin，拒绝缺失、重复或非法的 Host，并只接收你控制的域名。保持后端仅可从可信代理访问，不要将后端 HTTP 端口对外开放。不同地址的会话不能互用。
+新版镜像只需设置 `SAKUGA_PUBLIC_ORIGIN: "*"`，即可同时接受 HTTP 和 HTTPS 入口。写请求仍须提供有效的 Origin，且其主机和端口必须匹配请求的 Host。若浏览器发送 `Sec-Fetch-Site`，它也必须为 `same-origin`。登录时根据浏览器 Origin 为 HTTPS 设置 Secure 会话 Cookie，不读取 `X-Forwarded-*`。不同主机或端口不能共用会话，已登录的写请求还必须使用登录时的协议。
+
+反向代理需要保留原始 Host（含非默认端口）和 Origin，拒绝缺失、重复或非法的 Host，并只接收你控制的域名。外部访问仍建议只开放 HTTPS；HTTP 会以明文传输站点口令和未标记 Secure 的 Cookie。若需要同时保持 HTTP 和 HTTPS 登录，请使用不同主机名（例如内网 IP 和 HTTPS 域名），因为浏览器不按协议或端口划分同名 Cookie。`v0.1.8-build.3` 仍需预先选定一个协议，不能仅靠修改配置启用混合协议。
 
 ### 上游地址与 HTTPS
 

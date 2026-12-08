@@ -305,7 +305,6 @@ final class SiteAuth {
     this._passwordMac,
     this._passwordMacKey,
     this._origin,
-    this._dynamicOriginScheme,
     this._sessionTtl,
     this._clock,
   );
@@ -320,7 +319,6 @@ final class SiteAuth {
   final List<int> _passwordMac;
   final crypto.Hmac _passwordMacKey;
   final Uri? _origin;
-  final String? _dynamicOriginScheme;
   final Duration _sessionTtl;
   final DateTime Function() _clock;
   final _sessions = <String, ({DateTime expires, Uri origin})>{};
@@ -336,7 +334,6 @@ final class SiteAuth {
   static Future<SiteAuth> fromPasswordFile({
     required String passwordFile,
     required Uri? publicOrigin,
-    String? dynamicOriginScheme,
     Duration sessionTtl = const Duration(hours: 12),
     DateTime Function()? clockForTesting,
   }) async {
@@ -349,7 +346,6 @@ final class SiteAuth {
     return fromPassword(
       password: password,
       publicOrigin: publicOrigin,
-      dynamicOriginScheme: dynamicOriginScheme,
       sessionTtl: sessionTtl,
       clockForTesting: clockForTesting,
     );
@@ -358,16 +354,10 @@ final class SiteAuth {
   static SiteAuth fromPassword({
     required String password,
     required Uri? publicOrigin,
-    String? dynamicOriginScheme,
     Duration sessionTtl = const Duration(hours: 12),
     DateTime Function()? clockForTesting,
   }) {
     try {
-      if (publicOrigin == null
-          ? dynamicOriginScheme != 'http' && dynamicOriginScheme != 'https'
-          : dynamicOriginScheme != null) {
-        throw _invalidConfiguration;
-      }
       final origin = publicOrigin == null
           ? null
           : _webOrigin(publicOrigin, originOnly: true);
@@ -386,7 +376,6 @@ final class SiteAuth {
         mac.convert(utf8.encode(password)).bytes,
         mac,
         origin,
-        dynamicOriginScheme,
         sessionTtl,
         clockForTesting ?? () => startedAt.add(elapsed.elapsed),
       );
@@ -397,7 +386,8 @@ final class SiteAuth {
 
   void validateOrigin(HttpRequest request) {
     if (const {'GET', 'HEAD', 'OPTIONS'}.contains(request.method)) return;
-    _requireSameOrigin(request);
+    final origin = _requireSameOrigin(request);
+    _requireSessionOrigin(request, origin);
   }
 
   Uri _requireSameOrigin(HttpRequest request) {
@@ -408,21 +398,35 @@ final class SiteAuth {
     if (uri == null || uri.path.isNotEmpty || uri.toString() != value) {
       throw _originError;
     }
-    final expected = _origin ?? _requestOrigin(request);
-    if (_webOrigin(uri, originOnly: true) != expected) throw _originError;
+    final origin = _webOrigin(uri, originOnly: true);
+    // The browser supplies its public scheme even when TLS terminates at a
+    // proxy. Compare host and port independently and never trust Forwarded.
+    final expected = _origin ?? _requestOrigin(request, origin.scheme);
+    if (origin != expected) throw _originError;
+    if (_origin == null) {
+      final sites = request.headers['sec-fetch-site'];
+      if (sites != null &&
+          (sites.length != 1 || sites.single != 'same-origin')) {
+        throw _originError;
+      }
+    }
     return expected;
   }
 
-  Uri _requestOrigin(HttpRequest request) {
-    // The configured scheme is the public scheme even when TLS terminates at
-    // a proxy. Never use client-supplied forwarding headers.
+  void _requireSessionOrigin(HttpRequest request, Uri origin) {
+    if (_origin != null) return;
+    final session = _sessions[sessionId(request)];
+    if (session != null && session.origin != origin) throw _originError;
+  }
+
+  Uri _requestOrigin(HttpRequest request, String scheme) {
     final hosts = request.headers[HttpHeaders.hostHeader];
     if (hosts == null ||
         hosts.length != 1 ||
         !_hostHeader.hasMatch(hosts.single)) {
       throw _originError;
     }
-    final uri = Uri.tryParse('$_dynamicOriginScheme://${hosts.single}');
+    final uri = Uri.tryParse('$scheme://${hosts.single}');
     if (uri == null) throw _originError;
     return _webOrigin(uri, originOnly: true);
   }
@@ -435,7 +439,10 @@ final class SiteAuth {
     if (id == null || !isSessionActive(id)) return null;
     if (_origin == null) {
       try {
-        if (_sessions[id]?.origin != _requestOrigin(request)) return null;
+        // Safe requests may omit Origin even behind a TLS-terminating proxy.
+        // Bind to Host here; Secure cookies and the write check protect HTTPS.
+        final origin = _sessions[id]!.origin;
+        if (origin != _requestOrigin(request, origin.scheme)) return null;
       } on SecurityException {
         return null;
       }
@@ -516,6 +523,7 @@ final class SiteAuth {
       );
     }
     final origin = _requireSameOrigin(request);
+    _requireSessionOrigin(request, origin);
     _sessions.remove(sessionId(request));
     request.response.cookies.add(
       _cookie(

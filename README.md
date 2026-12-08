@@ -76,7 +76,6 @@ services:
       SAKUGA_KEY_FILE: /run/secrets/sakuga_key
       SAKUGA_PASSWORD_FILE: /run/secrets/sakuga_password
       SAKUGA_PUBLIC_ORIGIN: "${SAKUGA_PUBLIC_ORIGIN:-http://127.0.0.1:${SAKUGA_WEB_PORT:-8080}}"
-      SAKUGA_PUBLIC_SCHEME: "${SAKUGA_PUBLIC_SCHEME:-https}"
       SAKUGA_ALLOWED_ORIGINS: "${SAKUGA_ALLOWED_ORIGINS:-}"
     secrets: [sakuga_key, sakuga_password]
     volumes:
