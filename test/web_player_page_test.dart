@@ -131,15 +131,19 @@ PlaybackSource _source(
   Duration start = Duration.zero,
   Duration offset = Duration.zero,
   bool reorder = false,
+  String? firstSubtitleLanguage,
+  String? secondSubtitleLanguage,
 }) {
   final first = SubtitleSource(
     url: '/media/$id/1.vtt',
     title: 'Same title',
+    language: firstSubtitleLanguage,
     index: 1,
   );
   final second = SubtitleSource(
     url: '/media/$id/2.vtt',
     title: 'Same title',
+    language: secondSubtitleLanguage,
     index: 2,
   );
   return PlaybackSource(
@@ -293,6 +297,41 @@ void main() {
     expect(saved.subtitleVerticalPosition, 0.2);
     expect(saved.subtitleShadowStrength, 0);
     expect(video.loaded, ['initial']);
+  });
+
+  testWidgets('subtitle Auto prefers simplified Chinese and respects Off', (
+    tester,
+  ) async {
+    PlaybackSource withChinese(String id, {int? audio, bool reorder = false}) =>
+        _source(
+          id,
+          audio: audio,
+          reorder: reorder,
+          firstSubtitleLanguage: 'zh-Hant',
+          secondSubtitleLanguage: 'zh-Hans',
+        );
+    gateway.next.add(Future.value(withChinese('initial')));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(video.subtitle?.index, 2);
+
+    gateway.next.add(
+      Future.value(withChinese('switched', audio: 2, reorder: true)),
+    );
+    await _tap(tester, _audio);
+    await _tap(tester, const ValueKey('web-audio-2'));
+    expect(video.subtitle?.url, '/media/switched/2.vtt');
+    await _tap(tester, _subtitles);
+    await _tap(tester, const ValueKey('web-subtitle-off'));
+    expect(video.subtitle, isNull);
+
+    gateway.next.add(Future.value(withChinese('audio-auto')));
+    await _tap(tester, _audio);
+    await _tap(tester, const ValueKey('web-audio-auto'));
+    expect(video.subtitle, isNull);
+    await _tap(tester, _subtitles);
+    await _tap(tester, const ValueKey('web-subtitle-auto'));
+    expect(video.subtitle?.url, '/media/audio-auto/2.vtt');
   });
 
   testWidgets(

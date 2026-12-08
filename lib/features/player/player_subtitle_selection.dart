@@ -12,7 +12,10 @@ SubtitleTrack? preferredChineseSubtitle(Iterable<SubtitleTrack> tracks) {
   var bestRank = -1;
   for (final track in tracks) {
     if (track.id == 'auto' || track.id == 'no') continue;
-    final tier = _chineseTier(track);
+    final tier = chineseSubtitleTier(
+      language: track.language,
+      title: track.title,
+    );
     if (tier == null) continue;
     final codec = track.codec?.trim().toLowerCase();
     final rank = tier * 2 + (codec == 'ass' || codec == 'ssa' ? 1 : 0);
@@ -28,9 +31,10 @@ const _traditional = 0;
 const _generic = 1;
 const _simplified = 2;
 
-int? _chineseTier(SubtitleTrack track) {
-  final language = track.language?.trim().toLowerCase().replaceAll('_', '-');
-  final parts = language?.split('-') ?? const <String>[];
+/// Scores Chinese language metadata: simplified > generic > traditional.
+int? chineseSubtitleTier({String? language, String? title}) {
+  final normalized = language?.trim().toLowerCase().replaceAll('_', '-');
+  final parts = normalized?.split('-') ?? const <String>[];
   final base = parts.isEmpty ? '' : parts.first;
   final isChinese = const {'zh', 'zho', 'chi', 'cmn'}.contains(base);
 
@@ -50,13 +54,13 @@ int? _chineseTier(SubtitleTrack track) {
     }
   }
 
-  final title = track.title ?? '';
-  if (_simplifiedTitle.hasMatch(title)) return _simplified;
-  if (_traditionalTitle.hasMatch(title)) return _traditional;
+  final label = title ?? '';
+  if (_simplifiedTitle.hasMatch(label)) return _simplified;
+  if (_traditionalTitle.hasMatch(label)) return _traditional;
   if (isChinese) return _generic;
 
   final languageMissing = const {'', 'und', 'unknown', 'zxx'}.contains(base);
-  if (languageMissing && _chineseTitle.hasMatch(title)) return _generic;
+  if (languageMissing && _chineseTitle.hasMatch(label)) return _generic;
   return null;
 }
 

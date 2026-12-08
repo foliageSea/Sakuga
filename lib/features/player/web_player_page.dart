@@ -21,6 +21,7 @@ import '../library/library_providers.dart';
 import 'player_controls.dart';
 import 'player_quality.dart';
 import 'player_route.dart';
+import 'player_subtitle_selection.dart';
 import 'player_subtitles.dart';
 import 'web_video_controller.dart';
 
@@ -75,6 +76,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   Timer? _heartbeat;
   int _generation = 0;
   SubtitleSource? _subtitle;
+  bool _subtitlesAutomatic = true;
   Future<void> _opening = Future<void>.value();
   void Function()? _cancelTimelineWait;
   int _subtitleRevision = 0;
@@ -302,7 +304,35 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
       error.code != 'network' &&
       error.code != 'timeout';
 
+  SubtitleSource? _preferredSubtitle(_ActivePlayback active) {
+    SubtitleSource? preferred;
+    var rank = -1;
+    for (final track in active.source.subtitles) {
+      final tier = chineseSubtitleTier(
+        language: track.language,
+        title: track.title,
+      );
+      if (tier != null && tier > rank) {
+        rank = tier;
+        preferred = track;
+      }
+    }
+    return preferred;
+  }
+
   void _restoreSubtitle(_ActivePlayback active, _PlaybackSnapshot snapshot) {
+    _subtitlesAutomatic = snapshot.subtitlesAutomatic;
+    if (snapshot.subtitlesAutomatic) {
+      unawaited(
+        _selectSubtitle(
+          active,
+          _preferredSubtitle(active),
+          automatic: true,
+          restore: true,
+        ),
+      );
+      return;
+    }
     if (snapshot.subtitleIndex == null) return;
     if (snapshot.mediaSourceId != null &&
         snapshot.mediaSourceId == active.source.mediaSourceId) {
@@ -538,6 +568,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     forced: active.forced,
     mediaSourceId: active.source.mediaSourceId,
     audioIndex: active.audioIndex,
+    subtitlesAutomatic: _subtitlesAutomatic,
     subtitleIndex: _subtitle?.index,
   );
 
@@ -595,6 +626,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   Future<void> _selectSubtitle(
     _ActivePlayback active,
     SubtitleSource? track, {
+    bool automatic = false,
     bool restore = false,
   }) async {
     if (_active != active ||
@@ -603,7 +635,12 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
         (!restore && _switching.value)) {
       return;
     }
-    if (!_subtitleLoading && _subtitle == track) return;
+    if (!_subtitleLoading && _subtitle == track) {
+      if (_subtitlesAutomatic != automatic) {
+        setState(() => _subtitlesAutomatic = automatic);
+      }
+      return;
+    }
     final revision = ++_subtitleRevision;
     bool current() =>
         mounted &&
@@ -616,7 +653,12 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
         track,
         context.l10n.externalSubtitle,
       );
-      if (selected && current()) setState(() => _subtitle = track);
+      if (selected && current()) {
+        setState(() {
+          _subtitle = track;
+          _subtitlesAutomatic = automatic;
+        });
+      }
     } catch (_) {
       // The DOM controller only replaces a visible track on successful load.
       if (current()) _notifySubtitleError();
@@ -739,12 +781,24 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
             controlKey: const ValueKey('web-subtitles-menu'),
             label: l.subtitles,
             icon: FLucideIcons.captions,
-            enabled: enabled && !_subtitleLoading,
+            enabled: enabled,
             choices: [
+              _WebTrackChoice(
+                key: const ValueKey('web-subtitle-auto'),
+                label: l.subtitlesAutomatic,
+                selected: _subtitlesAutomatic,
+                onSelect: () => unawaited(
+                  _selectSubtitle(
+                    active,
+                    _preferredSubtitle(active),
+                    automatic: true,
+                  ),
+                ),
+              ),
               _WebTrackChoice(
                 key: const ValueKey('web-subtitle-off'),
                 label: l.subtitlesOff,
-                selected: _subtitle == null,
+                selected: !_subtitlesAutomatic && _subtitle == null,
                 onSelect: () => unawaited(_selectSubtitle(active, null)),
               ),
               for (final (ordinal, track) in subtitles.indexed)
@@ -757,7 +811,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                     track.language,
                     '${l.subtitleTrack} ${ordinal + 1}',
                   ),
-                  selected: identical(_subtitle, track),
+                  selected: !_subtitlesAutomatic && identical(_subtitle, track),
                   onSelect: () => unawaited(_selectSubtitle(active, track)),
                 ),
             ],
@@ -970,6 +1024,7 @@ class _PlaybackSnapshot {
     this.forced = false,
     this.mediaSourceId,
     this.audioIndex,
+    this.subtitlesAutomatic = true,
     this.subtitleIndex,
   });
 
@@ -979,6 +1034,7 @@ class _PlaybackSnapshot {
   final bool forced;
   final String? mediaSourceId;
   final int? audioIndex;
+  final bool subtitlesAutomatic;
   final int? subtitleIndex;
 
   _PlaybackSnapshot forceHls() => _PlaybackSnapshot(
@@ -988,6 +1044,7 @@ class _PlaybackSnapshot {
     forced: true,
     mediaSourceId: mediaSourceId,
     audioIndex: audioIndex,
+    subtitlesAutomatic: subtitlesAutomatic,
     subtitleIndex: subtitleIndex,
   );
 
@@ -997,6 +1054,7 @@ class _PlaybackSnapshot {
     quality: quality,
     mediaSourceId: mediaSourceId,
     audioIndex: audioIndex,
+    subtitlesAutomatic: subtitlesAutomatic,
     subtitleIndex: subtitleIndex,
   );
 
@@ -1006,6 +1064,7 @@ class _PlaybackSnapshot {
     quality: quality,
     mediaSourceId: mediaSourceId,
     audioIndex: index,
+    subtitlesAutomatic: subtitlesAutomatic,
     subtitleIndex: subtitleIndex,
   );
 }
