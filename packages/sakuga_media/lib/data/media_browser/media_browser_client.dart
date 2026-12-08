@@ -1137,10 +1137,13 @@ abstract class MediaBrowserClient implements MediaServerClient {
     caseSensitive: false,
   );
 
-  static String? _browserSubtitleFormat(Object? codec) =>
+  String? _browserSubtitleFormat(Object? codec) =>
       switch (codec?.toString().toLowerCase()) {
         'vtt' || 'webvtt' => 'vtt',
         'srt' || 'subrip' => 'srt',
+        // Jellyfin can extract and convert these tracks to WebVTT. Never
+        // hand the raw ASS/SSA stream to the browser's HTML text track.
+        'ass' || 'ssa' when !emby => 'vtt',
         _ => null,
       };
 
@@ -1192,7 +1195,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
     return subtitles;
   }
 
-  static const _browserDeviceProfile = <String, dynamic>{
+  Map<String, dynamic> get _browserDeviceProfile => <String, dynamic>{
     'Name': 'Sakuga-Web',
     'DirectPlayProfiles': [
       {
@@ -1217,6 +1220,10 @@ abstract class MediaBrowserClient implements MediaServerClient {
     'SubtitleProfiles': [
       {'Format': 'vtt', 'Method': 'External'},
       {'Format': 'srt', 'Method': 'External'},
+      if (!emby) ...[
+        {'Format': 'ass', 'Method': 'External'},
+        {'Format': 'ssa', 'Method': 'External'},
+      ],
     ],
   };
 

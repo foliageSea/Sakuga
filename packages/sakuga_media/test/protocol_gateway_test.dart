@@ -123,6 +123,10 @@ void main() {
           expect(profile['SubtitleProfiles'], [
             {'Format': 'vtt', 'Method': 'External'},
             {'Format': 'srt', 'Method': 'External'},
+            if (type == MediaServerType.jellyfin) ...[
+              {'Format': 'ass', 'Method': 'External'},
+              {'Format': 'ssa', 'Method': 'External'},
+            ],
           ]);
         },
       );
@@ -420,7 +424,7 @@ void main() {
       }
 
       test(
-        'returns external VTT and SRT, synthesizing missing delivery URLs',
+        'returns browser text tracks and requests WebVTT for Jellyfin ASS/SSA',
         () async {
           final adapter = _Adapter(
             (_) => {
@@ -465,7 +469,28 @@ void main() {
                       'Codec': 'ass',
                       'Index': 5,
                       'IsExternal': true,
-                      'DeliveryUrl': '/Videos/item/unsupported.ass',
+                      'DeliveryUrl': '/Videos/item/original.ass',
+                    },
+                    {
+                      'Type': 'Subtitle',
+                      'Codec': 'ssa',
+                      'Index': 8,
+                      'IsExternal': false,
+                      'SupportsExternalStream': true,
+                      'Language': 'chi',
+                      'DisplayTitle': 'Simplified - Chinese - SSA',
+                    },
+                    {
+                      'Type': 'Subtitle',
+                      'Codec': 'pgssub',
+                      'Index': 9,
+                      'SupportsExternalStream': true,
+                    },
+                    {
+                      'Type': 'Subtitle',
+                      'Codec': 'ass',
+                      'Index': 10,
+                      'SupportsExternalStream': false,
                     },
                     {
                       'Type': 'Subtitle',
@@ -494,7 +519,29 @@ void main() {
           );
           final playback = await client(adapter.dio)
               .playbackSource('user', 'item');
-          final [vtt, srt] = playback.subtitles;
+          final jellyfin = type == MediaServerType.jellyfin;
+          expect(playback.subtitles.map((track) => track.index), [
+            2,
+            3,
+            if (jellyfin) ...[5, 8],
+          ]);
+          final [vtt, srt, ...converted] = playback.subtitles;
+          for (final track in converted) {
+            final url = Uri.parse(track.url);
+            expect(
+              url.path,
+              endsWith(
+                '/Videos/item/mp4/Subtitles/${track.index}/0/Stream.vtt',
+              ),
+            );
+            expect(url.queryParameters['CopyTimestamps'], 'true');
+          }
+          if (jellyfin) {
+            expect(converted.first.embedded, isFalse);
+            expect(converted.last.embedded, isTrue);
+            expect(converted.last.title, 'Simplified - Chinese - SSA');
+            expect(converted.last.language, 'chi');
+          }
           expect(
             Uri.parse(vtt.url).path,
             endsWith('/Videos/item/negotiated.vtt'),

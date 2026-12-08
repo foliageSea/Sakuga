@@ -83,6 +83,17 @@ Map<String, Object?> _negotiated(
           'DeliveryUrl':
               '/Videos/movie/source/Subtitles/7/0/Stream.vtt?api_key=$secret',
         },
+        {
+          'Type': 'Subtitle',
+          'Codec': 'ass',
+          'Index': 8,
+          'IsExternal': false,
+          'SupportsExternalStream': true,
+          'DeliveryMethod': 'External',
+          'DisplayTitle': 'Simplified - Chinese - ASS',
+          'Language': 'chi',
+          'DeliveryUrl': '/Videos/movie/source/Subtitles/8/0/Stream.ass',
+        },
       ],
       'TranscodingSubProtocol': 'hls',
       'TranscodingUrl':
@@ -967,8 +978,22 @@ void main() {
       expect(reply.raw, isNot(contains('selected-session')));
       expect(reply.raw, isNot(contains('/Videos/')));
       final subtitles = (play['subtitles'] as List).cast<Map>();
-      expect(subtitles.map((track) => track['index']), [4, 7]);
-      expect(subtitles.map((track) => track['embedded']), [true, false]);
+      expect(subtitles.map((track) => track['index']), [4, 7, if (!emby) 8]);
+      expect(subtitles.map((track) => track['embedded']), [
+        true,
+        false,
+        if (!emby) true,
+      ]);
+      if (!emby) {
+        final converted = subtitles.last;
+        expect(converted['title'], 'Simplified - Chinese - ASS');
+        expect(converted['language'], 'chi');
+        final convertedUrl = converted['url'] as String;
+        expect(convertedUrl, startsWith('/media/'));
+        final vtt = await app.call('GET', convertedUrl);
+        expect(vtt.status, 200, reason: vtt.raw);
+        expect(vtt.raw, contains('中文字幕'));
+      }
       final url = subtitles.first['url'] as String;
       expect(url, startsWith('/media/'));
       expect((await app.call('GET', url)).raw, contains('Hello'));
@@ -1655,6 +1680,17 @@ class Fixture {
           response.write(
             '#EXTM3U\n#EXTINF:4,\nsegment.ts?api_key=$secret\n#EXT-X-ENDLIST\n',
           );
+        case '/Videos/movie/source/Subtitles/8/0/Stream.vtt':
+          if (q['CopyTimestamps'] != 'true') {
+            response.statusCode = 400;
+          } else {
+            response.headers.contentType = ContentType(
+              'text',
+              'vtt',
+              charset: 'utf-8',
+            );
+            response.write('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n中文字幕\n');
+          }
         case '/Videos/movie/source/Subtitles/4/0/Stream.vtt':
         case '/Videos/movie/source/Subtitles/7/0/Stream.vtt':
           response.headers.contentType = ContentType('text', 'vtt');
