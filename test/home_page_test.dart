@@ -959,6 +959,7 @@ void main() {
 
   for (final (layout, windowSize, hasTitleBar) in [
     ('wide desktop', const Size(1920, 600), true),
+    ('wide without window controls', const Size(1920, 600), false),
     ('narrow desktop', const Size(480, 560), true),
     ('phone', const Size(390, 560), false),
   ]) {
@@ -1081,12 +1082,17 @@ void main() {
           homeScrim.height,
           tester.widget<BannerChromeScrim>(scrim).inset * 2.5,
         );
-        expect(homeScrim.top, 0);
-        expect(homeScrim.left, tester.getRect(homeArt).left);
-        expect(homeScrim.right, tester.getRect(homeArt).right);
-        expect(tester.getRect(page).top, 0);
         final titleBar = find.byType(DesktopTitleBar);
         final header = find.byKey(const ValueKey('mobile-header'));
+        final chrome = hasTitleBar
+            ? titleBar
+            : mobile
+            ? header
+            : find.byKey(const ValueKey('desktop-home-header'));
+        expect(homeScrim.top, tester.getRect(chrome).top);
+        expect(homeScrim.left, tester.getRect(homeArt).left);
+        expect(homeScrim.right, tester.getRect(homeArt).right);
+        expect(tester.getRect(page).top, tester.getRect(chrome).top);
         expect(titleBar, hasTitleBar ? findsOneWidget : findsNothing);
         if (hasTitleBar) {
           final bar = tester.getRect(titleBar);
@@ -1133,7 +1139,8 @@ void main() {
             matching: find.byType(ShaderMask),
           );
           expect(tester.getRect(mask).bottom, greaterThan(banner.bottom));
-          expect(banner.left, sidebar.right);
+          expect(banner.left, tester.getRect(chrome).left);
+          expect(banner.left, closeTo(sidebar.right, 1));
           expect(banner.right, windowSize.width);
           final inset = banner.deflate(32);
           for (final title in ['Continue watching', 'Recently added']) {
@@ -1152,36 +1159,40 @@ void main() {
           }
           expect(
             find.descendant(
-              of: find.byType(DesktopTitleBar),
+              of: hasTitleBar
+                  ? titleBar
+                  : find.byKey(const ValueKey('desktop-home-header')),
               matching: find.byKey(const ValueKey('home-refresh')),
             ),
             findsOneWidget,
           );
-          expect(find.text('Home'), findsNothing);
-          expect(sidebar.top, 0);
-          final bar = tester.getRect(titleBar);
-          final macClose = find.byKey(const ValueKey('mac-close'));
-          final closeButton = tester.getRect(macClose);
-          final minimizeButton = tester.getRect(
-            find.byKey(const ValueKey('mac-minimize')),
-          );
-          final maximizeButton = tester.getRect(
-            find.byKey(const ValueKey('mac-maximize')),
-          );
-          expect(
-            closeButton.left - sidebar.left,
-            sidebar.right - maximizeButton.right,
-          );
-          expect(
-            minimizeButton.center.dx - closeButton.center.dx,
-            maximizeButton.center.dx - minimizeButton.center.dx,
-          );
-          expect(closeButton.center.dy, bar.center.dy);
-          expect(macClose.hitTestable(), findsOneWidget);
-          expect(
-            tester.getTopLeft(find.byKey(const ValueKey('sidebar-logo'))).dy,
-            greaterThan(bar.bottom),
-          );
+          if (hasTitleBar) {
+            expect(find.text('Home'), findsNothing);
+            expect(sidebar.top, 0);
+            final bar = tester.getRect(titleBar);
+            final macClose = find.byKey(const ValueKey('mac-close'));
+            final closeButton = tester.getRect(macClose);
+            final minimizeButton = tester.getRect(
+              find.byKey(const ValueKey('mac-minimize')),
+            );
+            final maximizeButton = tester.getRect(
+              find.byKey(const ValueKey('mac-maximize')),
+            );
+            expect(
+              closeButton.left - sidebar.left,
+              sidebar.right - maximizeButton.right,
+            );
+            expect(
+              minimizeButton.center.dx - closeButton.center.dx,
+              maximizeButton.center.dx - minimizeButton.center.dx,
+            );
+            expect(closeButton.center.dy, bar.center.dy);
+            expect(macClose.hitTestable(), findsOneWidget);
+            expect(
+              tester.getTopLeft(find.byKey(const ValueKey('sidebar-logo'))).dy,
+              greaterThan(bar.bottom),
+            );
+          }
         }
         expect(find.byKey(const ValueKey('home-refresh')), findsOneWidget);
 

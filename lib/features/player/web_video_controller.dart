@@ -26,6 +26,13 @@ extension type _Hls._(JSObject _) implements JSObject {
   external void destroy();
 }
 
+typedef WebSubtitleStyle = ({
+  double fontSize,
+  double backgroundOpacity,
+  double verticalPosition,
+  double shadowStrength,
+});
+
 /// Browser media element with the control contract shared by the native UI.
 class WebVideoController extends PlayerControlsController {
   WebVideoController() {
@@ -65,11 +72,16 @@ class WebVideoController extends PlayerControlsController {
     _listen(web.document, 'fullscreenchange', (_) => _updateFullscreen());
   }
 
+  static int _nextCaptionId = 0;
   final video = web.HTMLVideoElement();
+  final _captionId = 'sakuga-web-captions-${_nextCaptionId++}';
+  final _captionStylesheet = web.HTMLStyleElement();
+  WebSubtitleStyle? _subtitleStyle;
   final fullscreenState = ValueNotifier(false);
   final _listeners = <(web.EventTarget, String, JSFunction)>[];
   _Hls? _hls;
   web.HTMLTrackElement? _subtitle;
+  final _positionedCues = <web.VTTCue>{};
   void Function()? _cancelSubtitle;
   int _revision = 0;
   bool _opened = false;
@@ -105,6 +117,63 @@ class WebVideoController extends PlayerControlsController {
   void attach(web.HTMLElement host) {
     host.style.pointerEvents = 'none';
     host.appendChild(video);
+    host.appendChild(_captionStylesheet);
+  }
+
+  void setSubtitleStyle(WebSubtitleStyle style) {
+    if (_subtitleStyle == style) return;
+    final reposition =
+        _subtitleStyle?.verticalPosition != style.verticalPosition;
+    _subtitleStyle = style;
+    video.classList.add(_captionId);
+    final shadow = style.shadowStrength;
+    final textShadow = shadow == 0
+        ? 'none'
+        : '0 0 ${4 * shadow}px rgba(0, 0, 0, ${0.2 + 0.8 * shadow})';
+    _captionStylesheet.textContent =
+        '''
+      .$_captionId::cue {
+        font-size: ${style.fontSize}px;
+        background-color: rgba(0, 0, 0, ${style.backgroundOpacity});
+        text-shadow: $textShadow;
+      }
+    ''';
+    if (_subtitle case final element? when reposition) {
+      final track = element.track;
+      if (_positionCues(track) && track.mode == 'showing') {
+        // The browser can cache the layout of active cues (even while paused).
+        // Refresh their display without unloading the track or seeking video.
+        track.mode = 'hidden';
+        track.mode = 'showing';
+      }
+    }
+  }
+
+  bool _positionCues(web.TextTrack track) {
+    final style = _subtitleStyle;
+    final cues = track.cues;
+    if (style == null || cues == null) return false;
+    var changed = false;
+    for (var i = 0; i < cues.length; i++) {
+      final cue = cues.getProperty<web.VTTCue>(i.toJS);
+      // Keep authored positioning (including vertical writing and regions).
+      if (cue.vertical.isNotEmpty || cue.region != null) continue;
+      final line = cue.line;
+      final automatic =
+          line.isA<JSString>() && (line as JSString).toDart == 'auto';
+      if (!automatic && !_positionedCues.contains(cue)) continue;
+      changed = true;
+      _positionedCues.add(cue);
+      cue
+        ..snapToLines = false
+        ..line = (style.verticalPosition * 100).toJS
+        ..lineAlign = switch (style.verticalPosition) {
+          0 => 'start',
+          1 => 'end',
+          _ => 'center',
+        };
+    }
+    return changed;
   }
 
   void _listen(
@@ -238,6 +307,7 @@ class WebVideoController extends PlayerControlsController {
     _cancelSubtitle?.call();
     _subtitle?.remove();
     _subtitle = null;
+    _positionedCues.clear();
   }
 
   /// Keep any playing subtitle until its replacement has actually loaded.
@@ -270,6 +340,8 @@ class WebVideoController extends PlayerControlsController {
       if (success) {
         _subtitle?.remove();
         _subtitle = track;
+        _positionedCues.clear();
+        _positionCues(track.track);
         track.track.mode = 'showing';
         result.complete(true);
       } else {
@@ -386,6 +458,7 @@ class WebVideoController extends PlayerControlsController {
     _listeners.clear();
     unload();
     video.remove();
+    _captionStylesheet.remove();
     fullscreenState.dispose();
     super.dispose();
   }

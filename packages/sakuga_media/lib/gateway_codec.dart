@@ -27,6 +27,7 @@ abstract final class GatewayCodec {
   static Map<String, Object?> encodeItem(
     MediaItem value, {
     required String? Function(MediaImageResource) artworkUrl,
+    String? Function(MediaImageResource)? bannerArtworkUrl,
   }) => {
     'id': value.id,
     'name': value.name,
@@ -51,9 +52,17 @@ abstract final class GatewayCodec {
     'runtimeMs': value.runtime?.inMilliseconds,
     'childCount': value.childCount,
     'recursiveItemCount': value.recursiveItemCount,
-    'poster': _encodeImage(value.poster, artworkUrl),
+    'poster': _encodeImage(
+      value.poster,
+      artworkUrl,
+      largeArtworkUrl: value.backdrop == null ? bannerArtworkUrl : null,
+    ),
     'seriesPoster': _encodeImage(value.seriesPoster, artworkUrl),
-    'backdrop': _encodeImage(value.backdrop, artworkUrl),
+    'backdrop': _encodeImage(
+      value.backdrop,
+      artworkUrl,
+      largeArtworkUrl: bannerArtworkUrl,
+    ),
     'logo': _encodeImage(value.logo, artworkUrl),
   };
 
@@ -129,19 +138,31 @@ abstract final class GatewayCodec {
 
   static Map<String, String>? _encodeImage(
     MediaImageResource? artwork,
-    String? Function(MediaImageResource) artworkUrl,
-  ) {
-    final url = artwork == null ? null : artworkUrl(artwork);
+    String? Function(MediaImageResource) artworkUrl, {
+    String? Function(MediaImageResource)? largeArtworkUrl,
+  }) {
+    if (artwork == null) return null;
+    final url = artworkUrl(artwork);
     if (url == null) return null;
+    final large = largeArtworkUrl?.call(artwork);
     // Native cache keys may contain an upstream URL or a credential.
-    return {'url': mediaPath(url), 'cacheKey': url};
+    return {
+      'url': mediaPath(url),
+      'cacheKey': url,
+      if (large != null && large != url) 'largeUrl': mediaPath(large),
+    };
   }
 
   static MediaImageResource? _decodeImage(Object? value) {
     if (value == null) return null;
     final json = value as Map<String, dynamic>;
     final url = mediaPath(json['url'] as String);
-    return MediaImageResource(urlTemplate: url, cacheKey: url);
+    final large = json['largeUrl'] as String?;
+    return MediaImageResource(
+      urlTemplate: url,
+      cacheKey: url,
+      largeUrl: large == null ? null : mediaPath(large),
+    );
   }
 
   /// Only resource addresses below the gateway's reserved media route can

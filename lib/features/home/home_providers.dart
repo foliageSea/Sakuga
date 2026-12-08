@@ -134,10 +134,7 @@ PosterBackground? watchHomePosterBackground(WidgetRef ref) {
   final items = ref.watch(randomItemsProvider).value;
   if (items == null || items.isEmpty) return null;
   final index = ref.watch(homeCarouselIndexProvider).clamp(0, items.length - 1);
-  final url = items[index].poster?.url();
-  if (url == null) return null;
-  return PosterBackground(
-    url: url,
-    headers: items[index].poster?.headers ?? const {},
-  );
+  final artwork = items[index].poster ?? items[index].backdrop;
+  if (artwork == null) return null;
+  return PosterBackground(url: artwork.url(), headers: artwork.headers);
 }

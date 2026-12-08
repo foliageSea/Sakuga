@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -118,6 +119,73 @@ void main() {
       expect(controller.position, const Duration(seconds: 5));
     },
   );
+
+  test('WebVTT styling follows settings and newly selected tracks', () async {
+    final controller = WebVideoController();
+    final other = WebVideoController();
+    addTearDown(controller.dispose);
+    addTearDown(other.dispose);
+    final host = web.HTMLDivElement();
+    web.document.body!.appendChild(host);
+    addTearDown(() => host.remove());
+    controller.attach(host);
+    const style = (
+      fontSize: 48.0,
+      backgroundOpacity: 0.25,
+      verticalPosition: 0.2,
+      shadowStrength: 0.0,
+    );
+    controller.setSubtitleStyle(style);
+    void checkStylesheet() {
+      final sheet = host.querySelector('style') as web.HTMLStyleElement;
+      final rule = (sheet.sheet as web.CSSStyleSheet).cssRules.item(
+        0,
+      ) as web.CSSStyleRule;
+      final videoSelector = rule.selectorText.split('::cue').first;
+      expect(controller.video.matches(videoSelector), isTrue);
+      expect(other.video.matches(videoSelector), isFalse);
+      final declaration = rule.style as web.CSSStyleDeclaration;
+      expect(declaration.fontSize, '48px');
+      expect(declaration.backgroundColor, 'rgba(0, 0, 0, 0.25)');
+      expect(declaration.textShadow, 'none');
+    }
+
+    checkStylesheet();
+
+    Future<web.VTTCue> select(String url) async {
+      final selecting = controller.selectSubtitle(SubtitleSource(url: url), '');
+      final element = controller.video.querySelector(
+        'track[src="$url"]',
+      ) as web.HTMLTrackElement;
+      final automatic = web.VTTCue(0, 10, 'Automatic');
+      final authored = web.VTTCue(0, 10, 'Authored')..line = 3.toJS;
+      element.track
+        ..addCue(automatic)
+        ..addCue(authored);
+      element.dispatchEvent(web.Event('load'));
+      expect(await selecting, isTrue);
+      expect(element.track.mode, 'showing');
+      expect(authored.snapToLines, isTrue);
+      expect((authored.line as JSNumber).toDartDouble, 3);
+      return automatic;
+    }
+
+    final cue = await select('/media/a/sub.vtt');
+    expect(cue.snapToLines, isFalse);
+    expect((cue.line as JSNumber).toDartDouble, 20);
+    controller.setSubtitleStyle((
+      fontSize: style.fontSize,
+      backgroundOpacity: style.backgroundOpacity,
+      verticalPosition: 1,
+      shadowStrength: style.shadowStrength,
+    ));
+    expect((cue.line as JSNumber).toDartDouble, 100);
+    expect(cue.lineAlign, 'end');
+    controller.unload();
+    final next = await select('/media/b/sub.vtt');
+    expect((next.line as JSNumber).toDartDouble, 100);
+    checkStylesheet();
+  });
 
   test(
     'subtitles confirm DOM load and retain the visible track on error',

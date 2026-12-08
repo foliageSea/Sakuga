@@ -112,6 +112,29 @@ void main() {
     );
   });
 
+  test('banner artwork uses the larger opaque URL only when requested', () {
+    final item = GatewayCodec.encodeItem(
+      const MediaItem(
+        id: 'movie',
+        name: 'Movie',
+        type: MediaType.movie,
+        backdrop: MediaImageResource(
+          urlTemplate: 'http://upstream.invalid/secret?maxWidth={width}',
+          cacheKey: 'secret',
+        ),
+      ),
+      artworkUrl: (_) => '/media/artwork/thumb',
+      bannerArtworkUrl: (_) => '/media/artwork/banner',
+    );
+    expect(jsonEncode(item), isNot(contains('secret')));
+    final backdrop = GatewayCodec.decodeItem(item).backdrop!;
+    expect(backdrop.url(), '/media/artwork/thumb');
+    expect(backdrop.url(width: 1280), '/media/artwork/banner');
+    expect(backdrop.url(width: 1920), '/media/artwork/banner');
+    (item['backdrop'] as Map)['largeUrl'] = 'https://upstream.invalid/image';
+    expect(() => GatewayCodec.decodeItem(item), throwsFormatException);
+  });
+
   test(
     'playback exposes only same-origin resources and increments event sequence',
     () async {

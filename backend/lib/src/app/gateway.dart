@@ -274,20 +274,32 @@ class Gateway {
       _directory.checkCurrent(server);
     }
 
-    String? artwork(MediaImageResource image) => _resources.registerImage(
-      owner: owner,
-      profile: server.profile,
-      image: image,
-    );
-    Object encode(MediaItem item) =>
-        GatewayCodec.encodeItem(item, artworkUrl: artwork);
-    Future<Response> multiple(List<MediaItem> items) async {
+    String? artwork(MediaImageResource image, {int width = 600}) =>
+        _resources.registerImage(
+          owner: owner,
+          profile: server.profile,
+          image: image,
+          width: width,
+        );
+    Object encode(MediaItem item, {bool banner = false}) =>
+        GatewayCodec.encodeItem(
+          item,
+          artworkUrl: artwork,
+          bannerArtworkUrl: banner
+              ? (image) => artwork(image, width: 1920)
+              : null,
+        );
+    Future<Response> multiple(
+      List<MediaItem> items, {
+      bool banner = false,
+    }) async {
       final pending = items.isEmpty
           ? <String, ProgressEntry>{}
           : await _progress.entries(server);
       fence();
       return _restResponse(200, [
-        for (final item in items) encode(pending[item.id]?.apply(item) ?? item),
+        for (final item in items)
+          encode(pending[item.id]?.apply(item) ?? item, banner: banner),
       ]);
     }
 
@@ -377,7 +389,10 @@ class Gateway {
         final item = await client.item(user, id);
         final pending = await _progress.entry(server, id);
         fence();
-        return _restResponse(200, encode(pending?.apply(item) ?? item));
+        return _restResponse(
+          200,
+          encode(pending?.apply(item) ?? item, banner: true),
+        );
       case ['series', final id, 'seasons']:
         return multiple(await client.seasons(user, identifier(id)));
       case ['series', final id, 'episodes']:
@@ -392,7 +407,10 @@ class Gateway {
       case ['latest']:
         return multiple(await client.latest(user, limit: query.limit(12)));
       case ['random']:
-        return multiple(await client.randomItems(user, limit: query.limit(8)));
+        return multiple(
+          await client.randomItems(user, limit: query.limit(8)),
+          banner: true,
+        );
       case ['search']:
         final term = query.string('term')?.trim();
         if (term == null || term.isEmpty) return _restResponse(200, []);

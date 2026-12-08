@@ -119,7 +119,7 @@ class AppShell extends ConsumerWidget {
           final immersiveMobile =
               immersiveRoute != null && mobile && backLocation == null;
           final overlayHeader =
-              immersiveMobile || (detailSpec != null && !showTitleBar);
+              immersiveMobile || (immersiveRoute != null && !showTitleBar);
           final titleBarInset = immersiveDesktop ? DesktopTitleBar.height : 0.0;
           final refreshHomeButton = FButton.icon(
             key: const ValueKey('home-refresh'),
@@ -261,7 +261,11 @@ class AppShell extends ConsumerWidget {
                 final pad = pagePadding(headerContext);
                 return FHeader(
                   key: ValueKey(
-                    mobile ? 'mobile-header' : 'desktop-detail-header',
+                    mobile
+                        ? 'mobile-header'
+                        : isHomeRoute
+                        ? 'desktop-home-header'
+                        : 'desktop-detail-header',
                   ),
                   style: .delta(
                     padding: .value(EdgeInsets.fromLTRB(pad, 8, pad, 10)),
@@ -271,7 +275,7 @@ class AppShell extends ConsumerWidget {
                       : detailHeading ??
                             _HeaderTitle(labels[shell.currentIndex]),
                   suffixes: [
-                    if (mobile && isHomeRoute && !library)
+                    if (isHomeRoute && !library)
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 160),
                         child: const LibraryServerAction(compact: true),
@@ -480,7 +484,7 @@ class AppShell extends ConsumerWidget {
                                       keepImmersiveLayout: mobileLibrary,
                                       header: overlayHeader
                                           ? ImmersiveChrome(
-                                              route: immersiveRoute!,
+                                              route: immersiveRoute,
                                               overArtworkTheme:
                                                   overArtworkTheme,
                                               // FHeader already applies the top safe area.

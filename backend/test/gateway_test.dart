@@ -862,6 +862,32 @@ void main() {
     },
   );
 
+  test('carousel and detail expose large artwork without enlarging library thumbnails', () async {
+    await app.login();
+    final id = await app.addServer();
+    final featured = (await app.api('GET', 'servers/$id/random')).json as List;
+    final detail =
+        (await app.api('GET', 'servers/$id/items/movie')).json as Map;
+    final library =
+        (await app.api('GET', 'servers/$id/libraries/lib/items')).json as Map;
+    final thumbnail =
+        ((library['items'] as List).single as Map)['poster'] as Map;
+    expect(thumbnail['largeUrl'], isNull);
+    final fallback = ((featured.first as Map)['poster'] as Map);
+    final banner = (detail['backdrop'] as Map);
+    expect(fallback['url'], thumbnail['url']);
+    expect((detail['poster'] as Map)['largeUrl'], isNull);
+    expect(fallback['largeUrl'], startsWith('/media/'));
+    expect(banner['largeUrl'], startsWith('/media/'));
+    for (final artwork in [fallback, banner]) {
+      for (final (key, width) in [('url', 600), ('largeUrl', 1920)]) {
+        final response = await app.call('GET', artwork[key] as String);
+        expect(response.status, 200, reason: response.raw);
+        expect(response.raw, 'GIF89a$width');
+      }
+    }
+  });
+
   test('browser-profile playback, isolated resources, ordered progress and durable resume', () async {
     await app.login();
     final id = await app.addServer();
@@ -1581,8 +1607,20 @@ class Fixture {
               {'Id': 'lib', 'Name': 'Movies', 'CollectionType': 'movies'},
             ],
           });
+        case '/Items':
+          json({
+            'Items': [movie],
+            'TotalRecordCount': 1,
+          });
         case '/Items/movie':
-          json(movie);
+          json({
+            ...movie,
+            'BackdropImageTags': ['backdrop'],
+          });
+        case '/Items/movie/Images/Primary':
+        case '/Items/movie/Images/Backdrop/0':
+          response.headers.contentType = ContentType('image', 'gif');
+          response.write('GIF89a${q['maxWidth']}');
         case '/Items/failure':
           json({'private': 'UPSTREAM_BODY_MARKER'}, status: 503);
         case '/Users/viewer/Items/Resume':

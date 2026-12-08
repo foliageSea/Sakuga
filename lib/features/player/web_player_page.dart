@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:web/web.dart' as web;
 
+import '../../core/settings/settings.dart';
 import '../../data/gateway/gateway_api.dart';
 import '../../data/gateway/gateway_client.dart';
 import '../../data/media_server/media_models.dart';
@@ -40,6 +41,14 @@ final _refreshPlaybackProvider = Provider((ref) {
     ref.invalidate(seriesSeasonsProvider);
   };
 });
+
+// Only reapply cue appearance when a subtitle setting changes.
+WebSubtitleStyle _subtitleStyle(AppSettings settings) => (
+  fontSize: settings.subtitleFontSize,
+  backgroundOpacity: settings.subtitleBackgroundOpacity,
+  verticalPosition: settings.subtitleVerticalPosition,
+  shadowStrength: settings.subtitleShadowStrength,
+);
 
 /// Web player shares the Flutter controls, but delegates all media to <video>.
 class PlayerPage extends ConsumerStatefulWidget {
@@ -82,6 +91,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     WidgetsBinding.instance.addObserver(this);
     _itemId = ValueNotifier(widget.itemId);
     _refreshPlayback = ref.read(_refreshPlaybackProvider);
+    _controller.setSubtitleStyle(_subtitleStyle(ref.read(settingsProvider)));
     _controller.addListener(_onVideoChanged);
     _heartbeat = Timer.periodic(const Duration(seconds: 12), (_) {
       final active = _active;
@@ -764,6 +774,9 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    ref.listen(settingsProvider.select(_subtitleStyle), (_, style) {
+      _controller.setSubtitleStyle(style);
+    });
     ref.listen(activeServerProvider.select((server) => server?.id), (
       previous,
       next,
@@ -795,7 +808,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 onExitFullscreen: _controller.exitFullscreen,
                 fullscreen: _controller.fullscreen,
                 fullscreenAvailable: _controller.supportsFullscreen,
-                subtitleStyleAvailable: false,
                 gesturesEnabled: !_loading && !_failed,
                 playbackEnabled: _active != null && !_loading && !_failed,
                 keepVisibleWhilePaused: true,

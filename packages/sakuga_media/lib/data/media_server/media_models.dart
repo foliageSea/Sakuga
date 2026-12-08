@@ -28,12 +28,20 @@ class MediaImageResource {
     required this.urlTemplate,
     required this.cacheKey,
     this.headers = const {},
+    this.largeUrl,
   });
   final String urlTemplate;
   final String cacheKey;
   final Map<String, String> headers;
+
+  /// Optional pre-sized large variant, e.g. an opaque gateway banner URL.
+  final String? largeUrl;
+
   String url({int width = 600}) =>
-      urlTemplate.replaceAll('{width}', width.toString());
+      (width > 600 ? largeUrl ?? urlTemplate : urlTemplate).replaceAll(
+        '{width}',
+        width.toString(),
+      );
 }
 
 class MediaPerson {

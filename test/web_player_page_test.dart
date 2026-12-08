@@ -17,6 +17,7 @@ import 'package:sakuga/data/media_server/playback_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/features/library/library_providers.dart';
 import 'package:sakuga/features/player/player_controls.dart';
+import 'package:sakuga/features/player/player_slider.dart';
 import 'package:sakuga/features/player/web_player_page.dart';
 import 'package:sakuga/features/player/web_video_controller.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
@@ -35,6 +36,13 @@ const _subtitles = ValueKey('web-subtitles-menu');
 class _Video extends WebVideoController {
   final loaded = <String>[];
   SubtitleSource? subtitle;
+  final subtitleStyles = <WebSubtitleStyle>[];
+  @override
+  void setSubtitleStyle(WebSubtitleStyle style) {
+    super.setSubtitleStyle(style);
+    subtitleStyles.add(style);
+  }
+
   Duration currentTime = Duration.zero;
   bool isPlaying = false;
   @override
@@ -165,6 +173,7 @@ void main() {
   late _Gateway gateway;
   late _Video video;
   late ProviderContainer container;
+  late MemorySettings settings;
   setUp(() {
     final api = GatewayApi(
       client: MockClient((_) async => throw StateError('Unexpected request')),
@@ -173,10 +182,12 @@ void main() {
     addTearDown(api.close);
     gateway = _Gateway(api);
     video = _Video();
+    settings = MemorySettings()
+      ..value = const AppSettings(subtitleFontSize: 41);
     container = ProviderContainer(
       overrides: [
-        settingsRepositoryProvider.overrideWithValue(MemorySettings()),
-        initialSettingsProvider.overrideWithValue(const AppSettings()),
+        settingsRepositoryProvider.overrideWithValue(settings),
+        initialSettingsProvider.overrideWithValue(settings.value),
         activeServerProvider.overrideWithValue(_server),
         libraryViewsProvider.overrideWith(
           (_) async =>
@@ -207,6 +218,47 @@ void main() {
       home: PlayerPage(itemId: item, createController: () => video),
     ),
   );
+
+  testWidgets('Web subtitle dialog applies and saves all four settings', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    gateway.next.add(Future.value(_source('initial')));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(video.subtitleStyles.single.fontSize, 41);
+
+    await _tap(tester, const ValueKey('player-subtitle-style'));
+    expect(find.text('Subtitle style'), findsOneWidget);
+    for (final (name, value) in [
+      ('font-size', 2 / 3),
+      ('background-opacity', 0.25),
+      ('vertical-position', 0.2),
+      ('shadow-strength', 0.0),
+    ]) {
+      final slider = tester.widget<PlayerSlider>(
+        find.byKey(ValueKey('subtitle-$name')),
+      );
+      slider.onChange(value);
+      slider.onEnd!(value);
+      await tester.pumpAndSettle();
+    }
+    expect(video.subtitleStyles.last, (
+      fontSize: 48.0,
+      backgroundOpacity: 0.25,
+      verticalPosition: 0.2,
+      shadowStrength: 0.0,
+    ));
+    final saved = await settings.load();
+    expect(saved.subtitleFontSize, 48);
+    expect(saved.subtitleBackgroundOpacity, 0.25);
+    expect(saved.subtitleVerticalPosition, 0.2);
+    expect(saved.subtitleShadowStrength, 0);
+    expect(video.loaded, ['initial']);
+  });
 
   testWidgets(
     'switch preserves paused state, same-source subtitle and position; Auto omits audio',
