@@ -34,6 +34,9 @@ migrate_working_dir/
 /dist/
 /coverage/
 
+# Local Web development credentials, database, and build output
+/.sakuga-web-dev/
+
 # Local visual snapshots from ad-hoc golden renders
 /test/visual/
 

@@ -55,7 +55,25 @@ fvm flutter run -d linux \
 
 ## Web 开发与部署验证
 
-Dart 网关在一个容器中同时提供 Flutter Web 静态文件、同源 API 和媒体。推荐从仓库根目录启动[完整 Compose 环境](web.md)，而非只运行 `flutter run -d chrome`（后者不提供网关或版本化 hls.js）：
+### 本机启动前后端
+
+安装 FVM 并运行 `fvm install`，准备 Python 3、系统 SQLite 动态库、`curl`、`tar` 和 `sha256sum` / `sha512sum`（若系统没有，可安装 GNU coreutils）。项目会为当前仓库启用 Flutter Web，不需要更改全局设置。macOS、Linux 和 WSL 可在终端运行：
+
+```sh
+tool/run_web.py
+tool/run_web.py --port 8081  # 8080 被占用时
+```
+
+脚本会构建 Flutter Web、下载固定版本的浏览器资源，再启动 Dart 网关。网关就绪后访问 <http://127.0.0.1:8080>；页面、API 和媒体使用同一个地址，不需要 Docker 或额外代理。首次运行会生成独立的开发站点密码和加密密钥；登录时读取终端提示的密码文件。默认状态目录是 `.sakuga-web-dev/`，已被 Git 忽略；若用 `--state-dir` 指向其他目录，请勿提交其中的凭据和数据库。
+
+- **`r`**：停止旧网关、重新构建前端并启动网关；就绪后刷新浏览器。不需要按回车，也不会重建站点凭据或清空数据库。
+- **`q` / Ctrl+C**：退出并停止构建或网关进程。构建失败后也可按 `r` 重试。
+
+此流程是手动重启，不是 Flutter 热重载。若要验证容器部署，使用下面的 Compose 流程。
+
+### Compose 部署验证
+
+Dart 网关在一个容器中同时提供 Flutter Web 静态文件、同源 API 和媒体。可从仓库根目录启动[完整 Compose 环境](web.md)：
 
 ```sh
 docker compose config --quiet
