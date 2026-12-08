@@ -21,6 +21,7 @@ import '../library/library_providers.dart';
 import 'player_controls.dart';
 import 'player_quality.dart';
 import 'player_route.dart';
+import 'player_subtitles.dart';
 import 'web_video_controller.dart';
 
 // This callback can refresh the library even after the player route goes away.
@@ -800,6 +801,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                     _controller.attach(element as web.HTMLElement),
               ),
             ),
+            if (!_loading && !_failed)
+              _WebSubtitleOverlay(controller: _controller),
             ListenableBuilder(
               listenable: _controller.fullscreenState,
               builder: (context, _) => PlayerControls(
@@ -847,6 +850,39 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WebSubtitleOverlay extends ConsumerWidget {
+  const _WebSubtitleOverlay({required this.controller});
+
+  final WebVideoController controller;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(settingsProvider.select(_subtitleStyle));
+    return IgnorePointer(
+      child: ValueListenableBuilder<String>(
+        valueListenable: controller.subtitleText,
+        builder: (context, text, _) => text.isEmpty
+            ? const SizedBox.shrink()
+            : LayoutBuilder(
+                builder: (context, constraints) => SubtitlePlacement(
+                  position: style.verticalPosition,
+                  videoAspectRatio: controller.videoAspectRatio,
+                  child: SubtitleCaption(
+                    text: text,
+                    fontSize: style.fontSize,
+                    backgroundOpacity: style.backgroundOpacity,
+                    shadowStrength: style.shadowStrength,
+                    textScaler: TextScaler.linear(
+                      subtitleTextScale(constraints),
+                    ),
+                  ),
+                ),
+              ),
       ),
     );
   }

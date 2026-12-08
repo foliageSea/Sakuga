@@ -81,7 +81,9 @@ class WebVideoController extends PlayerControlsController {
   final _listeners = <(web.EventTarget, String, JSFunction)>[];
   _Hls? _hls;
   web.HTMLTrackElement? _subtitle;
-  final _positionedCues = <web.VTTCue>{};
+  final subtitleText = ValueNotifier('');
+  JSFunction? _cueChanged;
+  bool _subtitleNeedsBrowser = false;
   void Function()? _cancelSubtitle;
   int _revision = 0;
   bool _opened = false;
@@ -104,10 +106,14 @@ class WebVideoController extends PlayerControlsController {
   // exposes an unsupported codec or broken HLS segment.
   bool get hasPlayableTimeline => hasTimeline && video.readyState >= 2;
   bool get fullscreen => fullscreenState.value;
+  double? get videoAspectRatio => video.videoWidth > 0 && video.videoHeight > 0
+      ? video.videoWidth / video.videoHeight
+      : null;
 
   void _updateFullscreen() {
     fullscreenState.value =
         web.document.fullscreenElement != null || _iosFullscreen;
+    _syncSubtitleMode();
   }
 
   bool get supportsFullscreen =>
@@ -122,8 +128,6 @@ class WebVideoController extends PlayerControlsController {
 
   void setSubtitleStyle(WebSubtitleStyle style) {
     if (_subtitleStyle == style) return;
-    final reposition =
-        _subtitleStyle?.verticalPosition != style.verticalPosition;
     _subtitleStyle = style;
     video.classList.add(_captionId);
     final shadow = style.shadowStrength;
@@ -138,42 +142,67 @@ class WebVideoController extends PlayerControlsController {
         text-shadow: $textShadow;
       }
     ''';
-    if (_subtitle case final element? when reposition) {
-      final track = element.track;
-      if (_positionCues(track) && track.mode == 'showing') {
-        // The browser can cache the layout of active cues (even while paused).
-        // Refresh their display without unloading the track or seeking video.
-        track.mode = 'hidden';
-        track.mode = 'showing';
-      }
-    }
   }
 
-  bool _positionCues(web.TextTrack track) {
-    final style = _subtitleStyle;
+  bool _needsBrowser(web.TextTrack track) {
     final cues = track.cues;
-    if (style == null || cues == null) return false;
-    var changed = false;
+    if (cues == null) return true;
     for (var i = 0; i < cues.length; i++) {
       final cue = cues.getProperty<web.VTTCue>(i.toJS);
-      // Keep authored positioning (including vertical writing and regions).
-      if (cue.vertical.isNotEmpty || cue.region != null) continue;
       final line = cue.line;
-      final automatic =
-          line.isA<JSString>() && (line as JSString).toDart == 'auto';
-      if (!automatic && !_positionedCues.contains(cue)) continue;
-      changed = true;
-      _positionedCues.add(cue);
-      cue
-        ..snapToLines = false
-        ..line = (style.verticalPosition * 100).toJS
-        ..lineAlign = switch (style.verticalPosition) {
-          0 => 'start',
-          1 => 'end',
-          _ => 'center',
-        };
+      final position = cue.position;
+      // Some browsers do not expose these optional WebVTT attributes.
+      final lineAlign = cue.getProperty<JSString?>('lineAlign'.toJS)?.toDart;
+      final positionAlign = cue
+          .getProperty<JSString?>('positionAlign'.toJS)
+          ?.toDart;
+      // Keep the whole track in the browser when it contains authored
+      // positioning or markup, so concurrent cues are laid out together.
+      if (cue.vertical.isNotEmpty ||
+          cue.region != null ||
+          !cue.snapToLines ||
+          !(line.isA<JSString>() && (line as JSString).toDart == 'auto') ||
+          !(position.isA<JSString>() &&
+              (position as JSString).toDart == 'auto') ||
+          (lineAlign != null && lineAlign != 'start') ||
+          (positionAlign != null && positionAlign != 'auto') ||
+          cue.align != 'center' ||
+          cue.size != 100 ||
+          cue.text.contains('<')) {
+        return true;
+      }
     }
-    return changed;
+    return false;
+  }
+
+  bool get _browserSubtitleVisible =>
+      _subtitleNeedsBrowser ||
+      _iosFullscreen ||
+      web.document.fullscreenElement == video;
+
+  void _syncSubtitleMode() {
+    if (_subtitle case final element?) {
+      final track = element.track;
+      final mode = _browserSubtitleVisible ? 'showing' : 'hidden';
+      if (track.mode != mode) track.mode = mode;
+    }
+    _updateSubtitleText();
+  }
+
+  void _updateSubtitleText() {
+    final cues = _browserSubtitleVisible ? null : _subtitle?.track.activeCues;
+    final text = <String>[];
+    if (cues != null) {
+      for (var i = 0; i < cues.length; i++) {
+        final cue = cues.getProperty<web.VTTCue>(i.toJS);
+        // Read decoded text without inserting cue content into the page.
+        final lines = (cue.getCueAsHTML().textContent ?? '').split('\n');
+        text.addAll(
+          lines.map((line) => line.trim()).where((line) => line.isNotEmpty),
+        );
+      }
+    }
+    subtitleText.value = text.join('\n');
   }
 
   void _listen(
@@ -305,9 +334,18 @@ class WebVideoController extends PlayerControlsController {
 
   void _clearSubtitle() {
     _cancelSubtitle?.call();
-    _subtitle?.remove();
+    _removeSubtitle();
+  }
+
+  void _removeSubtitle() {
+    if (_subtitle case final element?) {
+      element.track.removeEventListener('cuechange', _cueChanged);
+      element.remove();
+    }
     _subtitle = null;
-    _positionedCues.clear();
+    _cueChanged = null;
+    _subtitleNeedsBrowser = false;
+    subtitleText.value = '';
   }
 
   /// Keep any playing subtitle until its replacement has actually loaded.
@@ -338,11 +376,12 @@ class WebVideoController extends PlayerControlsController {
       track.removeEventListener('error', failed);
       _cancelSubtitle = null;
       if (success) {
-        _subtitle?.remove();
+        _removeSubtitle();
         _subtitle = track;
-        _positionedCues.clear();
-        _positionCues(track.track);
-        track.track.mode = 'showing';
+        _subtitleNeedsBrowser = _needsBrowser(track.track);
+        _cueChanged = ((web.Event _) => _updateSubtitleText()).toJS;
+        track.track.addEventListener('cuechange', _cueChanged);
+        _syncSubtitleMode();
         result.complete(true);
       } else {
         track.remove();
@@ -460,6 +499,7 @@ class WebVideoController extends PlayerControlsController {
     video.remove();
     _captionStylesheet.remove();
     fullscreenState.dispose();
+    subtitleText.dispose();
     super.dispose();
   }
 }

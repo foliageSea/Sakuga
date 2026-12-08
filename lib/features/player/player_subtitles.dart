@@ -58,10 +58,7 @@ class PlayerSubtitles extends ConsumerWidget {
           if (text.isEmpty) return const SizedBox.shrink();
           return LayoutBuilder(
             builder: (context, constraints) {
-              final scale = math.sqrt(
-                (constraints.maxWidth * constraints.maxHeight / (1920 * 1080))
-                    .clamp(0.0, 1.0),
-              );
+              final scale = subtitleTextScale(constraints);
               return StreamBuilder<VideoParams>(
                 stream: player.stream.videoParams,
                 initialData: player.state.videoParams,
@@ -98,6 +95,13 @@ class PlayerSubtitles extends ConsumerWidget {
     );
   }
 }
+
+double subtitleTextScale(BoxConstraints constraints) => math.sqrt(
+  (constraints.maxWidth * constraints.maxHeight / (1920 * 1080)).clamp(
+    0.0,
+    1.0,
+  ),
+);
 
 class SubtitlePlacement extends StatelessWidget {
   const SubtitlePlacement({

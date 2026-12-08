@@ -152,38 +152,52 @@ void main() {
 
     checkStylesheet();
 
-    Future<web.VTTCue> select(String url) async {
+    Future<void> select(String url, {required bool authored}) async {
       final selecting = controller.selectSubtitle(SubtitleSource(url: url), '');
       final element = controller.video.querySelector(
         'track[src="$url"]',
       ) as web.HTMLTrackElement;
-      final automatic = web.VTTCue(0, 10, 'Automatic');
-      final authored = web.VTTCue(0, 10, 'Authored')..line = 3.toJS;
-      element.track
-        ..addCue(automatic)
-        ..addCue(authored);
-      element.dispatchEvent(web.Event('load'));
+      final line = authored ? ' line:3' : '';
+      final contents =
+          'WEBVTT\n\n00:00:00.000 --> 00:00:02.000$line\n'
+          'First &amp; second\n  Line two\n';
+      final vtt = web.Blob(
+        [contents.toJS].toJS,
+        web.BlobPropertyBag(type: 'text/vtt'),
+      );
+      final blobUrl = web.URL.createObjectURL(vtt);
+      addTearDown(() => web.URL.revokeObjectURL(blobUrl));
+      element.src = blobUrl;
       expect(await selecting, isTrue);
-      expect(element.track.mode, 'showing');
-      expect(authored.snapToLines, isTrue);
-      expect((authored.line as JSNumber).toDartDouble, 3);
-      return automatic;
+      expect(element.track.mode, authored ? 'showing' : 'hidden');
     }
 
-    final cue = await select('/media/a/sub.vtt');
-    expect(cue.snapToLines, isFalse);
-    expect((cue.line as JSNumber).toDartDouble, 20);
-    controller.setSubtitleStyle((
-      fontSize: style.fontSize,
-      backgroundOpacity: style.backgroundOpacity,
-      verticalPosition: 1,
-      shadowStrength: style.shadowStrength,
-    ));
-    expect((cue.line as JSNumber).toDartDouble, 100);
-    expect(cue.lineAlign, 'end');
+    controller.video.src = _silentWave();
+    await _waitUntil(() => controller.video.readyState >= 2);
+    await select('/media/a/sub.vtt', authored: false);
+    controller.video.currentTime = 1;
+    await _waitUntil(() => controller.subtitleText.value.isNotEmpty);
+    expect(controller.subtitleText.value, 'First & second\nLine two');
+
+    controller.video.dispatchEvent(web.Event('webkitbeginfullscreen'));
+    expect(controller.subtitleText.value, isEmpty);
+    final track =
+        controller.video.querySelector('track') as web.HTMLTrackElement;
+    expect(track.track.mode, 'showing');
+    controller.video.dispatchEvent(web.Event('webkitendfullscreen'));
+    expect(track.track.mode, 'hidden');
+    await _waitUntil(() => controller.subtitleText.value.isNotEmpty);
+
+    controller.video.currentTime = 3;
+    await _waitUntil(() => controller.subtitleText.value.isEmpty);
+    controller.video.currentTime = 1;
+    await _waitUntil(() => controller.subtitleText.value.isNotEmpty);
+    await select('/media/b/sub.vtt', authored: true);
+    expect(controller.subtitleText.value, isEmpty);
+    await select('/media/c/sub.vtt', authored: false);
+    await _waitUntil(() => controller.subtitleText.value.isNotEmpty);
     controller.unload();
-    final next = await select('/media/b/sub.vtt');
-    expect((next.line as JSNumber).toDartDouble, 100);
+    expect(controller.subtitleText.value, isEmpty);
     checkStylesheet();
   });
 
@@ -202,6 +216,7 @@ void main() {
       expect(track.getAttribute('label'), 'External');
       expect(track.getAttribute('srclang'), 'en');
       expect(track.track.mode, 'hidden');
+      track.track.addCue(web.VTTCue(0, 10, 'Authored')..line = 3.toJS);
       track.dispatchEvent(web.Event('load'));
       expect(await first, isTrue);
       expect(track.track.mode, 'showing');

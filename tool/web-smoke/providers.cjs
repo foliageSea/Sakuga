@@ -206,7 +206,8 @@ async function checkBrowserTracks(context, origin, item, type, profileId, enable
       .or(page.getByLabel(name, { exact: true })).or(page.getByText(name, { exact: true }))
       .first().click({ force: true });
     const hasCue = () => Array.from(document.querySelector('video')?.textTracks || []).some(track =>
-      track.mode === 'showing' && Array.from(track.activeCues || []).some(cue => cue.text.includes('SAKUGA EMBEDDED SUBTITLE PROBE')));
+      // Plain tracks are hidden in the DOM while Flutter renders their cues.
+      track.mode !== 'disabled' && Array.from(track.activeCues || []).some(cue => cue.text.includes('SAKUGA EMBEDDED SUBTITLE PROBE')));
     assert.equal(await video.locator('track').count(), 0, type + ' embedded subtitle starts off');
     await clickControl('Subtitles');
     await choose(subtitle.title || subtitle.language || 'Subtitle track 1');
@@ -242,7 +243,7 @@ async function checkBrowserTracks(context, origin, item, type, profileId, enable
     await page.waitForFunction(url => {
       const video = document.querySelector('video');
       return video && !video.paused && video.readyState >= 2 &&
-        Array.from(video.querySelectorAll('track')).some(track => track.src === url && track.track.mode === 'showing');
+        Array.from(video.querySelectorAll('track')).some(track => track.src === url && track.track.mode !== 'disabled');
     }, localMediaUrl(newSubtitle.url, origin).toString(), { timeout: 25000 });
     await waitForTimeline(switched, before, false);
     await page.waitForFunction(hasCue, null, { timeout: 15000 });
@@ -279,7 +280,7 @@ async function checkBrowserTracks(context, origin, item, type, profileId, enable
     const autoSubtitle = fixtureTracks(autoSource, type).subtitle;
     await page.waitForFunction(url => !!document.querySelector('video')?.querySelector('track') &&
       document.querySelector('video').querySelector('track').src === url &&
-      document.querySelector('video').querySelector('track').track.mode === 'showing',
+      document.querySelector('video').querySelector('track').track.mode !== 'disabled',
     localMediaUrl(autoSubtitle.url, origin).toString(), { timeout: 20000 });
     await waitForTimeline(autoSource, beforeAutomatic, true);
     await page.mouse.move(100, page.viewportSize().height - 26);

@@ -18,6 +18,7 @@ import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/features/library/library_providers.dart';
 import 'package:sakuga/features/player/player_controls.dart';
 import 'package:sakuga/features/player/player_slider.dart';
+import 'package:sakuga/features/player/player_subtitles.dart';
 import 'package:sakuga/features/player/web_player_page.dart';
 import 'package:sakuga/features/player/web_video_controller.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
@@ -218,6 +219,40 @@ void main() {
       home: PlayerPage(itemId: item, createController: () => video),
     ),
   );
+
+  testWidgets('Web captions use the shared rounded box and default placement', (
+    tester,
+  ) async {
+    gateway.next.add(Future.value(_source('initial')));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    video.subtitleText.value = 'First line\nSecond line';
+    await tester.pump();
+    final caption = find.byType(SubtitleCaption);
+    expect(
+      tester.widget<SubtitlePlacement>(find.byType(SubtitlePlacement)).position,
+      0.9,
+    );
+    final box = tester.widget<DecoratedBox>(
+      find.descendant(of: caption, matching: find.byType(DecoratedBox)).first,
+    );
+    expect(
+      (box.decoration as BoxDecoration).borderRadius,
+      BorderRadius.circular(8),
+    );
+    expect(find.text('First line\nSecond line'), findsOneWidget);
+    await container
+        .read(settingsProvider.notifier)
+        .update((value) => value.copyWith(subtitleVerticalPosition: 0.2));
+    await tester.pump();
+    expect(
+      tester.widget<SubtitlePlacement>(find.byType(SubtitlePlacement)).position,
+      0.2,
+    );
+    video.subtitleText.value = '';
+    await tester.pump();
+    expect(caption, findsNothing);
+  });
 
   testWidgets('Web subtitle dialog applies and saves all four settings', (
     tester,
