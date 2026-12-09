@@ -24,6 +24,7 @@ import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import 'server_config_dialogs.dart';
 import 'server_config_files.dart';
+import 'server_secret_field.dart';
 import 'server_tile.dart';
 import 'server_type_field.dart';
 
@@ -811,6 +812,8 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
             ),
             const SizedBox(height: 12),
             FTextField.password(
+              style: serverSecretFieldStyle,
+              suffixBuilder: buildServerSecretToggle,
               key: const ValueKey('server-password'),
               enabled: !_saving,
               control: .managed(controller: _password),
@@ -823,6 +826,8 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
             ),
           ] else
             FTextField.password(
+              style: serverSecretFieldStyle,
+              suffixBuilder: buildServerSecretToggle,
               key: const ValueKey('server-api-key'),
               enabled: !_saving,
               control: .managed(controller: _apiKey),

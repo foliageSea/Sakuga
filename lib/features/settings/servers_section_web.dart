@@ -12,6 +12,7 @@ import '../../data/media_server/server_repository.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import 'server_secret_field.dart';
 import 'server_tile.dart';
 import 'server_type_field.dart';
 
@@ -648,6 +649,8 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
               label: Text(l.serverUsername),
             ),
             FTextField.password(
+              style: serverSecretFieldStyle,
+              suffixBuilder: buildServerSecretToggle,
               key: const ValueKey('server-password'),
               enabled: !_busy,
               control: .managed(controller: _password),
@@ -666,6 +669,8 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
               ),
           ] else ...[
             FTextField.password(
+              style: serverSecretFieldStyle,
+              suffixBuilder: buildServerSecretToggle,
               key: const ValueKey('server-api-key'),
               enabled: !_busy,
               control: .managed(controller: _apiKey),

@@ -338,6 +338,35 @@ void main() {
     expect(repo.items.single.type, MediaServerType.jellyfin);
   });
 
+  testWidgets('edit password visibility toggles without changing the draft', (
+    tester,
+  ) async {
+    final repo = MemoryServerRepository()..items = [_saved];
+    final auth = _Auth();
+    await _pump(tester, repo, auth);
+    await _edit(tester, _saved.id);
+    final field = _key('server-password');
+    final input = find.descendant(
+      of: field,
+      matching: find.byType(EditableText),
+    );
+    final toggle = find.descendant(of: field, matching: find.byType(FButton));
+    EditableText password() => tester.widget<EditableText>(input);
+
+    expect(password().controller.text, isEmpty);
+    await _enter(tester, 'server-password', 'draft password');
+    expect(password().obscureText, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(password().obscureText, isFalse);
+    expect(password().controller.text, 'draft password');
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(password().obscureText, isTrue);
+    expect(password().controller.text, 'draft password');
+    expect(auth.calls, 0);
+  });
+
   testWidgets('switching account to API key clears all account fields', (
     tester,
   ) async {
