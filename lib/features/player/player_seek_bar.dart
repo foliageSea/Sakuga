@@ -36,7 +36,10 @@ class PlayerSeekBar extends StatefulWidget {
 
 class _PlayerSeekBarState extends State<PlayerSeekBar> {
   static const _inset = 6.0;
-  static const _height = 48.0;
+  static const _height = 44.0;
+  // Keep the track visually tight above the button row while extending the
+  // touch hit target upward into the bottom gradient.
+  static const _trackCenterY = _height - 10.0;
   int? _pointer;
   double? _hoverValue;
   bool _focused = false;
@@ -171,13 +174,13 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                       Positioned(
                         left: inset,
                         width: track,
-                        top: (_height - 4) / 2,
+                        top: _trackCenterY - 2,
                         child: _track(const Color(0x33FFFFFF)),
                       ),
                       Positioned(
                         left: inset,
                         width: track * widget.bufferedValue.clamp(0.0, 1.0),
-                        top: (_height - 4) / 2,
+                        top: _trackCenterY - 2,
                         child: _track(
                           const Color(0x55FFFFFF),
                           key: const ValueKey('player-buffer'),
@@ -186,13 +189,13 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                       Positioned(
                         left: inset,
                         width: track * value,
-                        top: (_height - 4) / 2,
+                        top: _trackCenterY - 2,
                         child: _track(primary),
                       ),
                       if (widget.enabled)
                         Positioned(
                           left: x(value) - thumbSize / 2,
-                          top: (_height - thumbSize) / 2,
+                          top: _trackCenterY - thumbSize / 2,
                           child: DecoratedBox(
                             key: const ValueKey('player-seek-thumb'),
                             decoration: BoxDecoration(
@@ -211,7 +214,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                         Positioned(
                           left: 0,
                           right: 0,
-                          top: -14,
+                          top: _trackCenterY - 44,
                           height: 30,
                           child: IgnorePointer(
                             child: CustomSingleChildLayout(

@@ -413,7 +413,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                 child: Padding(
                                   padding: const EdgeInsets.fromLTRB(
                                     16,
-                                    8,
+                                    4,
                                     16,
                                     12,
                                   ),

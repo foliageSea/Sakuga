@@ -183,8 +183,12 @@ void main() {
           find.byKey(const ValueKey('player-buffer')),
         );
         final fraction = (seconds / controller.duration.inSeconds).clamp(0, 1);
+        final thumb = tester.getRect(
+          find.byKey(const ValueKey('player-seek-thumb')),
+        );
         expect(buffered.left, closeTo(bounds.left + 6, 0.01));
-        expect(buffered.center.dy, closeTo(bounds.center.dy, 0.01));
+        expect(buffered.center.dy, closeTo(thumb.center.dy, 0.01));
+        expect(bounds.bottom - buffered.bottom, closeTo(8, 0.01));
         expect(buffered.width, closeTo((bounds.width - 12) * fraction, 0.01));
       }
       controller.seekRequests.clear();
