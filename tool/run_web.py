@@ -114,11 +114,12 @@ def serve(state, port, flutter, dart):
     finally:
         os.umask(previous_umask)
     web_root = state / 'web'
-    origin = f'http://127.0.0.1:{port}'
+    url = f'http://127.0.0.1:{port}'
     env = os.environ.copy()
     env.pop('SAKUGA_PASSWORD', None)
     env.update(SAKUGA_HOST='127.0.0.1', SAKUGA_PORT=str(port),
-               SAKUGA_PUBLIC_ORIGIN=origin, SAKUGA_WEB_ROOT=str(web_root),
+               SAKUGA_PUBLIC_ORIGIN=env.get('SAKUGA_PUBLIC_ORIGIN') or '*',
+               SAKUGA_WEB_ROOT=str(web_root),
                SAKUGA_DATA_DIR=str(state / 'data'), SAKUGA_KEY_FILE=str(key),
                SAKUGA_PASSWORD_FILE=str(password))
     backend = ROOT / 'backend'
@@ -137,7 +138,7 @@ def serve(state, port, flutter, dart):
     try:
         if terminal is not None:
             tty.setcbreak(console.stdin)
-        print(f'Web 开发地址：{origin}（网关启动后访问）\n站点密码文件：{password}', flush=True)
+        print(f'Web 开发地址：{url}（网关启动后访问）\n站点密码文件：{password}', flush=True)
         print('r：重新构建前端并重启网关；q / Ctrl+C：退出。', flush=True)
         while not console.stopping:
             for label, command, cwd, environment in steps:
