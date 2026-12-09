@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,25 @@ Future<void> mouseClick(WidgetTester tester, int buttons) async {
 }
 
 void main() {
+  testWidgets('Web leaves mouse history buttons to the browser', (
+    tester,
+  ) async {
+    var backCalls = 0;
+    await tester.pumpWidget(
+      MouseBackNavigation(
+        onBack: () async {
+          backCalls++;
+          return true;
+        },
+        child: const SizedBox.expand(),
+      ),
+    );
+
+    await mouseClick(tester, kBackMouseButton);
+    await mouseClick(tester, kForwardMouseButton);
+    expect(backCalls, 0);
+  }, skip: !kIsWeb);
+
   for (final blockBack in [false, true]) {
     testWidgets(
       'mouse back respects nested routing and PopScope ($blockBack)',
@@ -90,6 +110,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },
+      skip: kIsWeb,
     );
   }
 }

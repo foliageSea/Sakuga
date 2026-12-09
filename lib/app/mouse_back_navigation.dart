@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -34,9 +35,14 @@ class _MouseBackNavigationState extends State<MouseBackNavigation> {
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: _onPointerDown,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    // On the web the browser owns this button. Popping here as well would
+    // compete with the browser's history navigation.
+    if (kIsWeb) return widget.child;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _onPointerDown,
+      child: widget.child,
+    );
+  }
 }
