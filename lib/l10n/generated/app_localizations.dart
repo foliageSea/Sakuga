@@ -2102,6 +2102,24 @@ abstract class AppLocalizations {
   /// **'Copy screenshot with subtitles (S)'**
   String get copyScreenshot;
 
+  /// No description provided for @screenshotPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Screenshot preview'**
+  String get screenshotPreview;
+
+  /// No description provided for @screenshotPreviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Right-click or touch and hold the image to copy it if your browser allows it.'**
+  String get screenshotPreviewHint;
+
+  /// No description provided for @downloadScreenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Download PNG'**
+  String get downloadScreenshot;
+
   /// No description provided for @screenshotCopied.
   ///
   /// In en, this message translates to:

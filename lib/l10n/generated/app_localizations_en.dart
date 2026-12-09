@@ -1085,6 +1085,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyScreenshot => 'Copy screenshot with subtitles (S)';
 
   @override
+  String get screenshotPreview => 'Screenshot preview';
+
+  @override
+  String get screenshotPreviewHint =>
+      'Right-click or touch and hold the image to copy it if your browser allows it.';
+
+  @override
+  String get downloadScreenshot => 'Download PNG';
+
+  @override
   String get screenshotCopied => 'Screenshot copied to clipboard.';
 
   @override

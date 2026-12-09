@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
@@ -23,6 +24,8 @@ import 'player_quality.dart';
 import 'player_route.dart';
 import 'player_subtitle_selection.dart';
 import 'player_subtitles.dart';
+import 'web_player_screenshot.dart';
+import 'web_screenshot_preview.dart';
 import 'web_video_controller.dart';
 
 // This callback can refresh the library even after the player route goes away.
@@ -68,6 +71,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   late final _controller =
       widget.createController?.call() ?? WebVideoController();
   final _switching = ValueNotifier(false);
+  final _screenshotSubtitles = GlobalKey();
+  bool _copyingScreenshot = false;
   late final void Function(_ActivePlayback) _refreshPlayback;
   late final ValueNotifier<String?> _itemId;
   _ActivePlayback? _active;
@@ -347,6 +352,34 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   }
 
   void _notify(String message) => notifyUser(context, message);
+
+  Future<void> _copyScreenshot() async {
+    if (_copyingScreenshot || _loading || _failed || _exiting) return;
+    _copyingScreenshot = true;
+    try {
+      final subtitles = _screenshotSubtitles.currentContext?.findRenderObject();
+      if (subtitles is! RenderRepaintBoundary) {
+        throw StateError('No screenshot layer available');
+      }
+      final preview = await copyWebPlayerScreenshot(
+        video: _controller.video,
+        subtitles: subtitles,
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+        browserSubtitleText: _controller.browserSubtitleText,
+        subtitleStyle: _subtitleStyle(ref.read(settingsProvider)),
+      );
+      if (!mounted || _exiting) return;
+      if (preview == null) {
+        _notify(context.l10n.screenshotCopied);
+      } else {
+        await showWebScreenshotPreview(context, preview);
+      }
+    } catch (_) {
+      if (mounted && !_exiting) _notify(context.l10n.screenshotFailed);
+    } finally {
+      _copyingScreenshot = false;
+    }
+  }
 
   void _notifySubtitleError() => _notify(context.l10n.subtitleError);
 
@@ -857,7 +890,10 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
               ),
             ),
             if (!_loading && !_failed)
-              _WebSubtitleOverlay(controller: _controller),
+              RepaintBoundary(
+                key: _screenshotSubtitles,
+                child: _WebSubtitleOverlay(controller: _controller),
+              ),
             ListenableBuilder(
               listenable: _controller.fullscreenState,
               builder: (context, _) => PlayerControls(
@@ -868,6 +904,9 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 fullscreenAvailable: _controller.supportsFullscreen,
                 gesturesEnabled: !_loading && !_failed,
                 playbackEnabled: _active != null && !_loading && !_failed,
+                onScreenshot: _active != null && !_loading && !_failed
+                    ? _copyScreenshot
+                    : null,
                 keepVisibleWhilePaused: true,
                 header: _header(context),
                 itemId: _itemId,

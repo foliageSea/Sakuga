@@ -190,8 +190,16 @@ class WebVideoController extends PlayerControlsController {
     _updateSubtitleText();
   }
 
+  /// Cues painted by the browser are excluded from drawImage(video).
+  String get browserSubtitleText =>
+      _browserSubtitleVisible ? _activeCueText : '';
+
   void _updateSubtitleText() {
-    final cues = _browserSubtitleVisible ? null : _subtitle?.track.activeCues;
+    subtitleText.value = _browserSubtitleVisible ? '' : _activeCueText;
+  }
+
+  String get _activeCueText {
+    final cues = _subtitle?.track.activeCues;
     final text = <String>[];
     if (cues != null) {
       for (var i = 0; i < cues.length; i++) {
@@ -203,7 +211,7 @@ class WebVideoController extends PlayerControlsController {
         );
       }
     }
-    subtitleText.value = text.join('\n');
+    return text.join('\n');
   }
 
   void _listen(

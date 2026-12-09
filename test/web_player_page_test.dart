@@ -2,7 +2,10 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -20,8 +23,11 @@ import 'package:sakuga/features/player/player_controls.dart';
 import 'package:sakuga/features/player/player_slider.dart';
 import 'package:sakuga/features/player/player_subtitles.dart';
 import 'package:sakuga/features/player/web_player_page.dart';
+import 'package:sakuga/features/player/web_screenshot_preview.dart';
 import 'package:sakuga/features/player/web_video_controller.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
+
+import 'package:web/web.dart' as web;
 
 import 'fakes.dart';
 
@@ -254,6 +260,74 @@ void main() {
     expect(gateway.requests.last.position, position);
     expect(video.playing, isTrue);
     expect(retry, findsNothing);
+  });
+
+  testWidgets('shows a copy button and handles S when playback is ready', (
+    tester,
+  ) async {
+    final source = Completer<PlaybackSource>();
+    gateway.next.add(source.future);
+    await tester.pumpWidget(app());
+    final screenshot = find.byKey(const ValueKey('player-screenshot'));
+    expect(screenshot, findsNothing);
+    source.complete(_source('initial'));
+    await tester.pumpAndSettle();
+    expect(screenshot, findsOneWidget);
+
+    // The fake player has no decoded frame; the S binding must surface failure.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.text('Could not copy the screenshot. Please try again.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('screenshot preview provides an image and a PNG download', (
+    tester,
+  ) async {
+    gateway.next.add(Future.value(_source('initial')));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(PlayerPage));
+    final png = web.Blob(
+      [
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+        ).toJS,
+      ].toJS,
+      web.BlobPropertyBag(type: 'image/png'),
+    );
+    unawaited(showWebScreenshotPreview(context, png));
+    await tester.pumpAndSettle();
+    expect(find.text('Screenshot preview'), findsOneWidget);
+    final view = find.byKey(const ValueKey('web-screenshot-preview-image'));
+    expect(view, findsOneWidget);
+    expect(tester.getSize(view).height, greaterThan(0));
+
+    String? download;
+    String? href;
+    final listener = ((web.Event event) {
+      final target = event.target as web.HTMLElement?;
+      if (target?.tagName != 'A') return;
+      final link = target as web.HTMLAnchorElement;
+      download = link.download;
+      href = link.href;
+      event.preventDefault();
+    }).toJS;
+    web.document.addEventListener('click', listener);
+    try {
+      await tester.tap(find.text('Download PNG'));
+      await tester.pump();
+      expect(download, 'sakuga-screenshot.png');
+      expect(href, startsWith('blob:'));
+    } finally {
+      web.document.removeEventListener('click', listener);
+    }
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
   });
 
   testWidgets('Web captions use the shared rounded box and default placement', (

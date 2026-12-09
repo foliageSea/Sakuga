@@ -543,9 +543,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                                       'player-screenshot',
                                                     ),
                                                     label:
-                                                        defaultTargetPlatform ==
-                                                            TargetPlatform
-                                                                .android
+                                                        !kIsWeb &&
+                                                            defaultTargetPlatform ==
+                                                                TargetPlatform
+                                                                    .android
                                                         ? l.saveScreenshot
                                                         : l.copyScreenshot,
                                                     icon: FLucideIcons.camera,

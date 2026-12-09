@@ -1047,6 +1047,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyScreenshot => '复制带字幕截图（S）';
 
   @override
+  String get screenshotPreview => '截图预览';
+
+  @override
+  String get screenshotPreviewHint => '右键点击或长按图片，如果浏览器提供复制图片选项，即可手动复制。';
+
+  @override
+  String get downloadScreenshot => '下载 PNG';
+
+  @override
   String get screenshotCopied => '截图已复制到剪贴板。';
 
   @override
