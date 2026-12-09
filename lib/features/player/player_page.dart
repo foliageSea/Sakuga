@@ -964,6 +964,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                         : copyScreenshot,
                     controller: _controlsController,
                     gesturesEnabled: !_loading && !_exiting && _error == null,
+                    playbackEnabled:
+                        !_loading &&
+                        !_switchingQuality &&
+                        !_exiting &&
+                        _error == null,
                     onToggleFullscreen: state.toggleFullscreen,
                     onExitFullscreen: state.exitFullscreen,
                     fullscreen: state.isFullscreen(),

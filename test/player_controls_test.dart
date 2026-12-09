@@ -16,6 +16,7 @@ import 'package:sakuga/features/library/library_providers.dart';
 import 'package:sakuga/features/player/player_controls.dart';
 import 'package:sakuga/features/player/player_controls_controller.dart';
 import 'package:sakuga/features/player/player_episode_drawer.dart';
+import 'package:sakuga/features/player/player_seek_bar.dart';
 import 'package:sakuga/features/player/player_window_drag_region.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
@@ -134,7 +135,10 @@ void main() {
         find.byKey(const ValueKey('player-episodes-menu')),
         findsOneWidget,
       );
-      expect(find.byType(FSlider), findsWidgets);
+      expect(
+        find.byType(FSlider),
+        width >= 560 ? findsOneWidget : findsNothing,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
@@ -161,9 +165,15 @@ void main() {
       await controller.seek(const Duration(seconds: 30));
       await tester.pumpAndSettle();
 
-      // Exercise actual pointer dragging, including FSlider's onEnd callback.
       final seek = find.byKey(const ValueKey('player-seek'));
+      final preview = find.byKey(const ValueKey('player-seek-preview'));
       final bounds = tester.getRect(seek);
+      expect(bounds.height, greaterThanOrEqualTo(44));
+      Offset at(double fraction, {double? y}) => Offset(
+        bounds.left + 6 + (bounds.width - 12) * fraction,
+        y ?? bounds.center.dy,
+      );
+      double trackValue() => tester.widget<PlayerSeekBar>(seek).value;
       // The buffer starts at the left edge for empty, partial, and full tracks.
       for (final seconds in [0, 30, 90, 120, 150]) {
         controller.buffer = Duration(seconds: seconds);
@@ -177,19 +187,133 @@ void main() {
         expect(buffered.center.dy, closeTo(bounds.center.dy, 0.01));
         expect(buffered.width, closeTo((bounds.width - 12) * fraction, 0.01));
       }
-      final drag = await tester.startGesture(
-        Offset(bounds.left + bounds.width * 0.25, bounds.center.dy),
+      controller.seekRequests.clear();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset(bounds.left, bounds.top - 4));
+      await mouse.moveTo(at(0.75));
+      await tester.pump();
+      expect(
+        find.descendant(of: preview, matching: find.text('1:30')),
+        findsOneWidget,
       );
+      expect(trackValue(), 0.25);
+      expect(controller.seekRequests, isEmpty);
+      await mouse.moveTo(Offset(bounds.left, bounds.top - 4));
       await tester.pump();
-      await drag.moveBy(const Offset(24, 0));
+      expect(preview, findsNothing);
+      await mouse.removePointer();
+
+      final drag = await tester.startGesture(at(0.25, y: bounds.top + 2));
+      await drag.moveTo(at(0.75, y: bounds.top - 50));
+      controller.reportPosition(const Duration(seconds: 32));
       await tester.pump();
-      await drag.moveTo(
-        Offset(bounds.left + bounds.width * 0.75, bounds.center.dy),
-      );
-      await tester.pump();
+      expect(trackValue(), 0.75);
+      expect(find.text('1:30 / 2:00'), findsOneWidget);
+      expect(controller.seekRequests, isEmpty);
       await drag.up();
       await tester.pumpAndSettle();
-      expect(controller.position.inSeconds, closeTo(90, 5));
+      expect(controller.seekRequests, [const Duration(seconds: 90)]);
+      expect(controller.position, const Duration(seconds: 90));
+      expect(controller.playing, isFalse);
+
+      final canceled = await tester.startGesture(at(0.5));
+      await canceled.moveTo(Offset(bounds.left - 15, bounds.top - 40));
+      await tester.pump();
+      expect(trackValue(), 0);
+      expect(tester.getRect(preview).left, greaterThanOrEqualTo(bounds.left));
+      await canceled.cancel();
+      await tester.pump();
+      expect(trackValue(), 0.75);
+      expect(preview, findsNothing);
+      expect(controller.seekRequests, hasLength(1));
+
+      final toEnd = await tester.startGesture(at(0.5));
+      await toEnd.moveTo(Offset(bounds.right + 15, bounds.top - 40));
+      await tester.pump();
+      expect(trackValue(), 1);
+      expect(tester.getRect(preview).right, lessThanOrEqualTo(bounds.right));
+      await toEnd.up();
+      await tester.pump();
+      expect(controller.seekRequests.last, controller.duration);
+      expect(controller.seekRequests, hasLength(2));
+
+      // Command completion and playback confirmation can happen separately.
+      controller.seekRequests.clear();
+      controller.playing = true;
+      final first = Completer<void>();
+      final second = Completer<void>();
+      final dispatches = [first, second];
+      controller.dispatch = (_) => dispatches.removeAt(0).future;
+      await tester.tapAt(at(0.25));
+      await tester.pump();
+      expect(trackValue(), 0.25);
+      await tester.tapAt(at(0.5));
+      await tester.pump();
+      expect(controller.seekRequests, [
+        const Duration(seconds: 30),
+        const Duration(seconds: 60),
+      ]);
+      second.complete();
+      await tester.pump();
+      controller.reportPosition(const Duration(seconds: 30));
+      first.complete();
+      await tester.pump();
+      expect(trackValue(), 0.5);
+      controller.seeking = true;
+      controller.reportPosition(const Duration(seconds: 60));
+      controller.reportPosition(const Duration(seconds: 59));
+      await tester.pump();
+      expect(trackValue(), 0.5);
+      controller.seeking = false;
+      controller.reportPosition(const Duration(milliseconds: 60100));
+      await tester.pump();
+      expect(trackValue(), closeTo(60.1 / 120, 0.0001));
+      expect(controller.playing, isTrue);
+
+      final beforeSwitch = await tester.startGesture(at(0.25));
+      await tester.pump(const Duration(seconds: 4));
+      expect(preview, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('player-play-pause')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(trackValue(), 0.25);
+      switching.value = true;
+      await tester.pump();
+      expect(tester.widget<PlayerSeekBar>(seek).enabled, isFalse);
+      currentId.value = 'second';
+      switching.value = false;
+      await tester.pump();
+      await beforeSwitch.up();
+      await tester.pump();
+      expect(controller.seekRequests, hasLength(2));
+      expect(trackValue(), closeTo(60.1 / 120, 0.0001));
+
+      final previousMedia = Completer<void>();
+      controller.dispatch = (_) => previousMedia.future;
+      await tester.tapAt(at(0.25));
+      await tester.pump();
+      expect(trackValue(), 0.25);
+      switching.value = true;
+      controller.reportPosition(const Duration(seconds: 12));
+      currentId.value = 'first';
+      switching.value = false;
+      await tester.pump();
+      previousMedia.completeError(StateError('stale seek'));
+      await tester.pump();
+      expect(trackValue(), 0.1);
+      expect(find.textContaining('stale seek'), findsNothing);
+
+      controller.dispatch = (_) async {};
+      await tester.tapAt(at(0.75));
+      await tester.pump();
+      expect(trackValue(), 0.75);
+      await tester.pump(const Duration(seconds: 5));
+      expect(trackValue(), 0.1);
+      controller.dispatch = null;
+      controller.playing = false;
+      controller.reportPosition(const Duration(seconds: 30));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('player-mute')));
       await tester.pumpAndSettle();
       expect(controller.volume, 0);
@@ -639,6 +763,20 @@ void main() {
         overrides: [
           settingsRepositoryProvider.overrideWithValue(MemorySettings()),
           initialSettingsProvider.overrideWithValue(const AppSettings()),
+          libraryViewsProvider.overrideWith(
+            (ref) async => LibraryData(
+              client: FakeMediaServerClient(
+                server: const ServerProfile(
+                  id: 'overlay-test',
+                  name: 'Overlay test',
+                  baseUrl: 'https://media.example',
+                  apiKey: '',
+                ),
+              ),
+              userId: 'user',
+              views: const [],
+            ),
+          ),
         ],
       );
       final theme = createAppTheme(
@@ -738,6 +876,11 @@ class _PlayerTestWindow extends FakeWindow {
 }
 
 class _ControlsController extends PlayerControlsController {
+  final seekRequests = <Duration>[];
+  Future<void> Function(Duration)? dispatch;
+
+  @override
+  bool seeking = false;
   @override
   bool playing = false;
   @override
@@ -770,6 +913,15 @@ class _ControlsController extends PlayerControlsController {
 
   @override
   Future<void> seek(Duration value) async {
+    seekRequests.add(value);
+    if (dispatch case final send?) {
+      await send(value);
+    } else {
+      reportPosition(value);
+    }
+  }
+
+  void reportPosition(Duration value) {
     position = value;
     notifyListeners();
   }

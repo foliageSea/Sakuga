@@ -18,6 +18,7 @@ import 'player_episode_drawer.dart';
 import 'player_gestures.dart';
 import 'player_subtitles.dart';
 import 'player_controls_controller.dart';
+import 'player_seek_bar.dart';
 import 'player_slider.dart';
 import 'player_shortcuts.dart';
 
@@ -72,29 +73,77 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
   bool _hoveringBar = false;
   bool _overlayFocused = false;
   bool _interacting = false;
-  Duration? _scrubPosition;
+  final _scrubPosition = ValueNotifier<Duration?>(null);
+  Duration? _pendingSeek;
+  Timer? _seekTimeout;
+  int _seekRequest = 0;
+  int _timelineRevision = 0;
+  bool _seekDispatched = false;
   double _unmutedVolume = 100;
 
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_onPlaybackChanged);
+    widget.itemId.addListener(_onTimelineChanged);
+    widget.switching.addListener(_onTimelineChanged);
     _scheduleHide();
   }
 
   @override
   void didUpdateWidget(PlayerControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.playbackEnabled) _scrubPosition = null;
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onPlaybackChanged);
       widget.controller.addListener(_onPlaybackChanged);
     }
+    if (oldWidget.itemId != widget.itemId) {
+      oldWidget.itemId.removeListener(_onTimelineChanged);
+      widget.itemId.addListener(_onTimelineChanged);
+    }
+    if (oldWidget.switching != widget.switching) {
+      oldWidget.switching.removeListener(_onTimelineChanged);
+      widget.switching.addListener(_onTimelineChanged);
+    }
+    if (oldWidget.playbackEnabled != widget.playbackEnabled ||
+        oldWidget.controller != widget.controller ||
+        oldWidget.itemId != widget.itemId ||
+        oldWidget.switching != widget.switching) {
+      _resetTimeline();
+    }
+  }
+
+  bool get _canSeek =>
+      widget.playbackEnabled &&
+      !widget.switching.value &&
+      widget.controller.duration > Duration.zero;
+
+  void _onTimelineChanged() => setState(_resetTimeline);
+
+  void _resetTimeline() {
+    _timelineRevision++;
+    _scrubPosition.value = null;
+    _clearPendingSeek();
+    _scheduleHide();
+  }
+
+  void _clearPendingSeek() {
+    _seekRequest++;
+    _seekTimeout?.cancel();
+    _seekTimeout = null;
+    _seekDispatched = false;
+    _pendingSeek = null;
   }
 
   void _onPlaybackChanged() {
+    if (!_canSeek && (_scrubPosition.value != null || _pendingSeek != null)) {
+      setState(_resetTimeline);
+    } else {
+      _confirmSeek();
+    }
     if (!widget.controller.playing) {
       _hideTimer?.cancel();
+      _hideTimer = null;
       if (!_visible && mounted) setState(() => _visible = true);
     } else if (_hideTimer == null) {
       _scheduleHide();
@@ -108,7 +157,8 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
         _hoveringBar ||
         _overlayFocused ||
         _interacting ||
-        _scrubPosition != null) {
+        _scrubPosition.value != null ||
+        _pendingSeek != null) {
       return;
     }
     _hideTimer = Timer(const Duration(seconds: 3), () {
@@ -140,14 +190,74 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
     }
   }
 
-  Future<void> _seekBy(int seconds) {
-    if (!widget.playbackEnabled) return Future<void>.value();
+  Duration _positionFor(double value) => Duration(
+    milliseconds: (widget.controller.duration.inMilliseconds * value).round(),
+  );
+
+  void _previewSeek(int revision, double value) {
+    if (revision != _timelineRevision || !_canSeek) return;
+    _scrubPosition.value = _positionFor(value);
+    _reveal();
+  }
+
+  void _cancelScrub() {
+    if (_scrubPosition.value == null) return;
+    _scrubPosition.value = null;
+    _scheduleHide();
+  }
+
+  void _confirmSeek() {
+    final target = _pendingSeek;
     final controller = widget.controller;
-    final milliseconds = (controller.position.inMilliseconds + seconds * 1000)
-        .clamp(0, controller.duration.inMilliseconds);
-    return _perform(
-      () => controller.seek(Duration(milliseconds: milliseconds)),
+    // Command completion alone does not mean the backend has moved yet. Native
+    // playback reports position asynchronously; the browser also exposes seeking.
+    if (target != null &&
+        _seekDispatched &&
+        !controller.seeking &&
+        (controller.position - target).abs() <=
+            const Duration(milliseconds: 250)) {
+      setState(_clearPendingSeek);
+      _scheduleHide();
+    }
+  }
+
+  Future<void> _commitSeek(Duration target) async {
+    if (!_canSeek) return;
+    final controller = widget.controller;
+    setState(() {
+      _clearPendingSeek();
+      _scrubPosition.value = null;
+      _pendingSeek = target;
+    });
+    _reveal();
+    final request = _seekRequest;
+    _seekTimeout = Timer(const Duration(seconds: 5), () {
+      if (!mounted || request != _seekRequest) return;
+      setState(_clearPendingSeek);
+      _scheduleHide();
+    });
+    try {
+      await controller.seek(target);
+      if (!mounted || request != _seekRequest) return;
+      _seekDispatched = true;
+      _confirmSeek();
+    } catch (error) {
+      if (!mounted || request != _seekRequest) return;
+      setState(_clearPendingSeek);
+      _scheduleHide();
+      notifyUser(context, failureMessage(context, error));
+    }
+  }
+
+  void _seekBy(int seconds) {
+    if (!_canSeek || _scrubPosition.value != null) return;
+    final controller = widget.controller;
+    final base = _pendingSeek ?? controller.position;
+    final milliseconds = (base.inMilliseconds + seconds * 1000).clamp(
+      0,
+      controller.duration.inMilliseconds,
     );
+    unawaited(_commitSeek(Duration(milliseconds: milliseconds)));
   }
 
   Future<void> _changeVolume(double value) =>
@@ -156,7 +266,11 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
   @override
   void dispose() {
     widget.controller.removeListener(_onPlaybackChanged);
+    widget.itemId.removeListener(_onTimelineChanged);
+    widget.switching.removeListener(_onTimelineChanged);
+    _seekTimeout?.cancel();
     _hideTimer?.cancel();
+    _scrubPosition.dispose();
     super.dispose();
   }
 
@@ -246,6 +360,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                     opacity: _visible ? 1 : 0,
                     duration: const Duration(milliseconds: 160),
                     child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
                         Positioned(
                           left: 0,
@@ -298,19 +413,24 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                 child: Padding(
                                   padding: const EdgeInsets.fromLTRB(
                                     16,
-                                    20,
+                                    8,
                                     16,
                                     12,
                                   ),
                                   child: ListenableBuilder(
-                                    listenable: widget.controller,
+                                    listenable: Listenable.merge([
+                                      widget.controller,
+                                      _scrubPosition,
+                                    ]),
                                     builder: (context, _) => LayoutBuilder(
                                       builder: (context, constraints) {
+                                        final revision = _timelineRevision;
                                         final controller = widget.controller;
                                         final duration =
                                             controller.duration.inMilliseconds;
                                         final position =
-                                            _scrubPosition ??
+                                            _scrubPosition.value ??
+                                            _pendingSeek ??
                                             controller.position;
                                         final narrow =
                                             constraints.maxWidth < 560;
@@ -319,103 +439,55 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                                         return Column(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Semantics(
-                                              label: l.playbackPosition,
-                                              child: Stack(
-                                                alignment: Alignment.centerLeft,
-                                                children: [
-                                                  if (duration > 0)
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 6,
-                                                          ),
-                                                      child: FractionallySizedBox(
-                                                        alignment: Alignment
-                                                            .centerLeft,
-                                                        widthFactor:
-                                                            (controller
-                                                                        .buffer
-                                                                        .inMilliseconds /
-                                                                    duration)
-                                                                .clamp(0, 1),
-                                                        child: Container(
-                                                          key: const ValueKey(
-                                                            'player-buffer',
-                                                          ),
-                                                          height: 4,
-                                                          decoration: BoxDecoration(
-                                                            color: const Color(
-                                                              0x55FFFFFF,
-                                                            ),
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  4,
-                                                                ),
-                                                          ),
-                                                        ),
+                                            KeyedSubtree(
+                                              key: ValueKey(revision),
+                                              child: PlayerSeekBar(
+                                                key: const ValueKey(
+                                                  'player-seek',
+                                                ),
+                                                enabled: _canSeek,
+                                                value: duration > 0
+                                                    ? position.inMilliseconds /
+                                                          duration
+                                                    : 0,
+                                                bufferedValue: duration > 0
+                                                    ? controller
+                                                              .buffer
+                                                              .inMilliseconds /
+                                                          duration
+                                                    : 0,
+                                                semanticsLabel:
+                                                    l.playbackPosition,
+                                                formatValue: (value) =>
+                                                    formatPlayerTime(
+                                                      _positionFor(value),
+                                                    ),
+                                                onStart: (value) =>
+                                                    _previewSeek(
+                                                      revision,
+                                                      value,
+                                                    ),
+                                                onUpdate: (value) =>
+                                                    _previewSeek(
+                                                      revision,
+                                                      value,
+                                                    ),
+                                                onCommit: (value) {
+                                                  if (revision ==
+                                                      _timelineRevision) {
+                                                    unawaited(
+                                                      _commitSeek(
+                                                        _positionFor(value),
                                                       ),
-                                                    ),
-                                                  PlayerSlider(
-                                                    key: const ValueKey(
-                                                      'player-seek',
-                                                    ),
-                                                    enabled:
-                                                        widget
-                                                            .playbackEnabled &&
-                                                        duration > 0,
-                                                    value: duration > 0
-                                                        ? position.inMilliseconds /
-                                                              duration
-                                                        : 0,
-                                                    tooltipBuilder: (value) =>
-                                                        Text(
-                                                          formatPlayerTime(
-                                                            Duration(
-                                                              milliseconds:
-                                                                  (duration *
-                                                                          value)
-                                                                      .round(),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                    onChange: (value) {
-                                                      _hideTimer?.cancel();
-                                                      setState(
-                                                        () => _scrubPosition =
-                                                            Duration(
-                                                              milliseconds:
-                                                                  (duration *
-                                                                          value)
-                                                                      .round(),
-                                                            ),
-                                                      );
-                                                    },
-                                                    onEnd: (value) async {
-                                                      if (!widget
-                                                          .playbackEnabled) {
-                                                        return;
-                                                      }
-                                                      await _perform(
-                                                        () => controller.seek(
-                                                          Duration(
-                                                            milliseconds:
-                                                                (duration *
-                                                                        value)
-                                                                    .round(),
-                                                          ),
-                                                        ),
-                                                      );
-                                                      if (mounted) {
-                                                        setState(
-                                                          () => _scrubPosition =
-                                                              null,
-                                                        );
-                                                        _scheduleHide();
-                                                      }
-                                                    },
-                                                  ),
-                                                ],
+                                                    );
+                                                  }
+                                                },
+                                                onCancel: () {
+                                                  if (revision ==
+                                                      _timelineRevision) {
+                                                    _cancelScrub();
+                                                  }
+                                                },
                                               ),
                                             ),
                                             if (narrow)

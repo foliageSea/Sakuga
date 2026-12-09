@@ -4,6 +4,10 @@ abstract class PlayerControlsController extends ChangeNotifier {
   bool get playing;
   bool get buffering;
 
+  /// Whether the backend is still carrying out its most recent seek.
+  /// Without an explicit signal, controls use the reported position.
+  bool get seeking => false;
+
   /// Current media download rate in bytes per second, if available.
   double? get downloadBytesPerSecond;
   Duration get position;

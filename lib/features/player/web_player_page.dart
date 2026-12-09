@@ -903,7 +903,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 fullscreen: _controller.fullscreen,
                 fullscreenAvailable: _controller.supportsFullscreen,
                 gesturesEnabled: !_loading && !_failed,
-                playbackEnabled: _active != null && !_loading && !_failed,
+                playbackEnabled:
+                    _active != null && !_loading && !_failed && !_exiting,
                 onScreenshot: _active != null && !_loading && !_failed
                     ? _copyScreenshot
                     : null,

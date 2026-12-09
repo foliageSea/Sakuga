@@ -442,6 +442,8 @@ class WebVideoController extends PlayerControlsController {
   @override
   bool get buffering => _opened && _buffering;
   @override
+  bool get seeking => _opened && video.seeking;
+  @override
   double? get downloadBytesPerSecond => null;
   @override
   Duration get position =>
