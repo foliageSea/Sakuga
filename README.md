@@ -4,6 +4,8 @@
 
 <h1 align="center">Sakuga</h1>
 
+<p align="center"><a href="https://foliagesea.github.io/Sakuga/">项目官网</a></p>
+
 <p align="center">
   <a href="https://github.com/foliageSea/sakuga/releases/latest"><img src="https://img.shields.io/github/v/release/foliageSea/sakuga?label=release" alt="最新发布"></a>
   <a href="https://github.com/foliageSea/sakuga/actions/workflows/release.yml"><img src="https://github.com/foliageSea/sakuga/actions/workflows/release.yml/badge.svg?event=push" alt="Release 构建状态"></a>
