@@ -76,7 +76,7 @@ void main() {
         home: PlayerGestureSurface(
           controller: controller,
           enabled: enabled,
-          onTap: onTap ?? () {},
+          onTap: (_) => onTap?.call(),
           onToggleFullscreen: onFullscreen ?? () async {},
           onInteractionChanged: onInteraction ?? (_) {},
         ),

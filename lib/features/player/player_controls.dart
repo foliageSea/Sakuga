@@ -70,6 +70,7 @@ class PlayerControls extends ConsumerStatefulWidget {
 class _PlayerControlsState extends ConsumerState<PlayerControls> {
   Timer? _hideTimer;
   bool _visible = true;
+  bool _pinnedByTouch = false;
   bool _hoveringBar = false;
   bool _overlayFocused = false;
   bool _interacting = false;
@@ -153,7 +154,9 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
   void _scheduleHide() {
     _hideTimer?.cancel();
     _hideTimer = null;
-    if (!widget.controller.playing ||
+    if (!_visible ||
+        !widget.controller.playing ||
+        _pinnedByTouch ||
         _hoveringBar ||
         _overlayFocused ||
         _interacting ||
@@ -169,6 +172,21 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
 
   void _reveal() {
     if (!_visible) setState(() => _visible = true);
+    _scheduleHide();
+  }
+
+  void _toggleControls(PointerDeviceKind kind) {
+    if (widget.keepVisibleWhilePaused && !widget.controller.playing) {
+      _reveal();
+      return;
+    }
+    // On the web, a deliberate touch reveal stays open until dismissed.
+    // Mouse hover and the native player keep their usual auto-hide behavior.
+    _pinnedByTouch =
+        kIsWeb &&
+        !_visible &&
+        (kind == PointerDeviceKind.touch || kind == PointerDeviceKind.stylus);
+    setState(() => _visible = !_visible);
     _scheduleHide();
   }
 
@@ -339,19 +357,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                       _interacting = active;
                       _scheduleHide();
                     },
-                    onTap: () {
-                      if (widget.keepVisibleWhilePaused &&
-                          !widget.controller.playing) {
-                        _reveal();
-                        return;
-                      }
-                      if (_visible) {
-                        setState(() => _visible = false);
-                        _hideTimer?.cancel();
-                      } else {
-                        _reveal();
-                      }
-                    },
+                    onTap: _toggleControls,
                   ),
                 ),
                 IgnorePointer(

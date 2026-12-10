@@ -23,7 +23,7 @@ class PlayerGestureSurface extends StatefulWidget {
   });
 
   final PlayerControlsController controller;
-  final VoidCallback onTap;
+  final ValueChanged<PointerDeviceKind> onTap;
   final Future<void> Function() onToggleFullscreen;
   final ValueChanged<bool> onInteractionChanged;
   final bool enabled;
@@ -285,7 +285,7 @@ class _PlayerGestureSurfaceState extends State<PlayerGestureSurface>
     child: GestureDetector(
       key: const ValueKey('player-control-surface'),
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
+      onTapUp: (details) => widget.onTap(details.kind),
       onDoubleTapDown: (details) {
         _touchDoubleTap =
             _android &&

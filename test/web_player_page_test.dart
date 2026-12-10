@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,11 @@ class _Video extends WebVideoController {
 
   Duration currentTime = Duration.zero;
   bool isPlaying = false;
+
+  void reportPlaying(bool value) {
+    isPlaying = value;
+    notifyListeners();
+  }
 
   void fail(int code) {
     errorCode = code;
@@ -235,6 +241,51 @@ void main() {
       home: PlayerPage(itemId: item, createController: () => video),
     ),
   );
+
+  testWidgets('touch keeps controls open until the next tap while playing', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    gateway.next.add(Future.value(_source('initial')));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    video.reportPlaying(true);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    final surface = find.byKey(const ValueKey('player-control-surface'));
+    final playButton = find.byKey(const ValueKey('player-play-pause'));
+    expect(playButton.hitTestable(), findsNothing);
+
+    await tester.tap(surface, kind: PointerDeviceKind.touch);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(playButton.hitTestable(), findsOneWidget);
+    // Playback updates and the desktop inactivity timeout must not close it.
+    video.reportPlaying(true);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(playButton.hitTestable(), findsOneWidget);
+
+    await tester.tap(surface, kind: PointerDeviceKind.touch);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(playButton.hitTestable(), findsNothing);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final center = tester.getCenter(surface);
+    await mouse.addPointer(location: center);
+    await mouse.moveTo(center + const Offset(10, 0));
+    await tester.pumpAndSettle();
+    expect(playButton.hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(playButton.hitTestable(), findsNothing);
+    await mouse.removePointer();
+  });
 
   testWidgets('a terminal media error shows a compact retry and resumes', (
     tester,
