@@ -329,12 +329,85 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     return Align(
       alignment: AlignmentDirectional.topStart,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
-          children: [
-            Surface(
+        constraints: const BoxConstraints(maxWidth: 1000),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth >=
+                760 * MediaQuery.textScalerOf(context).scale(14) / 14;
+            final compact = constraints.maxWidth < 480;
+            final heroPadding = compact ? 16.0 : (wide ? 28.0 : 24.0);
+
+            final iconBox = Container(
+              width: wide ? 64 : 58,
+              height: wide ? 64 : 58,
+              padding: EdgeInsets.all(wide ? 11 : 10),
+              decoration: BoxDecoration(
+                color: colors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: colors.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: isDark
+                        ? const Color(0x40000000)
+                        : const Color(0x14000000),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Image.asset(
+                isDark
+                    ? 'assets/icons/sakuga-dark.png'
+                    : 'assets/icons/sakuga.png',
+                semanticLabel: l.appTitle,
+              ),
+            );
+
+            final titleBlock = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(
+                  l.appTitle,
+                  style: theme.typography.display.sm.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  l.aboutTagline,
+                  style: theme.typography.body.sm.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
+              ],
+            );
+
+            final meta = packageInfo.when(
+              data: (info) => Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  pill('${l.version} ${info.version} (${info.buildNumber})'),
+                  pill('Apache-2.0', icon: FLucideIcons.scale),
+                ],
+              ),
+              loading: () => Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  pill(l.loading),
+                  pill('Apache-2.0', icon: FLucideIcons.scale),
+                ],
+              ),
+              error: (e, _) => ErrorNotice(
+                e,
+                onRetry: () => ref.invalidate(packageInfoProvider),
+              ),
+            );
+
+            final heroCard = Surface(
+              key: const ValueKey('about-brand-card'),
               padding: 0,
               child: ClipRRect(
                 borderRadius: radius,
@@ -350,93 +423,33 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: EdgeInsets.all(heroPadding),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 16,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: wide ? 20 : 16,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          spacing: 18,
-                          children: [
-                            Container(
-                              width: 58,
-                              height: 58,
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: colors.background,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: colors.border),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: isDark
-                                        ? const Color(0x40000000)
-                                        : const Color(0x14000000),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Image.asset(
-                                isDark
-                                    ? 'assets/icons/sakuga-dark.png'
-                                    : 'assets/icons/sakuga.png',
-                                semanticLabel: l.appTitle,
-                              ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 4,
-                                children: [
-                                  Text(
-                                    l.appTitle,
-                                    style: theme.typography.display.sm.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    l.aboutTagline,
-                                    style: theme.typography.body.sm.copyWith(
-                                      color: colors.mutedForeground,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        packageInfo.when(
-                          data: (info) => Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                        if (wide) ...[
+                          iconBox,
+                          titleBlock,
+                        ] else
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            spacing: 16,
                             children: [
-                              pill(
-                                '${l.version} ${info.version} (${info.buildNumber})',
-                              ),
-                              pill('Apache-2.0', icon: FLucideIcons.scale),
+                              iconBox,
+                              Expanded(child: titleBlock),
                             ],
                           ),
-                          loading: () => Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              pill(l.loading),
-                              pill('Apache-2.0', icon: FLucideIcons.scale),
-                            ],
-                          ),
-                          error: (e, _) => ErrorNotice(
-                            e,
-                            onRetry: () => ref.invalidate(packageInfoProvider),
-                          ),
-                        ),
+                        meta,
                       ],
                     ),
                   ),
                 ),
               ),
-            ),
-            Surface(
+            );
+
+            final actionsCard = Surface(
+              key: const ValueKey('about-actions-card'),
               padding: 0,
               child: ClipRRect(
                 borderRadius: radius,
@@ -449,6 +462,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       title: l.githubRepository,
                       subtitle: 'github.com/foliageSea/sakuga',
                       trailing: FLucideIcons.externalLink,
+                      compact: compact,
                       onTap: () =>
                           openDocumentation(context, _githubRepositoryUrl),
                     ),
@@ -459,6 +473,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       title: l.reportIssue,
                       subtitle: 'github.com/foliageSea/sakuga/issues',
                       trailing: FLucideIcons.externalLink,
+                      compact: compact,
                       onTap: () => openDocumentation(context, _githubIssuesUrl),
                     ),
                     Divider(height: 1, thickness: 1, color: colors.border),
@@ -468,6 +483,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       title: l.fonts,
                       subtitle: 'MiSans',
                       trailing: FLucideIcons.chevronRight,
+                      compact: compact,
                       onTap: () => _showFontNotice(context),
                     ),
                     Divider(height: 1, thickness: 1, color: colors.border),
@@ -477,6 +493,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       title: l.openSourceLicenses,
                       subtitle: l.openSourceLicensesSubtitle,
                       trailing: FLucideIcons.chevronRight,
+                      compact: compact,
                       onTap: () => showLicensePage(
                         context: context,
                         applicationName: l.appTitle,
@@ -486,8 +503,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ],
                 ),
               ),
-            ),
-          ],
+            );
+
+            if (wide) {
+              return Row(
+                spacing: 16,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 5, child: heroCard),
+                  Expanded(flex: 7, child: actionsCard),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 16,
+              children: [heroCard, actionsCard],
+            );
+          },
         ),
       ),
     );
@@ -929,6 +962,7 @@ class _AboutActionRow extends StatefulWidget {
     required this.subtitle,
     required this.trailing,
     required this.onTap,
+    this.compact = false,
     super.key,
   });
 
@@ -937,6 +971,7 @@ class _AboutActionRow extends StatefulWidget {
   final String subtitle;
   final IconData trailing;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   State<_AboutActionRow> createState() => _AboutActionRowState();
@@ -979,7 +1014,10 @@ class _AboutActionRowState extends State<_AboutActionRow> {
               color: highlighted
                   ? colors.muted.withValues(alpha: 0.7)
                   : colors.background.withValues(alpha: 0),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.compact ? 16 : 20,
+                vertical: widget.compact ? 14 : 16,
+              ),
               child: Row(
                 spacing: 14,
                 children: [
