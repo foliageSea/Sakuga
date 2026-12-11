@@ -25,6 +25,8 @@ import 'servers_section.dart';
 import 'theme_choices.dart';
 
 const _misansLicenseUrl = 'https://hyperos.mi.com/font/download';
+const _githubRepositoryUrl = 'https://github.com/foliageSea/sakuga';
+const _githubIssuesUrl = 'https://github.com/foliageSea/sakuga/issues';
 const _showDiagnosticsTabs = bool.fromEnvironment('SHOW_DIAGNOSTICS_TABS');
 
 final packageInfoProvider = FutureProvider((ref) => PackageInfo.fromPlatform());
@@ -285,6 +287,207 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               children: [language, avatars, playback],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _aboutSettings(BuildContext context) {
+    final l = context.l10n;
+    final theme = context.theme;
+    final colors = theme.colors;
+    final isDark = colors.brightness == Brightness.dark;
+    final radius = theme.style.borderRadius.md;
+    final packageInfo = ref.watch(packageInfoProvider);
+
+    Widget pill(String text, {IconData? icon}) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.muted,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 5,
+          children: [
+            if (icon != null)
+              Icon(icon, size: 12, color: colors.mutedForeground),
+            Text(
+              text,
+              style: theme.typography.body.xs.copyWith(
+                color: colors.mutedForeground,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Align(
+      alignment: AlignmentDirectional.topStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            Surface(
+              padding: 0,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        colors.primary.withValues(alpha: isDark ? 0.12 : 0.08),
+                        colors.background.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 16,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          spacing: 18,
+                          children: [
+                            Container(
+                              width: 58,
+                              height: 58,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: colors.background,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: colors.border),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: isDark
+                                        ? const Color(0x40000000)
+                                        : const Color(0x14000000),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Image.asset(
+                                isDark
+                                    ? 'assets/icons/sakuga-dark.png'
+                                    : 'assets/icons/sakuga.png',
+                                semanticLabel: l.appTitle,
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 4,
+                                children: [
+                                  Text(
+                                    l.appTitle,
+                                    style: theme.typography.display.sm.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    l.aboutTagline,
+                                    style: theme.typography.body.sm.copyWith(
+                                      color: colors.mutedForeground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        packageInfo.when(
+                          data: (info) => Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              pill(
+                                '${l.version} ${info.version} (${info.buildNumber})',
+                              ),
+                              pill('Apache-2.0', icon: FLucideIcons.scale),
+                            ],
+                          ),
+                          loading: () => Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              pill(l.loading),
+                              pill('Apache-2.0', icon: FLucideIcons.scale),
+                            ],
+                          ),
+                          error: (e, _) => ErrorNotice(
+                            e,
+                            onRetry: () => ref.invalidate(packageInfoProvider),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Surface(
+              padding: 0,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _AboutActionRow(
+                      key: const ValueKey('github-repository'),
+                      icon: FLucideIcons.code,
+                      title: l.githubRepository,
+                      subtitle: 'github.com/foliageSea/sakuga',
+                      trailing: FLucideIcons.externalLink,
+                      onTap: () =>
+                          openDocumentation(context, _githubRepositoryUrl),
+                    ),
+                    Divider(height: 1, thickness: 1, color: colors.border),
+                    _AboutActionRow(
+                      key: const ValueKey('github-issues'),
+                      icon: FLucideIcons.bug,
+                      title: l.reportIssue,
+                      subtitle: 'github.com/foliageSea/sakuga/issues',
+                      trailing: FLucideIcons.externalLink,
+                      onTap: () => openDocumentation(context, _githubIssuesUrl),
+                    ),
+                    Divider(height: 1, thickness: 1, color: colors.border),
+                    _AboutActionRow(
+                      key: const ValueKey('font-notice'),
+                      icon: FLucideIcons.type,
+                      title: l.fonts,
+                      subtitle: 'MiSans',
+                      trailing: FLucideIcons.chevronRight,
+                      onTap: () => _showFontNotice(context),
+                    ),
+                    Divider(height: 1, thickness: 1, color: colors.border),
+                    _AboutActionRow(
+                      key: const ValueKey('open-source-licenses'),
+                      icon: FLucideIcons.scrollText,
+                      title: l.openSourceLicenses,
+                      subtitle: l.openSourceLicensesSubtitle,
+                      trailing: FLucideIcons.chevronRight,
+                      onTap: () => showLicensePage(
+                        context: context,
+                        applicationName: l.appTitle,
+                        applicationVersion: packageInfo.asData?.value.version,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -564,54 +767,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ],
               FTabEntry(
                 label: Text(l.about),
-                child: tab(
-                  Surface(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ref
-                            .watch(packageInfoProvider)
-                            .when(
-                              data: (info) => Text(
-                                '${l.version} ${info.version} (${info.buildNumber})',
-                              ),
-                              loading: () => Text(l.loading),
-                              error: (e, _) => ErrorNotice(
-                                e,
-                                onRetry: () =>
-                                    ref.invalidate(packageInfoProvider),
-                              ),
-                            ),
-                        const SizedBox(height: 16),
-                        FButton(
-                          key: const ValueKey('font-notice'),
-                          builder: responsiveButtonContent,
-                          variant: .outline,
-                          prefix: const Icon(FLucideIcons.type),
-                          onPress: () => _showFontNotice(context),
-                          child: Text(l.fonts),
-                        ),
-                        const SizedBox(height: 12),
-                        FButton(
-                          key: const ValueKey('open-source-licenses'),
-                          builder: responsiveButtonContent,
-                          variant: .outline,
-                          prefix: const Icon(FLucideIcons.scrollText),
-                          onPress: () => showLicensePage(
-                            context: context,
-                            applicationName: l.appTitle,
-                            applicationVersion: ref
-                                .read(packageInfoProvider)
-                                .asData
-                                ?.value
-                                .version,
-                          ),
-                          child: Text(l.openSourceLicenses),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                child: tab(_aboutSettings(context)),
               ),
             ],
           ),
@@ -761,6 +917,120 @@ class _PosterHoverPreview extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AboutActionRow extends StatefulWidget {
+  const _AboutActionRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.trailing,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final IconData trailing;
+  final VoidCallback onTap;
+
+  @override
+  State<_AboutActionRow> createState() => _AboutActionRowState();
+}
+
+class _AboutActionRowState extends State<_AboutActionRow> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final highlighted = _hovered || _focused;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      label: widget.title,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (value) => setState(() => _focused = value),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 140),
+              color: highlighted
+                  ? colors.muted.withValues(alpha: 0.7)
+                  : colors.background.withValues(alpha: 0),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Row(
+                spacing: 14,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: colors.muted,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Icon(
+                      widget.icon,
+                      size: 17,
+                      color: colors.foreground,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: theme.typography.body.md.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          widget.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.body.xs.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    widget.trailing,
+                    size: 16,
+                    color: highlighted
+                        ? colors.foreground
+                        : colors.mutedForeground,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

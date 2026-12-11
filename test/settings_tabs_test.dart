@@ -438,6 +438,10 @@ void main() {
     await tester.tap(find.text('About Sakuga'));
     await settle(tester);
     expect(
+      find.byKey(const ValueKey('github-repository')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
       find.byKey(const ValueKey('font-notice')).hitTestable(),
       findsOneWidget,
     );

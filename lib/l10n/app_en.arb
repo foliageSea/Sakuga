@@ -370,5 +370,9 @@
   "posterHoverEffectTilt": "3D tilt",
   "posterHoverEffectTiltGloss": "3D gloss",
   "posterHoverEffectGlow": "Glow",
-  "posterHoverPreviewHint": "Hover over the poster card to preview the effect"
+  "posterHoverPreviewHint": "Hover over the poster card to preview the effect",
+  "githubRepository": "GitHub repository",
+  "aboutTagline": "Cross-platform self-hosted media player",
+  "reportIssue": "Report an issue",
+  "openSourceLicensesSubtitle": "View third-party packages and licenses"
 }

@@ -1096,4 +1096,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get posterHoverPreviewHint => '将鼠标移入海报卡片体验当前效果';
+
+  @override
+  String get githubRepository => 'GitHub 仓库';
+
+  @override
+  String get aboutTagline => '跨平台自托管媒体播放器';
+
+  @override
+  String get reportIssue => '问题反馈';
+
+  @override
+  String get openSourceLicensesSubtitle => '查看依赖库与开源许可协议';
 }

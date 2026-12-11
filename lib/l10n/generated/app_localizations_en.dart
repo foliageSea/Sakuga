@@ -1139,4 +1139,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get posterHoverPreviewHint =>
       'Hover over the poster card to preview the effect';
+
+  @override
+  String get githubRepository => 'GitHub repository';
+
+  @override
+  String get aboutTagline => 'Cross-platform self-hosted media player';
+
+  @override
+  String get reportIssue => 'Report an issue';
+
+  @override
+  String get openSourceLicensesSubtitle =>
+      'View third-party packages and licenses';
 }

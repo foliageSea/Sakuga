@@ -2203,6 +2203,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hover over the poster card to preview the effect'**
   String get posterHoverPreviewHint;
+
+  /// No description provided for @githubRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub repository'**
+  String get githubRepository;
+
+  /// No description provided for @aboutTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Cross-platform self-hosted media player'**
+  String get aboutTagline;
+
+  /// No description provided for @reportIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Report an issue'**
+  String get reportIssue;
+
+  /// No description provided for @openSourceLicensesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'View third-party packages and licenses'**
+  String get openSourceLicensesSubtitle;
 }
 
 class _AppLocalizationsDelegate
