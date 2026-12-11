@@ -1072,4 +1072,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get screenshotSaveFailed => '截图保存失败，请检查存储权限和可用空间后重试。';
+
+  @override
+  String get posterHoverEffect => '海报移入效果';
+
+  @override
+  String get posterHoverEffectNone => '无';
+
+  @override
+  String get posterHoverEffectZoom => '封面缩放';
+
+  @override
+  String get posterHoverEffectLift => '浮起投影';
+
+  @override
+  String get posterHoverEffectTilt => '3D 倾斜';
+
+  @override
+  String get posterHoverEffectTiltGloss => '3D 光泽';
+
+  @override
+  String get posterHoverEffectGlow => '主题描边';
+
+  @override
+  String get posterHoverPreviewHint => '将鼠标移入海报卡片体验当前效果';
 }

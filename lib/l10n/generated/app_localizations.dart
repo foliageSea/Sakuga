@@ -2155,6 +2155,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save the screenshot. Check storage permission and available space, then try again.'**
   String get screenshotSaveFailed;
+
+  /// No description provided for @posterHoverEffect.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster hover effect'**
+  String get posterHoverEffect;
+
+  /// No description provided for @posterHoverEffectNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get posterHoverEffectNone;
+
+  /// No description provided for @posterHoverEffectZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get posterHoverEffectZoom;
+
+  /// No description provided for @posterHoverEffectLift.
+  ///
+  /// In en, this message translates to:
+  /// **'Lift'**
+  String get posterHoverEffectLift;
+
+  /// No description provided for @posterHoverEffectTilt.
+  ///
+  /// In en, this message translates to:
+  /// **'3D tilt'**
+  String get posterHoverEffectTilt;
+
+  /// No description provided for @posterHoverEffectTiltGloss.
+  ///
+  /// In en, this message translates to:
+  /// **'3D gloss'**
+  String get posterHoverEffectTiltGloss;
+
+  /// No description provided for @posterHoverEffectGlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Glow'**
+  String get posterHoverEffectGlow;
+
+  /// No description provided for @posterHoverPreviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hover over the poster card to preview the effect'**
+  String get posterHoverPreviewHint;
 }
 
 class _AppLocalizationsDelegate

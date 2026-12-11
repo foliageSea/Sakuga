@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../core/settings/settings.dart';
 import '../data/media_server/media_models.dart';
 import 'media_widgets.dart';
+import 'poster_hover_frame.dart';
 
 /// A media thumbnail with a compact title and optional synopsis.
 class MediaPreviewCard extends StatefulWidget {
@@ -18,6 +20,7 @@ class MediaPreviewCard extends StatefulWidget {
     this.heroTag,
     this.playOnTap = false,
     this.tiltOnHover = false,
+    this.hoverEffect,
     this.highlighted = false,
     this.showRating = false,
     this.titleKey,
@@ -39,6 +42,7 @@ class MediaPreviewCard extends StatefulWidget {
   final Object? heroTag;
   final bool playOnTap;
   final bool tiltOnHover;
+  final PosterHoverEffect? hoverEffect;
   final bool highlighted;
   final bool showRating;
   final Key? titleKey;
@@ -52,15 +56,8 @@ class MediaPreviewCard extends StatefulWidget {
 }
 
 class _MediaPreviewCardState extends State<MediaPreviewCard> {
-  final _tilt = ValueNotifier(Offset.zero);
   bool _hovered = false;
   bool _focused = false;
-
-  @override
-  void dispose() {
-    _tilt.dispose();
-    super.dispose();
-  }
 
   static String _clock(Duration duration) {
     String two(int value) => value.toString().padLeft(2, '0');
@@ -115,183 +112,136 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
       url: artwork?.url(),
       headers: artwork?.headers ?? const {},
     );
-    Widget posterFace(Widget poster) => ClipRRect(
-      borderRadius: radius,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          poster,
-          if (widget.playOnTap)
-            AnimatedOpacity(
-              opacity: _hovered ? 1 : 0,
-              duration: hoverDuration,
-              child: const Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(0x80000000),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.all(10),
-                    child: Icon(
-                      FLucideIcons.play,
-                      size: 22,
-                      color: Color(0xFFFFFFFF),
-                    ),
+    Widget posterFace(BuildContext context, Widget poster) => Stack(
+      fit: StackFit.expand,
+      children: [
+        poster,
+        if (widget.playOnTap)
+          AnimatedOpacity(
+            opacity: _hovered ? 1 : 0,
+            duration: hoverDuration,
+            child: const Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0x80000000),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(10),
+                  child: Icon(
+                    FLucideIcons.play,
+                    size: 22,
+                    color: Color(0xFFFFFFFF),
                   ),
                 ),
               ),
             ),
-          if (duration != null && duration > Duration.zero)
-            Positioned(
-              top: 8,
-              right: 8,
-              left: 8,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: badge(_clock(duration), key: widget.durationKey),
-              ),
+          ),
+        if (duration != null && duration > Duration.zero)
+          Positioned(
+            top: 8,
+            right: 8,
+            left: 8,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: badge(_clock(duration), key: widget.durationKey),
             ),
-          if (posterAction != null || showRating || progress != null)
-            Positioned(
-              left: 6,
-              right: 8,
-              bottom: 6,
-              child: Row(
-                textDirection: TextDirection.ltr,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (posterAction != null) ...[
-                    GestureDetector(
-                      // A disabled action must not fall through to the card.
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      onTap: () {},
-                      child: posterAction,
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  if (showRating || progress != null)
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: posterAction == null ? 2 : 0,
-                          bottom: 2,
-                        ),
-                        child: Row(
-                          textDirection: TextDirection.ltr,
-                          children: [
-                            Expanded(
-                              child: showRating
-                                  ? Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: badge(
-                                        rating.toStringAsFixed(1),
-                                        color: const Color(0xFFE2BB6A),
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                            if (showRating && progress != null)
-                              const SizedBox(width: 6),
-                            if (progress != null)
-                              MediaProgressRing(value: progress),
-                          ],
-                        ),
+          ),
+        if (posterAction != null || showRating || progress != null)
+          Positioned(
+            left: 6,
+            right: 8,
+            bottom: 6,
+            child: Row(
+              textDirection: TextDirection.ltr,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (posterAction != null) ...[
+                  GestureDetector(
+                    // A disabled action must not fall through to the card.
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () {},
+                    child: posterAction,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (showRating || progress != null)
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: posterAction == null ? 2 : 0,
+                        bottom: 2,
+                      ),
+                      child: Row(
+                        textDirection: TextDirection.ltr,
+                        children: [
+                          Expanded(
+                            child: showRating
+                                ? Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: badge(
+                                      rating.toStringAsFixed(1),
+                                      color: const Color(0xFFE2BB6A),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                          if (showRating && progress != null)
+                            const SizedBox(width: 6),
+                          if (progress != null)
+                            MediaProgressRing(value: progress),
+                        ],
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          if (widget.highlighted || _focused)
-            IgnorePointer(
-              child: DecoratedBox(
-                key: widget.highlighted ? widget.highlightKey : null,
-                decoration: BoxDecoration(
-                  border: Border.all(color: theme.colors.primary, width: 2),
-                  borderRadius: radius,
-                ),
-              ),
-            ),
-          if (posterAction == null && item.played)
-            Positioned(
-              top: 8,
-              left: 8,
-              child: Container(
-                key: widget.playedKey,
-                padding: const EdgeInsets.all(3),
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0x99000000),
-                ),
-                child: const Icon(
-                  FLucideIcons.check,
-                  size: 14,
-                  color: Color(0xFFFFFFFF),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    final poster = PosterHero(
-      tag: widget.heroTag,
-      borderRadius: radius,
-      inPlaceBuilder: (image) {
-        final face = posterFace(image);
-        if (!widget.tiltOnHover || reduceMotion) return face;
-        return ValueListenableBuilder(
-          valueListenable: _tilt,
-          child: face,
-          builder: (context, tilt, child) => TweenAnimationBuilder<Offset>(
-            tween: Tween(begin: Offset.zero, end: tilt),
-            duration: hoverDuration,
-            curve: Curves.easeOutCubic,
-            child: child,
-            builder: (context, tilt, child) {
-              const maxAngle = 0.16;
-              final transform = Matrix4.identity();
-              if (tilt != Offset.zero) {
-                transform
-                  ..setEntry(3, 2, -0.0015)
-                  ..rotateX(tilt.dy * maxAngle)
-                  ..rotateY(-tilt.dx * maxAngle);
-              }
-              return Transform(
-                alignment: Alignment.center,
-                transform: transform,
-                child: child,
-              );
-            },
           ),
-        );
-      },
-      child: image,
+        if (widget.highlighted || _focused)
+          IgnorePointer(
+            child: DecoratedBox(
+              key: widget.highlighted ? widget.highlightKey : null,
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colors.primary, width: 2),
+                borderRadius: radius,
+              ),
+            ),
+          ),
+        if (posterAction == null && item.played)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: Container(
+              key: widget.playedKey,
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0x99000000),
+              ),
+              child: const Icon(
+                FLucideIcons.check,
+                size: 14,
+                color: Color(0xFFFFFFFF),
+              ),
+            ),
+          ),
+      ],
     );
+    final effect =
+        widget.hoverEffect ??
+        (widget.tiltOnHover
+            ? PosterHoverEffectScope.of(context)
+            : PosterHoverEffect.none);
     final thumbnail = AspectRatio(
       aspectRatio: widget.aspectRatio,
-      // Read pointer positions in the stable frame, not the tilted face.
-      child: widget.tiltOnHover
-          ? LayoutBuilder(
-              builder: (context, constraints) {
-                void updateTilt(Offset position) {
-                  final size = constraints.biggest;
-                  if (size.isEmpty) return;
-                  _tilt.value = Offset(
-                    (2 * position.dx / size.width - 1).clamp(-1.0, 1.0),
-                    (2 * position.dy / size.height - 1).clamp(-1.0, 1.0),
-                  );
-                }
-
-                return MouseRegion(
-                  onEnter: (event) => updateTilt(event.localPosition),
-                  onHover: (event) => updateTilt(event.localPosition),
-                  onExit: (_) => _tilt.value = Offset.zero,
-                  child: poster,
-                );
-              },
-            )
-          : poster,
+      child: PosterHoverFrame(
+        effect: effect,
+        borderRadius: radius,
+        heroTag: widget.heroTag,
+        faceBuilder: posterFace,
+        child: image,
+      ),
     );
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

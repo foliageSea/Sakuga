@@ -445,4 +445,42 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
   }, variant: TargetPlatformVariant({TargetPlatform.macOS}));
+
+  test('poster hover effect defaults to glow and round-trips JSON', () {
+    expect(AppSettings.fromJson({}).posterHoverEffect, PosterHoverEffect.glow);
+    expect(
+      AppSettings.fromJson({'posterHoverEffect': 'unknown'}).posterHoverEffect,
+      PosterHoverEffect.glow,
+    );
+    for (final effect in PosterHoverEffect.values) {
+      final json = AppSettings(posterHoverEffect: effect).toJson();
+      expect(AppSettings.fromJson(json).posterHoverEffect, effect);
+    }
+  });
+
+  testWidgets('Appearance tab switches poster hover effect and shows preview', (
+    tester,
+  ) async {
+    final container = appContainer();
+    await _openAppearance(tester, container, 1100);
+
+    expect(
+      container.read(settingsProvider).posterHoverEffect,
+      PosterHoverEffect.glow,
+    );
+    expect(find.byKey(const ValueKey('poster-hover-preview')), findsOneWidget);
+
+    final liftButton = find.byKey(const ValueKey('poster-hover-effect-lift'));
+    await tester.ensureVisible(liftButton);
+    await tester.tap(liftButton);
+    await settle(tester);
+
+    expect(
+      container.read(settingsProvider).posterHoverEffect,
+      PosterHoverEffect.lift,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+  });
 }

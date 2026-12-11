@@ -1114,4 +1114,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get screenshotSaveFailed =>
       'Could not save the screenshot. Check storage permission and available space, then try again.';
+
+  @override
+  String get posterHoverEffect => 'Poster hover effect';
+
+  @override
+  String get posterHoverEffectNone => 'None';
+
+  @override
+  String get posterHoverEffectZoom => 'Zoom';
+
+  @override
+  String get posterHoverEffectLift => 'Lift';
+
+  @override
+  String get posterHoverEffectTilt => '3D tilt';
+
+  @override
+  String get posterHoverEffectTiltGloss => '3D gloss';
+
+  @override
+  String get posterHoverEffectGlow => 'Glow';
+
+  @override
+  String get posterHoverPreviewHint =>
+      'Hover over the poster card to preview the effect';
 }

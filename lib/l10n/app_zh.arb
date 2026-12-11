@@ -358,5 +358,13 @@
   "saveScreenshot": "保存带字幕截图到相册（S）",
   "saveScreenshotShortcut": "保存带字幕截图到相册",
   "screenshotSaved": "截图已保存到相册。",
-  "screenshotSaveFailed": "截图保存失败，请检查存储权限和可用空间后重试。"
+  "screenshotSaveFailed": "截图保存失败，请检查存储权限和可用空间后重试。",
+  "posterHoverEffect": "海报移入效果",
+  "posterHoverEffectNone": "无",
+  "posterHoverEffectZoom": "封面缩放",
+  "posterHoverEffectLift": "浮起投影",
+  "posterHoverEffectTilt": "3D 倾斜",
+  "posterHoverEffectTiltGloss": "3D 光泽",
+  "posterHoverEffectGlow": "主题描边",
+  "posterHoverPreviewHint": "将鼠标移入海报卡片体验当前效果"
 }

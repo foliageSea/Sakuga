@@ -9,6 +9,8 @@ import '../logging.dart';
 
 enum AppThemeColor { neutral, blue, green, violet, orange, rose }
 
+enum PosterHoverEffect { none, zoom, lift, tilt, tiltGloss, glow }
+
 /// Forward playback buffer presets in MiB. The first entry is the default and
 /// matches the previous media_kit default.
 const playbackBufferPresetsMiB = <int>[32, 128, 256];
@@ -20,6 +22,7 @@ class AppSettings {
     this.compactSidebar = true,
     this.showCastAvatars = false,
     this.themeColor = AppThemeColor.neutral,
+    this.posterHoverEffect = PosterHoverEffect.glow,
     this.radiusScale = 1,
     this.fontScale = 1,
     this.subtitleFontSize = 32,
@@ -42,6 +45,7 @@ class AppSettings {
   final bool compactSidebar;
   final bool showCastAvatars;
   final AppThemeColor themeColor;
+  final PosterHoverEffect posterHoverEffect;
   final double radiusScale;
   final double fontScale;
   final double subtitleFontSize;
@@ -60,6 +64,7 @@ class AppSettings {
     bool? compactSidebar,
     bool? showCastAvatars,
     AppThemeColor? themeColor,
+    PosterHoverEffect? posterHoverEffect,
     double? radiusScale,
     double? fontScale,
     double? subtitleFontSize,
@@ -75,6 +80,7 @@ class AppSettings {
     compactSidebar: compactSidebar ?? this.compactSidebar,
     showCastAvatars: showCastAvatars ?? this.showCastAvatars,
     themeColor: themeColor ?? this.themeColor,
+    posterHoverEffect: posterHoverEffect ?? this.posterHoverEffect,
     radiusScale: radiusScale ?? this.radiusScale,
     fontScale: fontScale ?? this.fontScale,
     subtitleFontSize: subtitleFontSize ?? this.subtitleFontSize,
@@ -94,6 +100,7 @@ class AppSettings {
     'compactSidebar': compactSidebar,
     'showCastAvatars': showCastAvatars,
     'themeColor': themeColor.name,
+    'posterHoverEffect': posterHoverEffect.name,
     'radiusScale': radiusScale,
     'fontScale': fontScale,
     'subtitleFontSize': subtitleFontSize,
@@ -117,6 +124,10 @@ class AppSettings {
     themeColor: AppThemeColor.values.firstWhere(
       (value) => value.name == json['themeColor'],
       orElse: () => AppThemeColor.neutral,
+    ),
+    posterHoverEffect: PosterHoverEffect.values.firstWhere(
+      (value) => value.name == json['posterHoverEffect'],
+      orElse: () => PosterHoverEffect.glow,
     ),
     radiusScale: switch (json['radiusScale']) {
       num value when value.isFinite && value >= 0 && value <= 2 =>

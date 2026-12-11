@@ -362,5 +362,13 @@
   "saveScreenshot": "Save screenshot with subtitles to gallery (S)",
   "saveScreenshotShortcut": "Save screenshot with subtitles to gallery",
   "screenshotSaved": "Screenshot saved to gallery.",
-  "screenshotSaveFailed": "Could not save the screenshot. Check storage permission and available space, then try again."
+  "screenshotSaveFailed": "Could not save the screenshot. Check storage permission and available space, then try again.",
+  "posterHoverEffect": "Poster hover effect",
+  "posterHoverEffectNone": "None",
+  "posterHoverEffectZoom": "Zoom",
+  "posterHoverEffectLift": "Lift",
+  "posterHoverEffectTilt": "3D tilt",
+  "posterHoverEffectTiltGloss": "3D gloss",
+  "posterHoverEffectGlow": "Glow",
+  "posterHoverPreviewHint": "Hover over the poster card to preview the effect"
 }

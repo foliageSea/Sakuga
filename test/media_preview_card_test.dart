@@ -11,6 +11,7 @@ import 'package:sakuga/core/settings/settings.dart';
 import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/shared/media_preview_card.dart';
 import 'package:sakuga/shared/media_widgets.dart';
+import 'package:sakuga/shared/poster_hover_frame.dart';
 
 void main() {
   for (final reduceMotion in [false, true]) {
@@ -41,6 +42,7 @@ void main() {
                     runtime: Duration(minutes: 90),
                   ),
                   tiltOnHover: true,
+                  hoverEffect: PosterHoverEffect.tilt,
                   playOnTap: true,
                   onTap: () {},
                 ),
@@ -229,5 +231,103 @@ void main() {
     await tester.pump();
     expect(activations, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('poster hover effects respond to pointer hover as configured', (
+    tester,
+  ) async {
+    Future<void> pumpCard(PosterHoverEffect effect) => tester.pumpWidget(
+      MaterialApp(
+        home: FTheme(
+          data: createAppTheme(
+            const AppSettings(),
+            brightness: Brightness.dark,
+            touch: false,
+          ),
+          child: PosterHoverEffectScope(
+            effect: effect,
+            child: Align(
+              child: SizedBox(
+                width: 200,
+                child: MediaPreviewCard(
+                  item: const MediaItem(
+                    id: 'movie',
+                    name: 'Movie',
+                    type: MediaType.movie,
+                    runtime: Duration(minutes: 90),
+                  ),
+                  tiltOnHover: true,
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+
+    // None: no transform or overlay.
+    await pumpCard(PosterHoverEffect.none);
+    final frameRect = tester.getRect(find.byType(AspectRatio));
+    await mouse.moveTo(frameRect.center);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(MediaImage)), frameRect);
+    expect(find.byKey(const ValueKey('poster-hover-gloss')), findsNothing);
+    expect(find.byKey(const ValueKey('poster-hover-glow')), findsNothing);
+
+    // Zoom: artwork scales while badge stays in place.
+    await mouse.moveTo(Offset.zero);
+    await pumpCard(PosterHoverEffect.zoom);
+    final badgeBeforeZoom = tester.getRect(find.text('01:30:00'));
+    await mouse.moveTo(frameRect.center);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
+      1.06,
+    );
+    expect(tester.getRect(find.text('01:30:00')), badgeBeforeZoom);
+
+    // Lift: card lifts upward and scales slightly.
+    await mouse.moveTo(Offset.zero);
+    await pumpCard(PosterHoverEffect.lift);
+    await mouse.moveTo(frameRect.center);
+    await tester.pumpAndSettle();
+    final liftedRect = tester.getRect(find.byType(MediaImage));
+    expect(liftedRect.top, lessThan(frameRect.top));
+    expect(liftedRect.width, greaterThan(frameRect.width));
+
+    // Tilt: 3D tilt without gloss overlay.
+    await mouse.moveTo(Offset.zero);
+    await pumpCard(PosterHoverEffect.tilt);
+    await mouse.moveTo(frameRect.centerRight - const Offset(10, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(MediaImage)), isNot(frameRect));
+    expect(find.byKey(const ValueKey('poster-hover-gloss')), findsNothing);
+
+    // TiltGloss: 3D tilt plus gloss overlay.
+    await mouse.moveTo(Offset.zero);
+    await pumpCard(PosterHoverEffect.tiltGloss);
+    await mouse.moveTo(frameRect.centerRight - const Offset(10, 0));
+    await tester.pumpAndSettle();
+    final gloss = tester.widget<AnimatedOpacity>(
+      find.byKey(const ValueKey('poster-hover-gloss')),
+    );
+    expect(gloss.opacity, 1);
+
+    // Glow: primary border fades in without shifting the image.
+    await mouse.moveTo(Offset.zero);
+    await pumpCard(PosterHoverEffect.glow);
+    await mouse.moveTo(frameRect.center);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(MediaImage)), frameRect);
+    final glowBox = tester.widget<AnimatedContainer>(
+      find.byKey(const ValueKey('poster-hover-glow')),
+    );
+    final glowBorder = (glowBox.decoration! as BoxDecoration).border! as Border;
+    expect(glowBorder.top.color.a, greaterThan(0.5));
   });
 }

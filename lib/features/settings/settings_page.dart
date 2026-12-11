@@ -15,6 +15,7 @@ import '../../core/settings/settings.dart';
 import '../../app/text_scaler.dart';
 import '../../shared/language_options.dart';
 import '../../shared/localization.dart';
+import '../../shared/poster_hover_frame.dart';
 import '../../shared/widgets.dart';
 import '../player/player_buffer.dart';
 import '../player/player_shortcuts.dart';
@@ -377,6 +378,68 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               ),
                           ],
                         ),
+                        if (isDesktop || kIsWeb) ...[
+                          const SizedBox(height: 28),
+                          Text(l.posterHoverEffect),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final (effect, label) in [
+                                (
+                                  PosterHoverEffect.none,
+                                  l.posterHoverEffectNone,
+                                ),
+                                (
+                                  PosterHoverEffect.zoom,
+                                  l.posterHoverEffectZoom,
+                                ),
+                                (
+                                  PosterHoverEffect.lift,
+                                  l.posterHoverEffectLift,
+                                ),
+                                (
+                                  PosterHoverEffect.tilt,
+                                  l.posterHoverEffectTilt,
+                                ),
+                                (
+                                  PosterHoverEffect.tiltGloss,
+                                  l.posterHoverEffectTiltGloss,
+                                ),
+                                (
+                                  PosterHoverEffect.glow,
+                                  l.posterHoverEffectGlow,
+                                ),
+                              ])
+                                FButton(
+                                  key: ValueKey(
+                                    'poster-hover-effect-${effect.name}',
+                                  ),
+                                  builder: responsiveButtonContent,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: settings.posterHoverEffect == effect
+                                      ? .primary
+                                      : .outline,
+                                  selected:
+                                      settings.posterHoverEffect == effect,
+                                  onPress: _saving
+                                      ? null
+                                      : () => _update(
+                                          (s) => s.copyWith(
+                                            posterHoverEffect: effect,
+                                          ),
+                                        ),
+                                  child: Text(label),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _PosterHoverPreview(
+                            effect: settings.posterHoverEffect,
+                            hint: l.posterHoverPreviewHint,
+                          ),
+                        ],
                         const SizedBox(height: 28),
                         Text(l.fontSize),
                         const SizedBox(height: 12),
@@ -596,6 +659,107 @@ class _SettingsTabs extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PosterHoverPreview extends StatelessWidget {
+  const _PosterHoverPreview({required this.effect, required this.hint});
+
+  final PosterHoverEffect effect;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final radius = theme.style.borderRadius.md;
+    final isDark = colors.brightness == Brightness.dark;
+    final topColor = Color.lerp(
+      colors.primary,
+      colors.background,
+      isDark ? 0.55 : 0.35,
+    )!;
+    final bottomColor = Color.lerp(
+      colors.foreground,
+      colors.background,
+      isDark ? 0.78 : 0.65,
+    )!;
+    return Container(
+      key: const ValueKey('poster-hover-preview'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.muted,
+        borderRadius: radius,
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        spacing: 20,
+        children: [
+          SizedBox(
+            width: 96,
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: PosterHoverFrame(
+                effect: effect,
+                borderRadius: radius,
+                faceBuilder: (context, poster) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    poster,
+                    Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0x99000000),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            '8.9',
+                            style: theme.typography.body.xs.copyWith(
+                              color: const Color(0xFFE2BB6A),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [topColor, bottomColor],
+                    ),
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      FLucideIcons.film,
+                      size: 28,
+                      color: Color(0xCCFFFFFF),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              hint,
+              style: theme.typography.body.sm.copyWith(
+                color: colors.mutedForeground,
+              ),
+            ),
+          ),
         ],
       ),
     );

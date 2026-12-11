@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 
 import '../core/settings/settings.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../shared/poster_hover_frame.dart';
 import 'mouse_back_navigation.dart';
 import 'router.dart';
 import 'text_scaler.dart';
@@ -60,9 +61,12 @@ class SakugaApp extends ConsumerWidget {
             duration: _themeTransitionDuration,
             curve: _themeTransitionCurve,
           ),
-          child: MouseBackNavigation(
-            onBack: router.routerDelegate.popRoute,
-            child: FToaster(child: FTooltipGroup(child: child!)),
+          child: PosterHoverEffectScope(
+            effect: settings.posterHoverEffect,
+            child: MouseBackNavigation(
+              onBack: router.routerDelegate.popRoute,
+              child: FToaster(child: FTooltipGroup(child: child!)),
+            ),
           ),
         ),
       ),
