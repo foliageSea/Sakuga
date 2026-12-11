@@ -104,6 +104,12 @@ abstract class AppLocalizations {
   /// **'Sign in'**
   String get webSignIn;
 
+  /// No description provided for @webSignInSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the site password to access your media library.'**
+  String get webSignInSubtitle;
+
   /// No description provided for @webSignOut.
   ///
   /// In en, this message translates to:

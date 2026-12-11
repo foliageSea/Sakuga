@@ -13,6 +13,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webSignIn => '登录';
 
   @override
+  String get webSignInSubtitle => '输入站点口令以访问你的媒体库。';
+
+  @override
   String get webSignOut => '退出登录';
 
   @override

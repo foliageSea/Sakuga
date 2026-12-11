@@ -13,6 +13,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get webSignIn => 'Sign in';
 
   @override
+  String get webSignInSubtitle =>
+      'Enter the site password to access your media library.';
+
+  @override
   String get webSignOut => 'Sign out';
 
   @override

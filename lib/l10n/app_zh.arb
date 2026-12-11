@@ -1,6 +1,7 @@
 {
   "@@locale": "zh",
   "webSignIn": "登录",
+  "webSignInSubtitle": "输入站点口令以访问你的媒体库。",
   "webSignOut": "退出登录",
   "webSitePassword": "站点口令",
   "webSignInRejected": "站点口令不正确。",

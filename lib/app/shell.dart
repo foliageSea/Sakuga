@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import '../features/detail/detail_page.dart';
 import '../features/home/home_providers.dart';
 import '../features/library/library_providers.dart';
 import '../features/library/library_server_picker.dart';
+import '../features/settings/gateway_login_page.dart';
 import '../shared/language_options.dart';
 import '../shared/immersive.dart';
 import '../shared/localization.dart';
@@ -285,6 +287,8 @@ class AppShell extends ConsumerWidget {
                       const SizedBox(width: 8),
                     ],
                     ?refreshAction(library),
+                    if (kIsWeb && isHomeRoute && !library)
+                      const GatewaySignOutButton(),
                   ],
                 );
               },

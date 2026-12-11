@@ -1,6 +1,7 @@
 {
   "@@locale": "en",
   "webSignIn": "Sign in",
+  "webSignInSubtitle": "Enter the site password to access your media library.",
   "webSignOut": "Sign out",
   "webSitePassword": "Site password",
   "webSignInRejected": "That site password was not accepted.",

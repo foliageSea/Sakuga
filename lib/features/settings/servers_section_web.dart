@@ -4,7 +4,6 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/gateway/gateway_api.dart';
-import '../../data/gateway/gateway_auth.dart';
 import '../../data/gateway/gateway_servers.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/server_profile.dart';
@@ -153,20 +152,6 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
                   onPress: _busy ? null : () => _editor(),
                   semanticsLabel: l.addServer,
                   child: const Icon(FLucideIcons.plus),
-                ),
-              ),
-              FTooltip(
-                tipBuilder: (_, _) => Text(l.webSignOut),
-                child: FButton.icon(
-                  key: const ValueKey('gateway-sign-out'),
-                  variant: .ghost,
-                  onPress: _busy
-                      ? null
-                      : () => _run(
-                          () => ref.read(gatewayAuthProvider.notifier).logout(),
-                        ),
-                  semanticsLabel: l.webSignOut,
-                  child: const Icon(FLucideIcons.logOut),
                 ),
               ),
             ],

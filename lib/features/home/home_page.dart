@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
@@ -25,6 +26,7 @@ import '../detail/played_status_button.dart';
 import '../library/library_providers.dart';
 import '../library/library_server_picker.dart';
 import '../player/player_route.dart';
+import '../settings/gateway_login_page.dart';
 import 'home_providers.dart';
 
 class HomePage extends ConsumerWidget {
@@ -182,6 +184,7 @@ class _HomeHeadingActions extends ConsumerWidget {
               child: const LibraryServerAction(compact: true),
             ),
           refresh,
+          if (kIsWeb) const GatewaySignOutButton(),
         ],
       ),
     );
