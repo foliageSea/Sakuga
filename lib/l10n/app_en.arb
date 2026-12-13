@@ -375,5 +375,14 @@
   "githubRepository": "GitHub repository",
   "aboutTagline": "Cross-platform self-hosted media player",
   "reportIssue": "Report an issue",
-  "openSourceLicensesSubtitle": "View third-party packages and licenses"
+  "openSourceLicensesSubtitle": "View third-party packages and licenses",
+  "playerStyle": "Player style",
+  "playerStyleClassic": "Classic",
+  "playerStyleFloatingGlass": "Floating glass",
+  "playerStyleCinema": "Cinema",
+  "playerStyleStudio": "Studio",
+  "playerStyleSplitIsland": "Split island",
+  "moreControls": "More controls",
+  "seekBackward": "Seek backward",
+  "seekForward": "Seek forward"
 }

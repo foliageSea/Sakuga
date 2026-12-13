@@ -1156,4 +1156,31 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get openSourceLicensesSubtitle =>
       'View third-party packages and licenses';
+
+  @override
+  String get playerStyle => 'Player style';
+
+  @override
+  String get playerStyleClassic => 'Classic';
+
+  @override
+  String get playerStyleFloatingGlass => 'Floating glass';
+
+  @override
+  String get playerStyleCinema => 'Cinema';
+
+  @override
+  String get playerStyleStudio => 'Studio';
+
+  @override
+  String get playerStyleSplitIsland => 'Split island';
+
+  @override
+  String get moreControls => 'More controls';
+
+  @override
+  String get seekBackward => 'Seek backward';
+
+  @override
+  String get seekForward => 'Seek forward';
 }

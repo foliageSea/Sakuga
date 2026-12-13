@@ -2233,6 +2233,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View third-party packages and licenses'**
   String get openSourceLicensesSubtitle;
+
+  /// No description provided for @playerStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Player style'**
+  String get playerStyle;
+
+  /// No description provided for @playerStyleClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get playerStyleClassic;
+
+  /// No description provided for @playerStyleFloatingGlass.
+  ///
+  /// In en, this message translates to:
+  /// **'Floating glass'**
+  String get playerStyleFloatingGlass;
+
+  /// No description provided for @playerStyleCinema.
+  ///
+  /// In en, this message translates to:
+  /// **'Cinema'**
+  String get playerStyleCinema;
+
+  /// No description provided for @playerStyleStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio'**
+  String get playerStyleStudio;
+
+  /// No description provided for @playerStyleSplitIsland.
+  ///
+  /// In en, this message translates to:
+  /// **'Split island'**
+  String get playerStyleSplitIsland;
+
+  /// No description provided for @moreControls.
+  ///
+  /// In en, this message translates to:
+  /// **'More controls'**
+  String get moreControls;
+
+  /// No description provided for @seekBackward.
+  ///
+  /// In en, this message translates to:
+  /// **'Seek backward'**
+  String get seekBackward;
+
+  /// No description provided for @seekForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Seek forward'**
+  String get seekForward;
 }
 
 class _AppLocalizationsDelegate

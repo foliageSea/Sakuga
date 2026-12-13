@@ -371,5 +371,14 @@
   "githubRepository": "GitHub 仓库",
   "aboutTagline": "跨平台自托管媒体播放器",
   "reportIssue": "问题反馈",
-  "openSourceLicensesSubtitle": "查看依赖库与开源许可协议"
+  "openSourceLicensesSubtitle": "查看依赖库与开源许可协议",
+  "playerStyle": "播放器样式",
+  "playerStyleClassic": "经典通栏",
+  "playerStyleFloatingGlass": "悬浮毛玻璃",
+  "playerStyleCinema": "影院极简",
+  "playerStyleStudio": "审片工作台",
+  "playerStyleSplitIsland": "灵动分岛",
+  "moreControls": "更多选项",
+  "seekBackward": "快退",
+  "seekForward": "快进"
 }

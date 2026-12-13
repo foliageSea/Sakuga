@@ -19,6 +19,7 @@ import '../../shared/poster_hover_frame.dart';
 import '../../shared/widgets.dart';
 import '../player/player_buffer.dart';
 import '../player/player_shortcuts.dart';
+import 'player_style_choices.dart';
 import 'runtime_environment_section.dart';
 import 'live_logs_section.dart';
 import 'servers_section.dart';
@@ -585,6 +586,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               ? null
                               : (value) => _update(
                                   (s) => s.copyWith(themeColor: value),
+                                ),
+                        ),
+                        const SizedBox(height: 28),
+                        PlayerStyleChoices(
+                          selected: settings.playerControlStyle,
+                          onChange: _saving
+                              ? null
+                              : (value) => _update(
+                                  (s) => s.copyWith(playerControlStyle: value),
                                 ),
                         ),
                         const SizedBox(height: 28),

@@ -1111,4 +1111,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get openSourceLicensesSubtitle => '查看依赖库与开源许可协议';
+
+  @override
+  String get playerStyle => '播放器样式';
+
+  @override
+  String get playerStyleClassic => '经典通栏';
+
+  @override
+  String get playerStyleFloatingGlass => '悬浮毛玻璃';
+
+  @override
+  String get playerStyleCinema => '影院极简';
+
+  @override
+  String get playerStyleStudio => '审片工作台';
+
+  @override
+  String get playerStyleSplitIsland => '灵动分岛';
+
+  @override
+  String get moreControls => '更多选项';
+
+  @override
+  String get seekBackward => '快退';
+
+  @override
+  String get seekForward => '快进';
 }

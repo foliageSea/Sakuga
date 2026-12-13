@@ -21,6 +21,7 @@ import '../home/home_providers.dart';
 import '../library/library_providers.dart';
 import 'player_controls.dart';
 import 'player_quality.dart';
+import 'player_style.dart';
 import 'player_route.dart';
 import 'player_subtitle_selection.dart';
 import 'player_subtitles.dart';
@@ -755,26 +756,27 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     final subtitles = active?.source.subtitles ?? const <SubtitleSource>[];
     final audio = active?.source.audioTracks ?? const <PlaybackAudioTrack>[];
     final enabled = !_loading && !_failed && !_switching.value;
-    return Row(
-      spacing: 8,
-      children: [
-        PlayerControlButton(
-          label: l.back,
-          icon: FLucideIcons.arrowLeft,
-          onPress: () => unawaited(_exit()),
-        ),
-        Expanded(
-          child: item == null
-              ? const SizedBox.shrink()
-              : Text(
-                  item.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.theme.typography.body.md.copyWith(
-                    color: const Color(0xffffffff),
-                  ),
-                ),
-        ),
+    final controlStyle = ref.watch(
+      settingsProvider.select((s) => s.playerControlStyle),
+    );
+    return PlayerHeaderBar(
+      leading: PlayerControlButton(
+        style: controlStyle,
+        label: l.back,
+        icon: FLucideIcons.arrowLeft,
+        onPress: () => unawaited(_exit()),
+      ),
+      title: item == null
+          ? null
+          : Text(
+              item.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.theme.typography.body.md.copyWith(
+                color: const Color(0xffffffff),
+              ),
+            ),
+      actions: [
         if (active != null &&
             active.client.server.type.supportsPlaybackQuality) ...[
           PlayerQualityMenu(

@@ -21,6 +21,7 @@ import 'player_controls_controller.dart';
 import 'player_seek_bar.dart';
 import 'player_slider.dart';
 import 'player_shortcuts.dart';
+import 'player_style.dart';
 
 MediaItem? nextPlayerEpisode(List<MediaItem> episodes, String? itemId) {
   final index = episodes.indexWhere((episode) => episode.id == itemId);
@@ -294,13 +295,15 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
     final settings = ref.watch(settingsProvider);
+    final controlStyle = settings.playerControlStyle;
+    final styleSpec = PlayerStyleSpec.of(controlStyle);
     Widget episodeButton({bool menu = false}) => PlayerEpisodeButton(
       itemId: widget.itemId,
       switching: widget.switching,
       onSelectEpisode: widget.onSelectEpisode,
       menu: menu,
+      style: controlStyle,
     );
     return CallbackShortcuts(
       bindings: {
@@ -366,6 +369,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                     opacity: _visible ? 1 : 0,
                     duration: const Duration(milliseconds: 160),
                     child: Stack(
+                      key: ValueKey('player-style-${controlStyle.name}'),
                       clipBehavior: Clip.none,
                       children: [
                         Positioned(
@@ -375,27 +379,26 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                           child: MouseRegion(
                             onEnter: (_) => _hoverBar(true),
                             onExit: (_) => _hoverBar(false),
-                            child: DecoratedBox(
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Color(0x99000000),
-                                    Color(0x00000000),
-                                  ],
-                                ),
-                              ),
-                              child: SafeArea(
-                                bottom: false,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: widget.header,
+                            child: _buildHeaderContainer(controlStyle),
+                          ),
+                        ),
+                        if (controlStyle == PlayerControlStyle.cinema)
+                          Positioned.fill(
+                            child: Center(
+                              child: MouseRegion(
+                                onEnter: (_) => _hoverBar(true),
+                                onExit: (_) => _hoverBar(false),
+                                child: ListenableBuilder(
+                                  listenable: widget.controller,
+                                  builder: (context, _) =>
+                                      _buildCinemaCenterTransport(
+                                        context,
+                                        settings,
+                                      ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
                         Positioned(
                           left: 0,
                           right: 0,
@@ -403,257 +406,19 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                           child: MouseRegion(
                             onEnter: (_) => _hoverBar(true),
                             onExit: (_) => _hoverBar(false),
-                            child: DecoratedBox(
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Color(0x00000000),
-                                    Color(0xCC000000),
-                                  ],
-                                ),
-                              ),
-                              child: SafeArea(
-                                top: false,
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    4,
-                                    16,
-                                    12,
-                                  ),
-                                  child: ListenableBuilder(
-                                    listenable: Listenable.merge([
-                                      widget.controller,
-                                      _scrubPosition,
-                                    ]),
-                                    builder: (context, _) => LayoutBuilder(
-                                      builder: (context, constraints) {
-                                        final revision = _timelineRevision;
-                                        final controller = widget.controller;
-                                        final duration =
-                                            controller.duration.inMilliseconds;
-                                        final position =
-                                            _scrubPosition.value ??
-                                            _pendingSeek ??
-                                            controller.position;
-                                        final narrow =
-                                            constraints.maxWidth < 560;
-                                        final time =
-                                            '${formatPlayerTime(position)} / ${formatPlayerTime(controller.duration)}';
-                                        return Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            KeyedSubtree(
-                                              key: ValueKey(revision),
-                                              child: PlayerSeekBar(
-                                                key: const ValueKey(
-                                                  'player-seek',
-                                                ),
-                                                enabled: _canSeek,
-                                                value: duration > 0
-                                                    ? position.inMilliseconds /
-                                                          duration
-                                                    : 0,
-                                                bufferedValue: duration > 0
-                                                    ? controller
-                                                              .buffer
-                                                              .inMilliseconds /
-                                                          duration
-                                                    : 0,
-                                                semanticsLabel:
-                                                    l.playbackPosition,
-                                                formatValue: (value) =>
-                                                    formatPlayerTime(
-                                                      _positionFor(value),
-                                                    ),
-                                                onStart: (value) =>
-                                                    _previewSeek(
-                                                      revision,
-                                                      value,
-                                                    ),
-                                                onUpdate: (value) =>
-                                                    _previewSeek(
-                                                      revision,
-                                                      value,
-                                                    ),
-                                                onCommit: (value) {
-                                                  if (revision ==
-                                                      _timelineRevision) {
-                                                    unawaited(
-                                                      _commitSeek(
-                                                        _positionFor(value),
-                                                      ),
-                                                    );
-                                                  }
-                                                },
-                                                onCancel: () {
-                                                  if (revision ==
-                                                      _timelineRevision) {
-                                                    _cancelScrub();
-                                                  }
-                                                },
-                                              ),
-                                            ),
-                                            if (narrow)
-                                              Align(
-                                                alignment: Alignment.centerLeft,
-                                                child: Text(
-                                                  time,
-                                                  style: context
-                                                      .theme
-                                                      .typography
-                                                      .body
-                                                      .xs
-                                                      .copyWith(
-                                                        color: const Color(
-                                                          0xFFFFFFFF,
-                                                        ),
-                                                      ),
-                                                ),
-                                              ),
-                                            Row(
-                                              children: [
-                                                PlayerControlButton(
-                                                  key: const ValueKey(
-                                                    'player-play-pause',
-                                                  ),
-                                                  label: controller.playing
-                                                      ? l.pausePlayback
-                                                      : l.playPlayback,
-                                                  icon: controller.playing
-                                                      ? FLucideIcons.pause
-                                                      : FLucideIcons.play,
-                                                  onPress:
-                                                      widget.playbackEnabled
-                                                      ? () => _perform(
-                                                          controller
-                                                              .playOrPause,
-                                                        )
-                                                      : null,
-                                                ),
-                                                episodeButton(),
-                                                PlayerControlButton(
-                                                  key: const ValueKey(
-                                                    'player-mute',
-                                                  ),
-                                                  label: controller.volume == 0
-                                                      ? l.unmute
-                                                      : l.mute,
-                                                  icon: controller.volume == 0
-                                                      ? FLucideIcons.volumeX
-                                                      : FLucideIcons.volume2,
-                                                  onPress: () {
-                                                    if (controller.volume > 0) {
-                                                      _unmutedVolume =
-                                                          controller.volume;
-                                                    }
-                                                    _changeVolume(
-                                                      controller.volume == 0
-                                                          ? _unmutedVolume
-                                                          : 0,
-                                                    );
-                                                  },
-                                                ),
-                                                if (!narrow) ...[
-                                                  SizedBox(
-                                                    width: 80,
-                                                    child: PlayerSlider(
-                                                      key: const ValueKey(
-                                                        'player-volume',
-                                                      ),
-                                                      value:
-                                                          controller.volume /
-                                                          100,
-                                                      onChange: (value) =>
-                                                          _changeVolume(
-                                                            value * 100,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 16),
-                                                  Text(
-                                                    time,
-                                                    style: context
-                                                        .theme
-                                                        .typography
-                                                        .body
-                                                        .sm
-                                                        .copyWith(
-                                                          color: const Color(
-                                                            0xFFFFFFFF,
-                                                          ),
-                                                        ),
-                                                  ),
-                                                ],
-                                                const Spacer(),
-                                                episodeButton(menu: true),
-                                                if (widget
-                                                    .subtitleStyleAvailable)
-                                                  PlayerControlButton(
-                                                    key: const ValueKey(
-                                                      'player-subtitle-style',
-                                                    ),
-                                                    label: l.subtitleStyle,
-                                                    icon: FLucideIcons
-                                                        .slidersHorizontal,
-                                                    onPress: () =>
-                                                        showSubtitleStyleDialog(
-                                                          context,
-                                                        ),
-                                                  ),
-                                                PlayerControlButton(
-                                                  key: const ValueKey(
-                                                    'player-shortcuts',
-                                                  ),
-                                                  label: l.playbackShortcuts,
-                                                  icon: FLucideIcons.keyboard,
-                                                  onPress: () =>
-                                                      showPlayerShortcutDialog(
-                                                        context,
-                                                      ),
-                                                ),
-                                                if (widget.onScreenshot
-                                                    case final screenshot?)
-                                                  PlayerControlButton(
-                                                    key: const ValueKey(
-                                                      'player-screenshot',
-                                                    ),
-                                                    label:
-                                                        !kIsWeb &&
-                                                            defaultTargetPlatform ==
-                                                                TargetPlatform
-                                                                    .android
-                                                        ? l.saveScreenshot
-                                                        : l.copyScreenshot,
-                                                    icon: FLucideIcons.camera,
-                                                    onPress: () =>
-                                                        unawaited(screenshot()),
-                                                  ),
-                                                if (widget.fullscreenAvailable)
-                                                  PlayerControlButton(
-                                                    key: const ValueKey(
-                                                      'player-fullscreen',
-                                                    ),
-                                                    label: widget.fullscreen
-                                                        ? l.exitFullscreen
-                                                        : l.enterFullscreen,
-                                                    icon: widget.fullscreen
-                                                        ? FLucideIcons.minimize
-                                                        : FLucideIcons.maximize,
-                                                    onPress: () => _perform(
-                                                      widget.onToggleFullscreen,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ],
-                                        );
-                                      },
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([
+                                widget.controller,
+                                _scrubPosition,
+                              ]),
+                              builder: (context, _) => LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    _buildBottomControls(
+                                      context,
+                                      style: controlStyle,
+                                      narrow: constraints.maxWidth < 560,
+                                      episodeButton: episodeButton,
                                     ),
-                                  ),
-                                ),
                               ),
                             ),
                           ),
@@ -716,7 +481,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                           curve: Curves.easeOutCubic,
                           padding: EdgeInsets.only(
                             left: 12,
-                            top: _visible ? 56 : 12,
+                            top: _visible ? styleSpec.topOverlayOffset : 12,
                           ),
                           child: overlay,
                         ),
@@ -729,6 +494,590 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
         ),
       ),
     );
+  }
+
+  Widget _buildHeaderContainer(PlayerControlStyle style) {
+    return switch (style) {
+      PlayerControlStyle.classic => DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x99000000), Color(0x00000000)],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: widget.header,
+          ),
+        ),
+      ),
+      PlayerControlStyle.floatingGlass => SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: widget.header is PlayerHeaderBar
+              ? widget.header
+              : Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PlayerSurfaceContainer(
+                    borderRadius: BorderRadius.circular(999),
+                    blurSigma: 18,
+                    color: const Color(0x8F101218),
+                    webFallbackColor: const Color(0xC2101218),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: widget.header,
+                  ),
+                ),
+        ),
+      ),
+      PlayerControlStyle.cinema => DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x85000000), Color(0x00000000)],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: widget.header,
+          ),
+        ),
+      ),
+      PlayerControlStyle.studio => DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Color(0xD10C0D10),
+          border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: widget.header,
+          ),
+        ),
+      ),
+      PlayerControlStyle.splitIsland => SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: widget.header is PlayerHeaderBar
+              ? widget.header
+              : Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PlayerSurfaceContainer(
+                    borderRadius: BorderRadius.circular(999),
+                    blurSigma: 14,
+                    color: const Color(0xAD0E0F14),
+                    webFallbackColor: const Color(0xCC0E0F14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: widget.header,
+                  ),
+                ),
+        ),
+      ),
+    };
+  }
+
+  Widget _buildCinemaCenterTransport(
+    BuildContext context,
+    AppSettings settings,
+  ) {
+    final l = context.l10n;
+    final controller = widget.controller;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 24,
+      children: [
+        _CinemaTransportButton(
+          key: const ValueKey('player-seek-backward'),
+          label: l.seekBackward,
+          icon: FLucideIcons.rotateCcw,
+          size: 44,
+          iconSize: 20,
+          onPress: _canSeek
+              ? () => _seekBy(-settings.seekBackwardSeconds)
+              : null,
+        ),
+        _CinemaTransportButton(
+          key: const ValueKey('player-play-pause'),
+          label: controller.playing ? l.pausePlayback : l.playPlayback,
+          icon: controller.playing ? FLucideIcons.pause : FLucideIcons.play,
+          size: 60,
+          iconSize: 26,
+          onPress: widget.playbackEnabled
+              ? () => _perform(controller.playOrPause)
+              : null,
+        ),
+        _CinemaTransportButton(
+          key: const ValueKey('player-seek-forward'),
+          label: l.seekForward,
+          icon: FLucideIcons.rotateCw,
+          size: 44,
+          iconSize: 20,
+          onPress: _canSeek ? () => _seekBy(settings.seekForwardSeconds) : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottomControls(
+    BuildContext context, {
+    required PlayerControlStyle style,
+    required bool narrow,
+    required Widget Function({bool menu}) episodeButton,
+  }) {
+    final l = context.l10n;
+    final revision = _timelineRevision;
+    final controller = widget.controller;
+    final duration = controller.duration.inMilliseconds;
+    final position =
+        _scrubPosition.value ?? _pendingSeek ?? controller.position;
+    final time =
+        '${formatPlayerTime(position)} / ${formatPlayerTime(controller.duration)}';
+    final timeStyle = context.theme.typography.body.sm.copyWith(
+      color: const Color(0xFFFFFFFF),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final compactTimeStyle = context.theme.typography.body.xs.copyWith(
+      color: const Color(0xFFFFFFFF),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    Widget seekBar({bool compact = false}) => KeyedSubtree(
+      key: ValueKey(revision),
+      child: PlayerSeekBar(
+        key: const ValueKey('player-seek'),
+        style: style,
+        compact: compact,
+        enabled: _canSeek,
+        value: duration > 0 ? position.inMilliseconds / duration : 0,
+        bufferedValue: duration > 0
+            ? controller.buffer.inMilliseconds / duration
+            : 0,
+        semanticsLabel: l.playbackPosition,
+        formatValue: (value) => formatPlayerTime(_positionFor(value)),
+        onStart: (value) => _previewSeek(revision, value),
+        onUpdate: (value) => _previewSeek(revision, value),
+        onCommit: (value) {
+          if (revision == _timelineRevision) {
+            unawaited(_commitSeek(_positionFor(value)));
+          }
+        },
+        onCancel: () {
+          if (revision == _timelineRevision) {
+            _cancelScrub();
+          }
+        },
+      ),
+    );
+
+    Widget playPauseButton() => PlayerControlButton(
+      key: const ValueKey('player-play-pause'),
+      style: style,
+      label: controller.playing ? l.pausePlayback : l.playPlayback,
+      icon: controller.playing ? FLucideIcons.pause : FLucideIcons.play,
+      onPress: widget.playbackEnabled
+          ? () => _perform(controller.playOrPause)
+          : null,
+    );
+
+    Widget muteButton() => PlayerControlButton(
+      key: const ValueKey('player-mute'),
+      style: style,
+      label: controller.volume == 0 ? l.unmute : l.mute,
+      icon: controller.volume == 0
+          ? FLucideIcons.volumeX
+          : FLucideIcons.volume2,
+      onPress: () {
+        if (controller.volume > 0) {
+          _unmutedVolume = controller.volume;
+        }
+        _changeVolume(controller.volume == 0 ? _unmutedVolume : 0);
+      },
+    );
+
+    Widget volumeSlider({double width = 80}) => SizedBox(
+      width: width,
+      child: PlayerSlider(
+        key: const ValueKey('player-volume'),
+        value: controller.volume / 100,
+        onChange: (value) => _changeVolume(value * 100),
+      ),
+    );
+
+    Widget? subtitleStyleButton() => widget.subtitleStyleAvailable
+        ? PlayerControlButton(
+            key: const ValueKey('player-subtitle-style'),
+            style: style,
+            label: l.subtitleStyle,
+            icon: FLucideIcons.slidersHorizontal,
+            onPress: () => showSubtitleStyleDialog(context),
+          )
+        : null;
+
+    Widget shortcutsButton() => PlayerControlButton(
+      key: const ValueKey('player-shortcuts'),
+      style: style,
+      label: l.playbackShortcuts,
+      icon: FLucideIcons.keyboard,
+      onPress: () => showPlayerShortcutDialog(context),
+    );
+
+    Widget? screenshotButton() => switch (widget.onScreenshot) {
+      final screenshot? => PlayerControlButton(
+        key: const ValueKey('player-screenshot'),
+        style: style,
+        label: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+            ? l.saveScreenshot
+            : l.copyScreenshot,
+        icon: FLucideIcons.camera,
+        onPress: () => unawaited(screenshot()),
+      ),
+      null => null,
+    };
+
+    Widget? fullscreenButton() => widget.fullscreenAvailable
+        ? PlayerControlButton(
+            key: const ValueKey('player-fullscreen'),
+            style: style,
+            label: widget.fullscreen ? l.exitFullscreen : l.enterFullscreen,
+            icon: widget.fullscreen
+                ? FLucideIcons.minimize
+                : FLucideIcons.maximize,
+            onPress: () => _perform(widget.onToggleFullscreen),
+          )
+        : null;
+
+    List<Widget> trailingTools() => [
+      episodeButton(menu: true),
+      ?subtitleStyleButton(),
+      shortcutsButton(),
+      ?screenshotButton(),
+      ?fullscreenButton(),
+    ];
+
+    switch (style) {
+      case PlayerControlStyle.classic:
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x00000000), Color(0xCC000000)],
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  seekBar(),
+                  if (narrow)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(time, style: compactTimeStyle),
+                    ),
+                  Row(
+                    children: [
+                      playPauseButton(),
+                      episodeButton(),
+                      muteButton(),
+                      if (!narrow) ...[
+                        volumeSlider(),
+                        const SizedBox(width: 16),
+                        Text(time, style: timeStyle),
+                      ],
+                      const Spacer(),
+                      ...trailingTools(),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+      case PlayerControlStyle.floatingGlass:
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, 0, 12, narrow ? 10 : 16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: narrow ? double.infinity : 720,
+                ),
+                child: PlayerSurfaceContainer(
+                  borderRadius: BorderRadius.circular(18),
+                  blurSigma: 20,
+                  color: const Color(0x9E101218),
+                  webFallbackColor: const Color(0xCC101218),
+                  padding: EdgeInsets.fromLTRB(
+                    narrow ? 12 : 16,
+                    narrow ? 6 : 8,
+                    narrow ? 12 : 16,
+                    narrow ? 8 : 10,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      seekBar(compact: true),
+                      if (narrow)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 4, bottom: 2),
+                            child: Text(time, style: compactTimeStyle),
+                          ),
+                        ),
+                      Row(
+                        children: [
+                          playPauseButton(),
+                          episodeButton(),
+                          muteButton(),
+                          if (!narrow) ...[
+                            volumeSlider(width: 72),
+                            const SizedBox(width: 12),
+                            Text(time, style: compactTimeStyle),
+                          ],
+                          const Spacer(),
+                          ...trailingTools(),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+      case PlayerControlStyle.cinema:
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x00000000), Color(0xBA000000)],
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    spacing: 10,
+                    children: [
+                      Text(
+                        formatPlayerTime(position),
+                        style: compactTimeStyle,
+                      ),
+                      Expanded(child: seekBar(compact: true)),
+                      Text(
+                        formatPlayerTime(controller.duration),
+                        style: compactTimeStyle.copyWith(
+                          color: const Color(0xB3FFFFFF),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      muteButton(),
+                      if (!narrow) volumeSlider(width: 76),
+                      episodeButton(),
+                      const Spacer(),
+                      episodeButton(menu: true),
+                      _CinemaMoreMenu(
+                        style: style,
+                        subtitleStyleAvailable: widget.subtitleStyleAvailable,
+                        onScreenshot: widget.onScreenshot,
+                      ),
+                      ?fullscreenButton(),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+      case PlayerControlStyle.studio:
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            color: Color(0xE00C0D10),
+            border: Border(top: BorderSide(color: Color(0x1CFFFFFF))),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: narrow ? 6 : 8,
+              ),
+              child: narrow
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        seekBar(compact: true),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 4, bottom: 2),
+                            child: Text(time, style: compactTimeStyle),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            playPauseButton(),
+                            episodeButton(),
+                            muteButton(),
+                            const Spacer(),
+                            ...trailingTools(),
+                          ],
+                        ),
+                      ],
+                    )
+                  : Row(
+                      spacing: 4,
+                      children: [
+                        playPauseButton(),
+                        episodeButton(),
+                        const _StudioDivider(),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(time, style: compactTimeStyle),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: seekBar(compact: true),
+                          ),
+                        ),
+                        muteButton(),
+                        volumeSlider(width: 64),
+                        const _StudioDivider(),
+                        ...trailingTools(),
+                      ],
+                    ),
+            ),
+          ),
+        );
+
+      case PlayerControlStyle.splitIsland:
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    PlayerSurfaceContainer(
+                      borderRadius: BorderRadius.circular(999),
+                      blurSigma: 12,
+                      color: const Color(0xAD0E0F14),
+                      webFallbackColor: const Color(0xCC0E0F14),
+                      shadow: false,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        formatPlayerTime(position),
+                        style: compactTimeStyle,
+                      ),
+                    ),
+                    Expanded(child: seekBar(compact: true)),
+                    PlayerSurfaceContainer(
+                      borderRadius: BorderRadius.circular(999),
+                      blurSigma: 12,
+                      color: const Color(0xAD0E0F14),
+                      webFallbackColor: const Color(0xCC0E0F14),
+                      shadow: false,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        formatPlayerTime(controller.duration),
+                        style: compactTimeStyle.copyWith(
+                          color: const Color(0xBFFFFFFF),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    PlayerSurfaceContainer(
+                      borderRadius: BorderRadius.circular(999),
+                      blurSigma: 14,
+                      color: const Color(0xAD0E0F14),
+                      webFallbackColor: const Color(0xCC0E0F14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          playPauseButton(),
+                          episodeButton(),
+                          muteButton(),
+                          if (!narrow)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: volumeSlider(width: 68),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    PlayerSurfaceContainer(
+                      borderRadius: BorderRadius.circular(999),
+                      blurSigma: 14,
+                      color: const Color(0xAD0E0F14),
+                      webFallbackColor: const Color(0xCC0E0F14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: trailingTools(),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+    }
   }
 }
 
@@ -754,12 +1103,142 @@ String formatPlayerTime(Duration value) {
       : '${seconds ~/ 60}:$remainder';
 }
 
+class _CinemaTransportButton extends StatelessWidget {
+  const _CinemaTransportButton({
+    required this.label,
+    required this.icon,
+    required this.size,
+    required this.iconSize,
+    this.onPress,
+    super.key,
+  });
+
+  final String label;
+  final IconData icon;
+  final double size;
+  final double iconSize;
+  final VoidCallback? onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPress != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      child: SizedBox.square(
+        dimension: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0x70000000),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0x29FFFFFF)),
+          ),
+          child: FButton.icon(
+            variant: .ghost,
+            style: playerOverlayButtonStyleFor(PlayerControlStyle.cinema),
+            semanticsLabel: label,
+            onPress: onPress,
+            child: Icon(
+              icon,
+              size: iconSize,
+              color: enabled
+                  ? const Color(0xFFFFFFFF)
+                  : const Color(0x61FFFFFF),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CinemaMoreMenu extends StatelessWidget {
+  const _CinemaMoreMenu({
+    required this.style,
+    required this.subtitleStyleAvailable,
+    this.onScreenshot,
+  });
+
+  final PlayerControlStyle style;
+  final bool subtitleStyleAvailable;
+  final Future<void> Function()? onScreenshot;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return FPopoverMenu(
+      menuAnchor: .bottomRight,
+      childAnchor: .topRight,
+      menuBuilder: (context, controller, _) => [
+        FItemGroup(
+          children: [
+            if (subtitleStyleAvailable)
+              FItem(
+                key: const ValueKey('player-subtitle-style'),
+                prefix: const Icon(FLucideIcons.slidersHorizontal, size: 16),
+                title: Text(l.subtitleStyle),
+                onPress: () {
+                  controller.hide();
+                  unawaited(showSubtitleStyleDialog(context));
+                },
+              ),
+            FItem(
+              key: const ValueKey('player-shortcuts'),
+              prefix: const Icon(FLucideIcons.keyboard, size: 16),
+              title: Text(l.playbackShortcuts),
+              onPress: () {
+                controller.hide();
+                unawaited(showPlayerShortcutDialog(context));
+              },
+            ),
+            if (onScreenshot case final screenshot?)
+              FItem(
+                key: const ValueKey('player-screenshot'),
+                prefix: const Icon(FLucideIcons.camera, size: 16),
+                title: Text(
+                  !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                      ? l.saveScreenshot
+                      : l.copyScreenshot,
+                ),
+                onPress: () {
+                  controller.hide();
+                  unawaited(screenshot());
+                },
+              ),
+          ],
+        ),
+      ],
+      builder: (context, controller, _) => PlayerControlButton(
+        key: const ValueKey('player-more-menu'),
+        style: style,
+        label: l.moreControls,
+        icon: FLucideIcons.ellipsis,
+        onPress: controller.toggle,
+      ),
+    );
+  }
+}
+
+class _StudioDivider extends StatelessWidget {
+  const _StudioDivider();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 1,
+    height: 16,
+    margin: const EdgeInsets.symmetric(horizontal: 4),
+    color: const Color(0x26FFFFFF),
+  );
+}
+
 class PlayerControlButton extends StatelessWidget {
   const PlayerControlButton({
     required this.label,
     required this.icon,
     this.onPress,
     this.iconSize = 18,
+    this.style = PlayerControlStyle.classic,
     super.key,
   });
 
@@ -767,12 +1246,13 @@ class PlayerControlButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPress;
   final double iconSize;
+  final PlayerControlStyle style;
 
   @override
   Widget build(BuildContext context) => FButton.icon(
     variant: .ghost,
     size: .sm,
-    style: playerOverlayButtonStyle,
+    style: playerOverlayButtonStyleFor(style),
     semanticsLabel: label,
     onPress: onPress,
     child: Icon(
@@ -792,6 +1272,7 @@ class PlayerEpisodeButton extends StatelessWidget {
     required this.onSelectEpisode,
     this.menu = false,
     this.iconSize = 18,
+    this.style = PlayerControlStyle.classic,
     super.key,
   });
 
@@ -800,6 +1281,7 @@ class PlayerEpisodeButton extends StatelessWidget {
   final Future<void> Function(MediaItem) onSelectEpisode;
   final bool menu;
   final double iconSize;
+  final PlayerControlStyle style;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -829,6 +1311,7 @@ class PlayerEpisodeButton extends StatelessWidget {
           if (menu) {
             return PlayerControlButton(
               key: const ValueKey('player-episodes-menu'),
+              style: style,
               label: context.l10n.selectEpisode,
               onPress: busy
                   ? null
@@ -848,6 +1331,7 @@ class PlayerEpisodeButton extends StatelessWidget {
           final next = nextPlayerEpisode(episodes.value ?? const [], currentId);
           return PlayerControlButton(
             key: const ValueKey('player-next-episode'),
+            style: style,
             label: context.l10n.nextEpisode,
             onPress: busy || next == null
                 ? null

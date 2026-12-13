@@ -36,7 +36,7 @@ import 'player_quality.dart';
 import 'player_buffer.dart';
 import '../../core/settings/settings.dart';
 import 'player_screenshot.dart';
-import 'player_window_drag_region.dart';
+import 'player_style.dart';
 
 // This provider outlives the route so pending saves can refresh the library
 // after the player is disposed, while still respecting container disposal.
@@ -1037,55 +1037,43 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     required bool fullscreen,
   }) {
     final generation = _openGeneration;
-    return Row(
-      children: [
-        FButton.icon(
-          key: const ValueKey('player-back'),
-          variant: .ghost,
-          style: playerOverlayButtonStyle,
-          size: .sm,
-          onPress: onBack,
-          semanticsLabel: context.l10n.back,
-          child: const Icon(
-            FLucideIcons.arrowLeft,
-            size: 18,
-            color: Color(0xFFFFFFFF),
-          ),
+    final controlStyle = ref.watch(
+      settingsProvider.select((s) => s.playerControlStyle),
+    );
+    return PlayerHeaderBar(
+      fullscreen: fullscreen,
+      enableWindowDrag: true,
+      leading: FButton.icon(
+        key: const ValueKey('player-back'),
+        variant: .ghost,
+        style: playerOverlayButtonStyleFor(controlStyle),
+        size: .sm,
+        onPress: onBack,
+        semanticsLabel: context.l10n.back,
+        child: const Icon(
+          FLucideIcons.arrowLeft,
+          size: 18,
+          color: Color(0xFFFFFFFF),
         ),
-        Expanded(
-          child: PlayerWindowDragRegion(
-            fullscreen: fullscreen,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36),
-              child: item == null
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 12),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        heightFactor: 1,
-                        child: Text(
-                          _title(item),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.theme.typography.body.md.copyWith(
-                            color: const Color(0xFFFFFFFF),
-                          ),
-                        ),
-                      ),
-                    ),
+      ),
+      title: item == null
+          ? null
+          : Text(
+              _title(item),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.theme.typography.body.md.copyWith(
+                color: const Color(0xFFFFFFFF),
+              ),
             ),
-          ),
-        ),
-        const SizedBox(width: 8),
+      actions: [
         PlayerSuperResolutionMenu(
           mode: _superResolutionMode,
           onChanged: _setSuperResolution,
         ),
         if (_devMediaUrl.isEmpty &&
             (ref.watch(activeServerProvider)?.type.supportsPlaybackQuality ??
-                true)) ...[
-          const SizedBox(width: 8),
+                true))
           ValueListenableBuilder<bool>(
             valueListenable: _switchingEpisode,
             builder: (context, switching, _) => PlayerQualityMenu(
@@ -1095,8 +1083,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               onChanged: (quality) => _setQuality(quality, generation),
             ),
           ),
-        ],
-        const SizedBox(width: 8),
         ValueListenableBuilder<bool>(
           valueListenable: _switchingEpisode,
           builder: (context, switching, _) => PlayerAudioMenu(
@@ -1106,7 +1092,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
             onChanged: (track) => _setAudio(track, generation),
           ),
         ),
-        const SizedBox(width: 8),
         _SubtitleMenu(
           tracks: _tracks.subtitle,
           selected: _subtitleSelection.automatic

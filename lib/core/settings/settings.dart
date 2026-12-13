@@ -11,6 +11,8 @@ enum AppThemeColor { neutral, blue, green, violet, orange, rose }
 
 enum PosterHoverEffect { none, zoom, lift, tilt, tiltGloss, glow }
 
+enum PlayerControlStyle { classic, floatingGlass, cinema, studio, splitIsland }
+
 /// Forward playback buffer presets in MiB. The first entry is the default and
 /// matches the previous media_kit default.
 const playbackBufferPresetsMiB = <int>[32, 128, 256];
@@ -23,6 +25,7 @@ class AppSettings {
     this.showCastAvatars = false,
     this.themeColor = AppThemeColor.neutral,
     this.posterHoverEffect = PosterHoverEffect.glow,
+    this.playerControlStyle = PlayerControlStyle.classic,
     this.radiusScale = 1,
     this.fontScale = 1,
     this.subtitleFontSize = 32,
@@ -46,6 +49,7 @@ class AppSettings {
   final bool showCastAvatars;
   final AppThemeColor themeColor;
   final PosterHoverEffect posterHoverEffect;
+  final PlayerControlStyle playerControlStyle;
   final double radiusScale;
   final double fontScale;
   final double subtitleFontSize;
@@ -65,6 +69,7 @@ class AppSettings {
     bool? showCastAvatars,
     AppThemeColor? themeColor,
     PosterHoverEffect? posterHoverEffect,
+    PlayerControlStyle? playerControlStyle,
     double? radiusScale,
     double? fontScale,
     double? subtitleFontSize,
@@ -81,6 +86,7 @@ class AppSettings {
     showCastAvatars: showCastAvatars ?? this.showCastAvatars,
     themeColor: themeColor ?? this.themeColor,
     posterHoverEffect: posterHoverEffect ?? this.posterHoverEffect,
+    playerControlStyle: playerControlStyle ?? this.playerControlStyle,
     radiusScale: radiusScale ?? this.radiusScale,
     fontScale: fontScale ?? this.fontScale,
     subtitleFontSize: subtitleFontSize ?? this.subtitleFontSize,
@@ -101,6 +107,7 @@ class AppSettings {
     'showCastAvatars': showCastAvatars,
     'themeColor': themeColor.name,
     'posterHoverEffect': posterHoverEffect.name,
+    'playerControlStyle': playerControlStyle.name,
     'radiusScale': radiusScale,
     'fontScale': fontScale,
     'subtitleFontSize': subtitleFontSize,
@@ -128,6 +135,10 @@ class AppSettings {
     posterHoverEffect: PosterHoverEffect.values.firstWhere(
       (value) => value.name == json['posterHoverEffect'],
       orElse: () => PosterHoverEffect.glow,
+    ),
+    playerControlStyle: PlayerControlStyle.values.firstWhere(
+      (value) => value.name == json['playerControlStyle'],
+      orElse: () => PlayerControlStyle.classic,
     ),
     radiusScale: switch (json['radiusScale']) {
       num value when value.isFinite && value >= 0 && value <= 2 =>

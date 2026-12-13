@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../../core/settings/settings.dart';
+import 'player_style.dart';
+
 /// A playback timeline. Pointer previews never commit a seek until release.
 class PlayerSeekBar extends StatefulWidget {
   const PlayerSeekBar({
@@ -17,6 +20,8 @@ class PlayerSeekBar extends StatefulWidget {
     required this.onUpdate,
     required this.onCommit,
     required this.onCancel,
+    this.style = PlayerControlStyle.classic,
+    this.compact = false,
     super.key,
   });
 
@@ -29,6 +34,8 @@ class PlayerSeekBar extends StatefulWidget {
   final ValueChanged<double> onUpdate;
   final ValueChanged<double> onCommit;
   final VoidCallback onCancel;
+  final PlayerControlStyle style;
+  final bool compact;
 
   @override
   State<PlayerSeekBar> createState() => _PlayerSeekBarState();
@@ -36,13 +43,18 @@ class PlayerSeekBar extends StatefulWidget {
 
 class _PlayerSeekBarState extends State<PlayerSeekBar> {
   static const _inset = 6.0;
-  static const _height = 44.0;
-  // Keep the track visually tight above the button row while extending the
-  // touch hit target upward into the bottom gradient.
-  static const _trackCenterY = _height - 10.0;
+  static const _defaultHeight = 44.0;
+  static const _compactHeight = 32.0;
   int? _pointer;
   double? _hoverValue;
   bool _focused = false;
+
+  double get _height => widget.compact ? _compactHeight : _defaultHeight;
+  // Keep the track visually tight above the button row while extending the
+  // touch hit target upward into the bottom gradient; center vertically when
+  // embedded inline inside a single-row dock.
+  double get _trackCenterY =>
+      widget.compact ? _compactHeight / 2 : _defaultHeight - 10.0;
 
   @override
   void didUpdateWidget(PlayerSeekBar oldWidget) {
@@ -114,7 +126,26 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
               double fraction(double x) =>
                   track > 0 ? ((x - inset) / track).clamp(0.0, 1.0) : 0;
               double x(double fraction) => inset + track * fraction;
-              final thumbSize = preview != null || _focused ? 14.0 : 12.0;
+              final spec = PlayerStyleSpec.of(widget.style);
+              final active = preview != null || _focused;
+              final trackHeight = active
+                  ? spec.seekHoverTrackHeight
+                  : spec.seekTrackHeight;
+              final trackRadius = spec.seekTrackRadius;
+              final trackTop = _trackCenterY - trackHeight / 2;
+              final (thumbWidth, thumbHeight) = switch (spec.seekThumbShape) {
+                PlayerSeekThumbShape.bar => (4.0, active ? 16.0 : 14.0),
+                PlayerSeekThumbShape.glowCircle ||
+                PlayerSeekThumbShape.ringedCircle => (
+                  active ? 15.0 : 13.0,
+                  active ? 15.0 : 13.0,
+                ),
+                PlayerSeekThumbShape.circle => (
+                  active ? 14.0 : 12.0,
+                  active ? 14.0 : 12.0,
+                ),
+              };
+              final showThumb = !spec.hideThumbWhenIdle || active;
 
               return MouseRegion(
                 cursor: widget.enabled
@@ -174,40 +205,51 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                       Positioned(
                         left: inset,
                         width: track,
-                        top: _trackCenterY - 2,
-                        child: _track(const Color(0x33FFFFFF)),
+                        top: trackTop,
+                        child: _track(
+                          const Color(0x33FFFFFF),
+                          height: trackHeight,
+                          radius: trackRadius,
+                        ),
                       ),
                       Positioned(
                         left: inset,
                         width: track * widget.bufferedValue.clamp(0.0, 1.0),
-                        top: _trackCenterY - 2,
+                        top: trackTop,
                         child: _track(
                           const Color(0x55FFFFFF),
+                          height: trackHeight,
+                          radius: trackRadius,
                           key: const ValueKey('player-buffer'),
                         ),
                       ),
                       Positioned(
                         left: inset,
                         width: track * value,
-                        top: _trackCenterY - 2,
-                        child: _track(primary),
+                        top: trackTop,
+                        child: _track(
+                          primary,
+                          height: trackHeight,
+                          radius: trackRadius,
+                          glow:
+                              spec.seekThumbShape ==
+                              PlayerSeekThumbShape.glowCircle,
+                        ),
                       ),
                       if (widget.enabled)
                         Positioned(
-                          left: x(value) - thumbSize / 2,
-                          top: _trackCenterY - thumbSize / 2,
-                          child: DecoratedBox(
-                            key: const ValueKey('player-seek-thumb'),
-                            decoration: BoxDecoration(
-                              color: primary,
-                              shape: BoxShape.circle,
-                              border: _focused
-                                  ? Border.all(
-                                      color: theme.colors.primaryForeground,
-                                    )
-                                  : null,
+                          left: x(value) - thumbWidth / 2,
+                          top: _trackCenterY - thumbHeight / 2,
+                          child: AnimatedOpacity(
+                            opacity: showThumb ? 1 : 0,
+                            duration: const Duration(milliseconds: 120),
+                            child: _thumb(
+                              spec: spec,
+                              primary: primary,
+                              focusColor: theme.colors.primaryForeground,
+                              width: thumbWidth,
+                              height: thumbHeight,
                             ),
-                            child: SizedBox.square(dimension: thumbSize),
                           ),
                         ),
                       if (preview != null)
@@ -254,14 +296,67 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
     );
   }
 
-  Widget _track(Color color, {Key? key}) => Container(
+  Widget _track(
+    Color color, {
+    required double height,
+    required double radius,
+    bool glow = false,
+    Key? key,
+  }) => AnimatedContainer(
     key: key,
-    height: 4,
+    duration: const Duration(milliseconds: 120),
+    height: height,
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: glow
+          ? [BoxShadow(color: color.withValues(alpha: 0.55), blurRadius: 8)]
+          : null,
     ),
   );
+
+  Widget _thumb({
+    required PlayerStyleSpec spec,
+    required Color primary,
+    required Color focusColor,
+    required double width,
+    required double height,
+  }) {
+    final BoxDecoration decoration = switch (spec.seekThumbShape) {
+      PlayerSeekThumbShape.bar => BoxDecoration(
+        color: const Color(0xFFFFFFFF),
+        borderRadius: BorderRadius.circular(1.5),
+        border: Border.all(
+          color: _focused ? focusColor : const Color(0x80000000),
+          width: _focused ? 1.5 : 0.75,
+        ),
+      ),
+      PlayerSeekThumbShape.glowCircle => BoxDecoration(
+        color: primary,
+        shape: BoxShape.circle,
+        border: _focused ? Border.all(color: focusColor) : null,
+        boxShadow: const [BoxShadow(color: Color(0x38FFFFFF), spreadRadius: 3)],
+      ),
+      PlayerSeekThumbShape.ringedCircle => BoxDecoration(
+        color: primary,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: _focused ? focusColor : const Color(0xFFFFFFFF),
+          width: 2,
+        ),
+      ),
+      PlayerSeekThumbShape.circle => BoxDecoration(
+        color: primary,
+        shape: BoxShape.circle,
+        border: _focused ? Border.all(color: focusColor) : null,
+      ),
+    };
+    return DecoratedBox(
+      key: const ValueKey('player-seek-thumb'),
+      decoration: decoration,
+      child: SizedBox(width: width, height: height),
+    );
+  }
 }
 
 class _PreviewLayout extends SingleChildLayoutDelegate {
