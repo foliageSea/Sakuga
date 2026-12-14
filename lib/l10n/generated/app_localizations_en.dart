@@ -681,6 +681,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get superResolutionFsrcnnxQualityActive => 'FSRCNNX · HQ';
 
   @override
+  String get superResolutionWebGpuEfficiencySubtitle =>
+      'WebGPU · Anime4K light';
+
+  @override
+  String get superResolutionWebGpuQualitySubtitle =>
+      'WebGPU · Anime4K high quality';
+
+  @override
+  String get superResolutionWebGlEfficiency => 'WebGL2 · Efficiency';
+
+  @override
+  String get superResolutionWebGlQuality => 'WebGL2 · Quality';
+
+  @override
+  String get superResolutionWebGlEfficiencySubtitle =>
+      'Adaptive sharpen · Works on HTTP';
+
+  @override
+  String get superResolutionWebGlQualitySubtitle =>
+      'Edge boost · Use HTTPS for WebGPU';
+
+  @override
+  String get superResolutionWebGlEfficiencyActive => 'WebGL2 · Eff';
+
+  @override
+  String get superResolutionWebGlQualityActive => 'WebGL2 · HQ';
+
+  @override
   String get superResolutionError => 'Could not change super resolution mode.';
 
   @override

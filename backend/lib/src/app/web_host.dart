@@ -15,6 +15,7 @@ final class WebHost {
     'flutter.js',
     'flutter_bootstrap.js',
     'main.dart.js',
+    'sakuga_upscaler.js',
     'version.json',
     'LICENSE',
     'THIRD_PARTY_NOTICES.md',
@@ -118,7 +119,7 @@ final class WebHost {
     // bundle, HTML, and engine assets keep stable names and must revalidate.
     headers.set(
       HttpHeaders.cacheControlHeader,
-      file != null && _versionedHls.hasMatch(name)
+      file != null && _versionedVendor.hasMatch(name)
           ? 'public, max-age=31536000, immutable'
           : 'public, no-cache',
     );
@@ -172,8 +173,8 @@ final class WebHost {
     r'[.](json|bin|frag|glsl|m?js|css|map|symbols|wasm|png|gif|jpe?g|svg|webp|avif|ico|woff2?|ttf|otf|txt|md)$',
     caseSensitive: false,
   );
-  static final _versionedHls = RegExp(
-    r'^vendor/hls[.]js/[0-9]+[.][0-9]+[.][0-9]+/',
+  static final _versionedVendor = RegExp(
+    r'^vendor/(hls[.]js|anime4k-webgpu)/[0-9]+[.][0-9]+[.][0-9]+/',
   );
   static bool _isAppRoute(List<String> parts) => switch (parts) {
     [] || ['home' || 'library' || 'settings' || 'login' || 'player'] => true,

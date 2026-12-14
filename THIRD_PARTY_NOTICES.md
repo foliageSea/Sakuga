@@ -17,6 +17,7 @@ Sakuga 原创代码采用 [Apache License 2.0](LICENSE)。第三方代码、依�
 ## Web 镜像中的浏览器资源
 
 - [hls.js 1.7.4](https://github.com/video-dev/hls.js/tree/v1.7.4)：Apache 2.0；镜像随版本化脚本提供原始许可证。
+- [anime4k-webgpu 1.0.0](https://github.com/Anime4KWebBoost/Anime4K-WebGPU)：MIT；按需懒加载，镜像随版本化脚本提供原始许可证。
 - [Roboto](https://github.com/googlefonts/roboto)：CanvasKit 的默认字体回退；所使用的字体文件和 Apache 2.0 许可随 Web 镜像提供。
 - CanvasKit 随 [.fvmrc](.fvmrc) 锁定的 Flutter Web SDK 本地分发；Flutter 应用的依赖许可随 Flutter 资源打包。
 

@@ -24,8 +24,10 @@ void main() {
     await put('index.html', '<!doctype html>Flutter shell');
     await put('flutter_bootstrap.js', '// bootstrap');
     await put('main.dart.js', 'console.log("Sakuga");');
+    await put('sakuga_upscaler.js', '// upscaler');
     await put('canvaskit/canvaskit.wasm', 'sample wasm');
     await put('vendor/hls.js/1.7.4/hls.min.js', '// hls');
+    await put('vendor/anime4k-webgpu/1.0.0/index.js', '// anime4k');
     await put('vendor/flutter-fonts/fallback.woff2', 'sample font');
     await put('assets/FontManifest.json', '{}');
     await put('LICENSE', 'license');
@@ -138,6 +140,20 @@ void main() {
       expect(
         hls.headers.value(HttpHeaders.cacheControlHeader),
         'public, max-age=31536000, immutable',
+      );
+      final anime4k = await request('/vendor/anime4k-webgpu/1.0.0/index.js');
+      expect(anime4k.status, 200);
+      expect(anime4k.headers.contentType?.mimeType, 'text/javascript');
+      expect(
+        anime4k.headers.value(HttpHeaders.cacheControlHeader),
+        'public, max-age=31536000, immutable',
+      );
+      final upscaler = await request('/sakuga_upscaler.js');
+      expect(upscaler.status, 200);
+      expect(upscaler.headers.contentType?.mimeType, 'text/javascript');
+      expect(
+        upscaler.headers.value(HttpHeaders.cacheControlHeader),
+        'public, no-cache',
       );
     },
   );

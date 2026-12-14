@@ -647,6 +647,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get superResolutionFsrcnnxQualityActive => 'FSRCNNX · 质量';
 
   @override
+  String get superResolutionWebGpuEfficiencySubtitle => 'WebGPU · Anime4K 轻量';
+
+  @override
+  String get superResolutionWebGpuQualitySubtitle => 'WebGPU · Anime4K 高质量';
+
+  @override
+  String get superResolutionWebGlEfficiency => 'WebGL2 · 效率';
+
+  @override
+  String get superResolutionWebGlQuality => 'WebGL2 · 质量';
+
+  @override
+  String get superResolutionWebGlEfficiencySubtitle => '自适应锐化 · 兼容 HTTP';
+
+  @override
+  String get superResolutionWebGlQualitySubtitle => '边缘增强 · HTTPS 可启用 WebGPU';
+
+  @override
+  String get superResolutionWebGlEfficiencyActive => 'WebGL2 · 效率';
+
+  @override
+  String get superResolutionWebGlQualityActive => 'WebGL2 · 质量';
+
+  @override
   String get superResolutionError => '无法切换视频超分模式。';
 
   @override

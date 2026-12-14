@@ -1316,6 +1316,54 @@ abstract class AppLocalizations {
   /// **'FSRCNNX · HQ'**
   String get superResolutionFsrcnnxQualityActive;
 
+  /// No description provided for @superResolutionWebGpuEfficiencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'WebGPU · Anime4K light'**
+  String get superResolutionWebGpuEfficiencySubtitle;
+
+  /// No description provided for @superResolutionWebGpuQualitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'WebGPU · Anime4K high quality'**
+  String get superResolutionWebGpuQualitySubtitle;
+
+  /// No description provided for @superResolutionWebGlEfficiency.
+  ///
+  /// In en, this message translates to:
+  /// **'WebGL2 · Efficiency'**
+  String get superResolutionWebGlEfficiency;
+
+  /// No description provided for @superResolutionWebGlQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'WebGL2 · Quality'**
+  String get superResolutionWebGlQuality;
+
+  /// No description provided for @superResolutionWebGlEfficiencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Adaptive sharpen · Works on HTTP'**
+  String get superResolutionWebGlEfficiencySubtitle;
+
+  /// No description provided for @superResolutionWebGlQualitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge boost · Use HTTPS for WebGPU'**
+  String get superResolutionWebGlQualitySubtitle;
+
+  /// No description provided for @superResolutionWebGlEfficiencyActive.
+  ///
+  /// In en, this message translates to:
+  /// **'WebGL2 · Eff'**
+  String get superResolutionWebGlEfficiencyActive;
+
+  /// No description provided for @superResolutionWebGlQualityActive.
+  ///
+  /// In en, this message translates to:
+  /// **'WebGL2 · HQ'**
+  String get superResolutionWebGlQualityActive;
+
   /// No description provided for @superResolutionError.
   ///
   /// In en, this message translates to:

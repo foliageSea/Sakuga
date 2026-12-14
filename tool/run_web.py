@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 HLS_ASSET_REL = Path('hls.js/1.7.4/hls.min.js')
+ANIME4K_ASSET_REL = Path('anime4k-webgpu/1.0.0/index.js')
 ROBO_ASSET_REL = Path('flutter-fonts/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2')
 
 
@@ -94,9 +95,11 @@ def ensure_backend_deps(dart, backend):
 
 def ensure_vendor_cache(state):
     vendor_dir = state / 'vendor'
-    if (vendor_dir / HLS_ASSET_REL).is_file() and (
-        vendor_dir / ROBO_ASSET_REL
-    ).is_file():
+    if (
+        (vendor_dir / HLS_ASSET_REL).is_file()
+        and (vendor_dir / ANIME4K_ASSET_REL).is_file()
+        and (vendor_dir / ROBO_ASSET_REL).is_file()
+    ):
         return vendor_dir
     print('==> 准备 Web 播放资源（首次下载后自动缓存）', flush=True)
     with tempfile.TemporaryDirectory(dir=state, prefix='.vendor-stage-') as tmp:

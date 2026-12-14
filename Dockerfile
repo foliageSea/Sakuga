@@ -33,6 +33,8 @@ RUN sh deploy/fetch-web-assets.sh build/web \
     && test -s build/web/main.dart.js \
     && test -s build/web/canvaskit/canvaskit.wasm \
     && test -s build/web/vendor/hls.js/1.7.4/hls.min.js \
+    && test -s build/web/vendor/anime4k-webgpu/1.0.0/index.js \
+    && test -s build/web/sakuga_upscaler.js \
     && test -s build/web/vendor/flutter-fonts/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2 \
     && test ! -e build/web/flutter_service_worker.js
 COPY LICENSE THIRD_PARTY_NOTICES.md build/web/

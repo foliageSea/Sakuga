@@ -25,6 +25,7 @@ import 'package:sakuga/features/player/player_slider.dart';
 import 'package:sakuga/features/player/player_subtitles.dart';
 import 'package:sakuga/features/player/web_player_page.dart';
 import 'package:sakuga/features/player/web_screenshot_preview.dart';
+import 'package:sakuga/features/player/web_super_resolution.dart';
 import 'package:sakuga/features/player/web_video_controller.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
@@ -45,6 +46,22 @@ class _Video extends WebVideoController {
   final loaded = <String>[];
   SubtitleSource? subtitle;
   final subtitleStyles = <WebSubtitleStyle>[];
+  WebUpscalerBackend detectedBackend = WebUpscalerBackend.none;
+  WebUpscalerBackend? nextActiveBackend;
+  final superResolutionModes = <WebSuperResolutionMode>[];
+  @override
+  Future<WebUpscalerBackend> detectSuperResolutionBackend() async =>
+      detectedBackend;
+
+  @override
+  Future<WebUpscalerBackend> setSuperResolution(
+    WebSuperResolutionMode mode,
+  ) async {
+    superResolutionModes.add(mode);
+    if (mode == WebSuperResolutionMode.off) return WebUpscalerBackend.none;
+    return nextActiveBackend ?? detectedBackend;
+  }
+
   @override
   void setSubtitleStyle(WebSubtitleStyle style) {
     super.setSubtitleStyle(style);
@@ -599,6 +616,45 @@ void main() {
       expect(gateway.requests.last.source, isNull);
       expect(video.loaded, ['initial', 'broken', 'rollback', 'new-item']);
       expect(gateway.removed, contains('stale'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'shows WebGPU and WebGL2 super resolution menus and handles fallback and loss',
+    (tester) async {
+      gateway.next.add(Future.value(_source('initial')));
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('web-super-resolution-menu')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+
+      video = _Video()..detectedBackend = WebUpscalerBackend.webgpu;
+      gateway.next.add(Future.value(_source('webgpu')));
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      const srMenu = ValueKey('web-super-resolution-menu');
+      expect(find.byKey(srMenu), findsOneWidget);
+
+      await _tap(tester, srMenu);
+      await _tap(tester, const ValueKey('web-super-resolution-efficiency'));
+      expect(video.superResolutionModes, [WebSuperResolutionMode.efficiency]);
+      expect(find.text('Anime4K · Eff'), findsOneWidget);
+
+      // Runtime fallback from WebGPU to WebGL2 updates labels accordingly.
+      video.nextActiveBackend = WebUpscalerBackend.webgl2;
+      await _tap(tester, srMenu);
+      await _tap(tester, const ValueKey('web-super-resolution-quality'));
+      expect(find.text('WebGL2 · HQ'), findsOneWidget);
+
+      video.onSuperResolutionLost?.call();
+      await tester.pumpAndSettle();
+      expect(find.text('WebGL2 · HQ'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     },

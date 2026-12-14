@@ -26,7 +26,7 @@ Web 和 Native 共用主要的媒体库功能。两端的差异集中在**播放
 | 外挂及内嵌文本字幕 | Jellyfin／Emby 支持上游提供或可提取的 SRT／WebVTT；SRT 由网关转成 WebVTT | 支持 SRT／VTT 等文本字幕，普通文本字幕可调整样式 |
 | ASS／SSA 与图形字幕 | Jellyfin 可将可提取的 ASS／SSA 转成 WebVTT；不支持原始特效与图形字幕 | 支持原生渲染，具体取决于片源和轨道 |
 | 内嵌音轨切换 | Jellyfin／Emby 支持；显式选轨要求上游可提供 HLS，并从当前位置重开视频 | 支持播放器内直接切换片源音轨 |
-| 视频超分（Anime4K / ArtCNN / FSRCNNX） | 不支持 | 支持各算法的效率／质量档位 |
+| 视频超分（Anime4K / ArtCNN / FSRCNNX） | 支持：WebGPU（HTTPS / 本机）提供 Anime4K 效率／质量；纯 HTTP 或无 WebGPU 自动回退 WebGL2 锐化 | 支持 Anime4K、ArtCNN、FSRCNNX 的效率／质量档位 |
 | 播放缓冲容量设置 | 不提供 | 支持 32／128／256 MiB |
 | 播放器亮度手势 | 不提供 | Android 支持 |
 | 带字幕截图 | 支持；优先复制到剪贴板，受限时弹出预览以手动复制或下载 PNG | Android 保存到相册；macOS 复制到剪贴板；Windows 不提供 |

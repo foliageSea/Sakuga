@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 
 import '../../data/media_server/playback_models.dart';
 import 'player_controls_controller.dart';
+import 'web_super_resolution.dart';
 
 @JS('Hls')
 external _HlsConstructor? get _hlsConstructor;
@@ -42,6 +43,9 @@ class WebVideoController extends PlayerControlsController {
       ..controls = false
       ..setAttribute('aria-hidden', 'true');
     video.style
+      ..position = 'absolute'
+      ..top = '0'
+      ..left = '0'
       ..width = '100%'
       ..height = '100%'
       ..backgroundColor = 'black'
@@ -74,6 +78,14 @@ class WebVideoController extends PlayerControlsController {
 
   static int _nextCaptionId = 0;
   final video = web.HTMLVideoElement();
+  web.HTMLElement? _host;
+  web.HTMLCanvasElement? _upscalerCanvas;
+  WebUpscalerSession? _upscaler;
+  WebSuperResolutionMode _superResolutionMode = WebSuperResolutionMode.off;
+  WebUpscalerBackend _superResolutionBackend = WebUpscalerBackend.none;
+  Future<WebUpscalerBackend>? _backendDetection;
+  int _upscalerGeneration = 0;
+  void Function()? onSuperResolutionLost;
   final _captionId = 'sakuga-web-captions-${_nextCaptionId++}';
   final _captionStylesheet = web.HTMLStyleElement();
   WebSubtitleStyle? _subtitleStyle;
@@ -122,9 +134,124 @@ class WebVideoController extends PlayerControlsController {
       video.hasProperty('webkitEnterFullscreen'.toJS).toDart;
 
   void attach(web.HTMLElement host) {
-    host.style.pointerEvents = 'none';
+    _host = host;
+    host.style
+      ..position = 'relative'
+      ..width = '100%'
+      ..height = '100%'
+      ..pointerEvents = 'none';
     host.appendChild(video);
+    if (_upscalerCanvas case final canvas?) host.appendChild(canvas);
     host.appendChild(_captionStylesheet);
+    _syncUpscalerVisibility();
+  }
+
+  WebSuperResolutionMode get superResolutionMode => _superResolutionMode;
+  WebUpscalerBackend get superResolutionBackend => _superResolutionBackend;
+
+  Future<WebUpscalerBackend> detectSuperResolutionBackend() =>
+      _backendDetection ??= detectWebUpscalerBackend();
+
+  Future<WebUpscalerBackend> setSuperResolution(
+    WebSuperResolutionMode mode,
+  ) async {
+    final generation = ++_upscalerGeneration;
+    if (mode == WebSuperResolutionMode.off) {
+      _clearUpscaler();
+      return WebUpscalerBackend.none;
+    }
+    final existing = _upscaler;
+    if (existing != null) {
+      _superResolutionMode = mode;
+      existing.setMode(mode);
+      _syncUpscalerVisibility();
+      return _superResolutionBackend;
+    }
+
+    final canvas = web.HTMLCanvasElement();
+    canvas.style
+      ..position = 'absolute'
+      ..top = '0'
+      ..left = '0'
+      ..width = '100%'
+      ..height = '100%'
+      ..backgroundColor = 'black'
+      ..objectFit = 'contain'
+      ..pointerEvents = 'none'
+      ..display = 'none';
+    _host?.appendChild(canvas);
+
+    try {
+      final session = await createWebUpscalerSession(
+        video,
+        canvas,
+        mode,
+        onLost: (_) => _handleUpscalerLost(generation),
+      );
+      if (_disposed || generation != _upscalerGeneration) {
+        session.destroy();
+        canvas.remove();
+        return _superResolutionBackend;
+      }
+      _upscaler = session;
+      _upscalerCanvas = canvas;
+      _superResolutionMode = mode;
+      _superResolutionBackend = session.backend;
+      _syncUpscalerVisibility();
+      return session.backend;
+    } catch (_) {
+      canvas.remove();
+      if (!_disposed && generation == _upscalerGeneration) {
+        _syncUpscalerVisibility();
+      }
+      rethrow;
+    }
+  }
+
+  void _handleUpscalerLost(int generation) {
+    if (_disposed || generation != _upscalerGeneration) return;
+    _upscalerGeneration++;
+    _clearUpscaler();
+    onSuperResolutionLost?.call();
+  }
+
+  void _clearUpscaler() {
+    _upscaler?.destroy();
+    _upscaler = null;
+    _upscalerCanvas?.remove();
+    _upscalerCanvas = null;
+    _superResolutionMode = WebSuperResolutionMode.off;
+    _superResolutionBackend = WebUpscalerBackend.none;
+    _syncUpscalerVisibility();
+  }
+
+  void _syncUpscalerVisibility() {
+    final canvas = _upscalerCanvas;
+    final active =
+        canvas != null &&
+        _upscaler != null &&
+        _superResolutionMode != WebSuperResolutionMode.off &&
+        !_browserSubtitleVisible;
+    if (canvas != null) {
+      canvas.style.display = active ? 'block' : 'none';
+    }
+    video.style.opacity = active ? '0' : '1';
+  }
+
+  bool drawUpscaledFrame(
+    web.CanvasRenderingContext2D context,
+    double dx,
+    double dy,
+    double dw,
+    double dh,
+  ) {
+    final session = _upscaler;
+    if (session == null ||
+        _superResolutionMode == WebSuperResolutionMode.off ||
+        _browserSubtitleVisible) {
+      return false;
+    }
+    return session.captureFrame(context, dx, dy, dw, dh);
   }
 
   void setSubtitleStyle(WebSubtitleStyle style) {
@@ -187,6 +314,7 @@ class WebVideoController extends PlayerControlsController {
       final mode = _browserSubtitleVisible ? 'showing' : 'hidden';
       if (track.mode != mode) track.mode = mode;
     }
+    _syncUpscalerVisibility();
     _updateSubtitleText();
   }
 
@@ -518,6 +646,10 @@ class WebVideoController extends PlayerControlsController {
   @override
   void dispose() {
     _disposed = true;
+    _upscalerGeneration++;
+    onSuperResolutionLost = null;
+    _clearUpscaler();
+    _host = null;
     for (final (target, event, callback) in _listeners) {
       target.removeEventListener(event, callback);
     }

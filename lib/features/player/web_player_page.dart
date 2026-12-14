@@ -19,6 +19,7 @@ import '../../shared/widgets.dart';
 import '../detail/detail_providers.dart';
 import '../home/home_providers.dart';
 import '../library/library_providers.dart';
+import 'player_button_style.dart';
 import 'player_controls.dart';
 import 'player_quality.dart';
 import 'player_style.dart';
@@ -27,6 +28,7 @@ import 'player_subtitle_selection.dart';
 import 'player_subtitles.dart';
 import 'web_player_screenshot.dart';
 import 'web_screenshot_preview.dart';
+import 'web_super_resolution.dart';
 import 'web_video_controller.dart';
 
 // This callback can refresh the library even after the player route goes away.
@@ -93,6 +95,9 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   bool _unsupported = false;
   bool _exiting = false;
   bool _handlingError = false;
+  WebUpscalerBackend _upscalerBackend = WebUpscalerBackend.none;
+  WebSuperResolutionMode _superResolutionMode = WebSuperResolutionMode.off;
+  bool _switchingSuperResolution = false;
 
   @override
   void initState() {
@@ -101,6 +106,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     _itemId = ValueNotifier(widget.itemId);
     _refreshPlayback = ref.read(_refreshPlaybackProvider);
     _controller.setSubtitleStyle(_subtitleStyle(ref.read(settingsProvider)));
+    _controller.onSuperResolutionLost = _onSuperResolutionLost;
     _controller.addListener(_onVideoChanged);
     _heartbeat = Timer.periodic(const Duration(seconds: 12), (_) {
       final active = _active;
@@ -108,7 +114,42 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
         _checkpoint(active, 'progress');
       }
     });
+    unawaited(_detectSuperResolutionBackend());
     unawaited(_open());
+  }
+
+  Future<void> _detectSuperResolutionBackend() async {
+    final backend = await _controller.detectSuperResolutionBackend();
+    if (mounted && !_exiting && backend != _upscalerBackend) {
+      setState(() => _upscalerBackend = backend);
+    }
+  }
+
+  void _onSuperResolutionLost() {
+    if (!mounted || _exiting) return;
+    setState(() => _superResolutionMode = WebSuperResolutionMode.off);
+    _notify(context.l10n.superResolutionError);
+  }
+
+  Future<void> _setSuperResolution(WebSuperResolutionMode mode) async {
+    if (_exiting || _switchingSuperResolution || mode == _superResolutionMode) {
+      return;
+    }
+    setState(() => _switchingSuperResolution = true);
+    try {
+      final activeBackend = await _controller.setSuperResolution(mode);
+      if (!mounted || _exiting) return;
+      setState(() {
+        _superResolutionMode = mode;
+        if (activeBackend != WebUpscalerBackend.none) {
+          _upscalerBackend = activeBackend;
+        }
+      });
+    } catch (_) {
+      if (mounted && !_exiting) _notify(context.l10n.superResolutionError);
+    } finally {
+      if (mounted) setState(() => _switchingSuperResolution = false);
+    }
   }
 
   @override
@@ -368,6 +409,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
         pixelRatio: MediaQuery.devicePixelRatioOf(context),
         browserSubtitleText: _controller.browserSubtitleText,
         subtitleStyle: _subtitleStyle(ref.read(settingsProvider)),
+        drawVideoFrame: _controller.drawUpscaledFrame,
       );
       if (!mounted || _exiting) return;
       if (preview == null) {
@@ -775,8 +817,14 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
               ),
             ),
       actions: [
-        if (active != null &&
-            active.client.server.type.supportsPlaybackQuality)
+        if (_upscalerBackend != WebUpscalerBackend.none)
+          _WebSuperResolutionMenu(
+            mode: _superResolutionMode,
+            backend: _upscalerBackend,
+            enabled: enabled && !_switchingSuperResolution,
+            onChanged: _setSuperResolution,
+          ),
+        if (active != null && active.client.server.type.supportsPlaybackQuality)
           PlayerQualityMenu(
             selected: _quality,
             enabled: enabled,
@@ -1084,6 +1132,136 @@ class _WebTrackChoice {
   final String label;
   final bool selected;
   final VoidCallback onSelect;
+}
+
+class _WebSuperResolutionMenu extends StatelessWidget {
+  const _WebSuperResolutionMenu({
+    required this.mode,
+    required this.backend,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final WebSuperResolutionMode mode;
+  final WebUpscalerBackend backend;
+  final bool enabled;
+  final Future<void> Function(WebSuperResolutionMode mode) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final isWebGpu = backend == WebUpscalerBackend.webgpu;
+    return FPopoverMenu(
+      maxHeight: 320,
+      menuAnchor: .topRight,
+      childAnchor: .bottomRight,
+      menuBuilder: (context, controller, _) => [
+        FItemGroup(
+          children: [
+            for (final value in WebSuperResolutionMode.values)
+              FItem(
+                key: ValueKey('web-super-resolution-${value.name}'),
+                title: Text(_label(context, value, isWebGpu: isWebGpu)),
+                subtitle: switch (_subtitle(
+                  context,
+                  value,
+                  isWebGpu: isWebGpu,
+                )) {
+                  final text? => Text(text),
+                  null => null,
+                },
+                selected: mode == value,
+                suffix: mode == value
+                    ? const Icon(FLucideIcons.check, size: 16)
+                    : null,
+                onPress: () {
+                  controller.hide();
+                  unawaited(onChanged(value));
+                },
+              ),
+          ],
+        ),
+      ],
+      builder: (context, controller, _) => FButton(
+        key: const ValueKey('web-super-resolution-menu'),
+        variant: .ghost,
+        style: playerOverlayButtonStyle,
+        size: .sm,
+        onPress: enabled ? controller.toggle : null,
+        semanticsLabel: l.superResolution,
+        mainAxisSize: MainAxisSize.min,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              FLucideIcons.sparkles,
+              size: 18,
+              color: mode == WebSuperResolutionMode.off
+                  ? const Color(0xFFFFFFFF)
+                  : context.theme.colors.primary,
+            ),
+            if (mode != WebSuperResolutionMode.off) ...[
+              const SizedBox(width: 6),
+              Text(
+                _activeLabel(context, mode, isWebGpu: isWebGpu),
+                style: context.theme.typography.body.xs.copyWith(
+                  color: const Color(0xFFFFFFFF),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _label(
+    BuildContext context,
+    WebSuperResolutionMode mode, {
+    required bool isWebGpu,
+  }) => switch (mode) {
+    WebSuperResolutionMode.off => context.l10n.superResolutionOff,
+    WebSuperResolutionMode.efficiency =>
+      isWebGpu
+          ? context.l10n.superResolutionEfficiency
+          : context.l10n.superResolutionWebGlEfficiency,
+    WebSuperResolutionMode.quality =>
+      isWebGpu
+          ? context.l10n.superResolutionQuality
+          : context.l10n.superResolutionWebGlQuality,
+  };
+
+  static String? _subtitle(
+    BuildContext context,
+    WebSuperResolutionMode mode, {
+    required bool isWebGpu,
+  }) => switch (mode) {
+    WebSuperResolutionMode.off => null,
+    WebSuperResolutionMode.efficiency =>
+      isWebGpu
+          ? context.l10n.superResolutionWebGpuEfficiencySubtitle
+          : context.l10n.superResolutionWebGlEfficiencySubtitle,
+    WebSuperResolutionMode.quality =>
+      isWebGpu
+          ? context.l10n.superResolutionWebGpuQualitySubtitle
+          : context.l10n.superResolutionWebGlQualitySubtitle,
+  };
+
+  static String _activeLabel(
+    BuildContext context,
+    WebSuperResolutionMode mode, {
+    required bool isWebGpu,
+  }) => switch (mode) {
+    WebSuperResolutionMode.off => '',
+    WebSuperResolutionMode.efficiency =>
+      isWebGpu
+          ? context.l10n.superResolutionEfficiencyActive
+          : context.l10n.superResolutionWebGlEfficiencyActive,
+    WebSuperResolutionMode.quality =>
+      isWebGpu
+          ? context.l10n.superResolutionQualityActive
+          : context.l10n.superResolutionWebGlQualityActive,
+  };
 }
 
 class _MediaLoadFailure implements Exception {

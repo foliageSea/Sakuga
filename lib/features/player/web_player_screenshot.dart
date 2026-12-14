@@ -18,6 +18,14 @@ Future<web.Blob?> copyWebPlayerScreenshot({
   required double pixelRatio,
   required String browserSubtitleText,
   required WebSubtitleStyle subtitleStyle,
+  bool Function(
+    web.CanvasRenderingContext2D context,
+    double dx,
+    double dy,
+    double dw,
+    double dh,
+  )?
+  drawVideoFrame,
 }) async {
   if (video.readyState < web.HTMLMediaElement.HAVE_CURRENT_DATA ||
       video.videoWidth <= 0 ||
@@ -43,13 +51,24 @@ Future<web.Blob?> copyWebPlayerScreenshot({
   );
   context.fillStyle = '#000'.toJS;
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(
-    video,
-    destination.left,
-    destination.top,
-    destination.width,
-    destination.height,
-  );
+  final drewCustomFrame =
+      drawVideoFrame?.call(
+        context,
+        destination.left,
+        destination.top,
+        destination.width,
+        destination.height,
+      ) ??
+      false;
+  if (!drewCustomFrame) {
+    context.drawImage(
+      video,
+      destination.left,
+      destination.top,
+      destination.width,
+      destination.height,
+    );
+  }
 
   if (browserSubtitleText.isNotEmpty) {
     _drawBrowserSubtitle(
