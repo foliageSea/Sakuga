@@ -3,7 +3,15 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-enum SuperResolutionMode { off, efficiency, quality }
+enum SuperResolutionMode {
+  off,
+  efficiency,
+  quality,
+  artCnnEfficiency,
+  artCnnQuality,
+  fsrcnnxEfficiency,
+  fsrcnnxQuality,
+}
 
 const superResolutionShaderAssets = <SuperResolutionMode, List<String>>{
   SuperResolutionMode.off: [],
@@ -24,6 +32,10 @@ const superResolutionShaderAssets = <SuperResolutionMode, List<String>>{
     'Anime4K_AutoDownscalePre_x4.glsl',
     'Anime4K_Upscale_CNN_x2_M.glsl',
   ],
+  SuperResolutionMode.artCnnEfficiency: ['ArtCNN_C4F16.glsl'],
+  SuperResolutionMode.artCnnQuality: ['ArtCNN_C4F32.glsl'],
+  SuperResolutionMode.fsrcnnxEfficiency: ['FSRCNNX_x2_8-0-4-1.glsl'],
+  SuperResolutionMode.fsrcnnxQuality: ['FSRCNNX_x2_16-0-4-1.glsl'],
 };
 
 /// Native mpv needs filesystem paths; Flutter asset URIs cannot be passed to

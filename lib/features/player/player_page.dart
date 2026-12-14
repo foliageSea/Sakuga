@@ -1145,28 +1145,41 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
   final SuperResolutionMode mode;
   final Future<void> Function(SuperResolutionMode mode) onChanged;
 
+  static const _groups = <List<SuperResolutionMode>>[
+    [SuperResolutionMode.off],
+    [SuperResolutionMode.efficiency, SuperResolutionMode.quality],
+    [SuperResolutionMode.artCnnEfficiency, SuperResolutionMode.artCnnQuality],
+    [SuperResolutionMode.fsrcnnxEfficiency, SuperResolutionMode.fsrcnnxQuality],
+  ];
+
   @override
   Widget build(BuildContext context) => FPopoverMenu(
+    maxHeight: 420,
     menuAnchor: .topRight,
     childAnchor: .bottomRight,
     menuBuilder: (context, controller, _) => [
-      FItemGroup(
-        children: [
-          for (final value in SuperResolutionMode.values)
-            FItem(
-              key: ValueKey('super-resolution-${value.name}'),
-              title: Text(_label(context, value)),
-              selected: mode == value,
-              suffix: mode == value
-                  ? const Icon(FLucideIcons.check, size: 16)
-                  : null,
-              onPress: () {
-                controller.hide();
-                unawaited(onChanged(value));
-              },
-            ),
-        ],
-      ),
+      for (final group in _groups)
+        FItemGroup(
+          children: [
+            for (final value in group)
+              FItem(
+                key: ValueKey('super-resolution-${value.name}'),
+                title: Text(_label(context, value)),
+                subtitle: switch (_subtitle(context, value)) {
+                  final text? => Text(text),
+                  null => null,
+                },
+                selected: mode == value,
+                suffix: mode == value
+                    ? const Icon(FLucideIcons.check, size: 16)
+                    : null,
+                onPress: () {
+                  controller.hide();
+                  unawaited(onChanged(value));
+                },
+              ),
+          ],
+        ),
     ],
     builder: (context, controller, _) => FButton(
       key: const ValueKey('super-resolution-menu'),
@@ -1189,9 +1202,7 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
           if (mode != SuperResolutionMode.off) ...[
             const SizedBox(width: 6),
             Text(
-              mode == SuperResolutionMode.efficiency
-                  ? context.l10n.superResolutionEfficiencyActive
-                  : context.l10n.superResolutionQualityActive,
+              _activeLabel(context, mode),
               style: context.theme.typography.body.xs.copyWith(
                 color: const Color(0xFFFFFFFF),
               ),
@@ -1208,6 +1219,48 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
         SuperResolutionMode.efficiency =>
           context.l10n.superResolutionEfficiency,
         SuperResolutionMode.quality => context.l10n.superResolutionQuality,
+        SuperResolutionMode.artCnnEfficiency =>
+          context.l10n.superResolutionArtCnnEfficiency,
+        SuperResolutionMode.artCnnQuality =>
+          context.l10n.superResolutionArtCnnQuality,
+        SuperResolutionMode.fsrcnnxEfficiency =>
+          context.l10n.superResolutionFsrcnnxEfficiency,
+        SuperResolutionMode.fsrcnnxQuality =>
+          context.l10n.superResolutionFsrcnnxQuality,
+      };
+
+  String? _subtitle(BuildContext context, SuperResolutionMode mode) =>
+      switch (mode) {
+        SuperResolutionMode.off => null,
+        SuperResolutionMode.efficiency =>
+          context.l10n.superResolutionAnime4kEfficiencySubtitle,
+        SuperResolutionMode.quality =>
+          context.l10n.superResolutionAnime4kQualitySubtitle,
+        SuperResolutionMode.artCnnEfficiency =>
+          context.l10n.superResolutionArtCnnEfficiencySubtitle,
+        SuperResolutionMode.artCnnQuality =>
+          context.l10n.superResolutionArtCnnQualitySubtitle,
+        SuperResolutionMode.fsrcnnxEfficiency =>
+          context.l10n.superResolutionFsrcnnxEfficiencySubtitle,
+        SuperResolutionMode.fsrcnnxQuality =>
+          context.l10n.superResolutionFsrcnnxQualitySubtitle,
+      };
+
+  String _activeLabel(BuildContext context, SuperResolutionMode mode) =>
+      switch (mode) {
+        SuperResolutionMode.off => '',
+        SuperResolutionMode.efficiency =>
+          context.l10n.superResolutionEfficiencyActive,
+        SuperResolutionMode.quality =>
+          context.l10n.superResolutionQualityActive,
+        SuperResolutionMode.artCnnEfficiency =>
+          context.l10n.superResolutionArtCnnEfficiencyActive,
+        SuperResolutionMode.artCnnQuality =>
+          context.l10n.superResolutionArtCnnQualityActive,
+        SuperResolutionMode.fsrcnnxEfficiency =>
+          context.l10n.superResolutionFsrcnnxEfficiencyActive,
+        SuperResolutionMode.fsrcnnxQuality =>
+          context.l10n.superResolutionFsrcnnxQualityActive,
       };
 }
 

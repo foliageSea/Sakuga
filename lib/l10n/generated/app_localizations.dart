@@ -1211,26 +1211,110 @@ abstract class AppLocalizations {
   /// No description provided for @superResolutionEfficiency.
   ///
   /// In en, this message translates to:
-  /// **'Efficiency'**
+  /// **'Anime4K · Efficiency'**
   String get superResolutionEfficiency;
 
   /// No description provided for @superResolutionQuality.
   ///
   /// In en, this message translates to:
-  /// **'Quality'**
+  /// **'Anime4K · Quality'**
   String get superResolutionQuality;
+
+  /// No description provided for @superResolutionArtCnnEfficiency.
+  ///
+  /// In en, this message translates to:
+  /// **'ArtCNN · Efficiency'**
+  String get superResolutionArtCnnEfficiency;
+
+  /// No description provided for @superResolutionArtCnnQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'ArtCNN · Quality'**
+  String get superResolutionArtCnnQuality;
+
+  /// No description provided for @superResolutionFsrcnnxEfficiency.
+  ///
+  /// In en, this message translates to:
+  /// **'FSRCNNX · Efficiency'**
+  String get superResolutionFsrcnnxEfficiency;
+
+  /// No description provided for @superResolutionFsrcnnxQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'FSRCNNX · Quality'**
+  String get superResolutionFsrcnnxQuality;
+
+  /// No description provided for @superResolutionAnime4kEfficiencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharp anime · Low load'**
+  String get superResolutionAnime4kEfficiencySubtitle;
+
+  /// No description provided for @superResolutionAnime4kQualitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharp anime · High load'**
+  String get superResolutionAnime4kQualitySubtitle;
+
+  /// No description provided for @superResolutionArtCnnEfficiencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Natural anime · C4F16'**
+  String get superResolutionArtCnnEfficiencySubtitle;
+
+  /// No description provided for @superResolutionArtCnnQualitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Natural anime · C4F32'**
+  String get superResolutionArtCnnQualitySubtitle;
+
+  /// No description provided for @superResolutionFsrcnnxEfficiencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live-action & general · 8-0-4-1'**
+  String get superResolutionFsrcnnxEfficiencySubtitle;
+
+  /// No description provided for @superResolutionFsrcnnxQualitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live-action & general · 16-0-4-1'**
+  String get superResolutionFsrcnnxQualitySubtitle;
 
   /// No description provided for @superResolutionEfficiencyActive.
   ///
   /// In en, this message translates to:
-  /// **'SR · Efficiency'**
+  /// **'Anime4K · Eff'**
   String get superResolutionEfficiencyActive;
 
   /// No description provided for @superResolutionQualityActive.
   ///
   /// In en, this message translates to:
-  /// **'SR · Quality'**
+  /// **'Anime4K · HQ'**
   String get superResolutionQualityActive;
+
+  /// No description provided for @superResolutionArtCnnEfficiencyActive.
+  ///
+  /// In en, this message translates to:
+  /// **'ArtCNN · Eff'**
+  String get superResolutionArtCnnEfficiencyActive;
+
+  /// No description provided for @superResolutionArtCnnQualityActive.
+  ///
+  /// In en, this message translates to:
+  /// **'ArtCNN · HQ'**
+  String get superResolutionArtCnnQualityActive;
+
+  /// No description provided for @superResolutionFsrcnnxEfficiencyActive.
+  ///
+  /// In en, this message translates to:
+  /// **'FSRCNNX · Eff'**
+  String get superResolutionFsrcnnxEfficiencyActive;
+
+  /// No description provided for @superResolutionFsrcnnxQualityActive.
+  ///
+  /// In en, this message translates to:
+  /// **'FSRCNNX · HQ'**
+  String get superResolutionFsrcnnxQualityActive;
 
   /// No description provided for @superResolutionError.
   ///

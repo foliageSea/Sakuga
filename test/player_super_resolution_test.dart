@@ -44,23 +44,30 @@ void main() {
       ),
     );
     final button = find.byKey(const ValueKey('super-resolution-menu'));
-    expect(find.text('超分 · 效率'), findsNothing);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('super-resolution-efficiency')));
-    await tester.pumpAndSettle();
-    expect(find.text('超分 · 效率'), findsOneWidget);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('super-resolution-quality')));
-    await tester.pumpAndSettle();
-    expect(find.text('超分 · 质量'), findsOneWidget);
-    expect(find.text('超分 · 效率'), findsNothing);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('super-resolution-off')));
-    await tester.pumpAndSettle();
-    expect(find.text('超分 · 质量'), findsNothing);
+    expect(find.text('Anime4K · 效率'), findsNothing);
+
+    Future<void> select(SuperResolutionMode target, String? activeLabel) async {
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final item = find.byKey(ValueKey('super-resolution-${target.name}'));
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      if (activeLabel != null) {
+        expect(find.text(activeLabel), findsOneWidget);
+      }
+    }
+
+    await select(SuperResolutionMode.efficiency, 'Anime4K · 效率');
+    await select(SuperResolutionMode.quality, 'Anime4K · 质量');
+    expect(find.text('Anime4K · 效率'), findsNothing);
+    await select(SuperResolutionMode.artCnnEfficiency, 'ArtCNN · 效率');
+    await select(SuperResolutionMode.artCnnQuality, 'ArtCNN · 质量');
+    await select(SuperResolutionMode.fsrcnnxEfficiency, 'FSRCNNX · 效率');
+    await select(SuperResolutionMode.fsrcnnxQuality, 'FSRCNNX · 质量');
+    await select(SuperResolutionMode.off, null);
+    expect(find.text('FSRCNNX · 质量'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

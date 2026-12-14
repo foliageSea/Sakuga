@@ -624,16 +624,61 @@ class AppLocalizationsEn extends AppLocalizations {
   String get superResolutionOff => 'Super resolution off';
 
   @override
-  String get superResolutionEfficiency => 'Efficiency';
+  String get superResolutionEfficiency => 'Anime4K · Efficiency';
 
   @override
-  String get superResolutionQuality => 'Quality';
+  String get superResolutionQuality => 'Anime4K · Quality';
 
   @override
-  String get superResolutionEfficiencyActive => 'SR · Efficiency';
+  String get superResolutionArtCnnEfficiency => 'ArtCNN · Efficiency';
 
   @override
-  String get superResolutionQualityActive => 'SR · Quality';
+  String get superResolutionArtCnnQuality => 'ArtCNN · Quality';
+
+  @override
+  String get superResolutionFsrcnnxEfficiency => 'FSRCNNX · Efficiency';
+
+  @override
+  String get superResolutionFsrcnnxQuality => 'FSRCNNX · Quality';
+
+  @override
+  String get superResolutionAnime4kEfficiencySubtitle =>
+      'Sharp anime · Low load';
+
+  @override
+  String get superResolutionAnime4kQualitySubtitle => 'Sharp anime · High load';
+
+  @override
+  String get superResolutionArtCnnEfficiencySubtitle => 'Natural anime · C4F16';
+
+  @override
+  String get superResolutionArtCnnQualitySubtitle => 'Natural anime · C4F32';
+
+  @override
+  String get superResolutionFsrcnnxEfficiencySubtitle =>
+      'Live-action & general · 8-0-4-1';
+
+  @override
+  String get superResolutionFsrcnnxQualitySubtitle =>
+      'Live-action & general · 16-0-4-1';
+
+  @override
+  String get superResolutionEfficiencyActive => 'Anime4K · Eff';
+
+  @override
+  String get superResolutionQualityActive => 'Anime4K · HQ';
+
+  @override
+  String get superResolutionArtCnnEfficiencyActive => 'ArtCNN · Eff';
+
+  @override
+  String get superResolutionArtCnnQualityActive => 'ArtCNN · HQ';
+
+  @override
+  String get superResolutionFsrcnnxEfficiencyActive => 'FSRCNNX · Eff';
+
+  @override
+  String get superResolutionFsrcnnxQualityActive => 'FSRCNNX · HQ';
 
   @override
   String get superResolutionError => 'Could not change super resolution mode.';

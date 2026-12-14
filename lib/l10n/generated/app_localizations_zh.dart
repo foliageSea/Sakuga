@@ -593,16 +593,58 @@ class AppLocalizationsZh extends AppLocalizations {
   String get superResolutionOff => '关闭超分';
 
   @override
-  String get superResolutionEfficiency => '效率模式';
+  String get superResolutionEfficiency => 'Anime4K · 效率';
 
   @override
-  String get superResolutionQuality => '质量模式';
+  String get superResolutionQuality => 'Anime4K · 质量';
 
   @override
-  String get superResolutionEfficiencyActive => '超分 · 效率';
+  String get superResolutionArtCnnEfficiency => 'ArtCNN · 效率';
 
   @override
-  String get superResolutionQualityActive => '超分 · 质量';
+  String get superResolutionArtCnnQuality => 'ArtCNN · 质量';
+
+  @override
+  String get superResolutionFsrcnnxEfficiency => 'FSRCNNX · 效率';
+
+  @override
+  String get superResolutionFsrcnnxQuality => 'FSRCNNX · 质量';
+
+  @override
+  String get superResolutionAnime4kEfficiencySubtitle => '动画锐利 · 低负载';
+
+  @override
+  String get superResolutionAnime4kQualitySubtitle => '动画锐利 · 高负载';
+
+  @override
+  String get superResolutionArtCnnEfficiencySubtitle => '动画自然 · C4F16';
+
+  @override
+  String get superResolutionArtCnnQualitySubtitle => '动画自然 · C4F32';
+
+  @override
+  String get superResolutionFsrcnnxEfficiencySubtitle => '真人通用 · 8-0-4-1';
+
+  @override
+  String get superResolutionFsrcnnxQualitySubtitle => '真人通用 · 16-0-4-1';
+
+  @override
+  String get superResolutionEfficiencyActive => 'Anime4K · 效率';
+
+  @override
+  String get superResolutionQualityActive => 'Anime4K · 质量';
+
+  @override
+  String get superResolutionArtCnnEfficiencyActive => 'ArtCNN · 效率';
+
+  @override
+  String get superResolutionArtCnnQualityActive => 'ArtCNN · 质量';
+
+  @override
+  String get superResolutionFsrcnnxEfficiencyActive => 'FSRCNNX · 效率';
+
+  @override
+  String get superResolutionFsrcnnxQualityActive => 'FSRCNNX · 质量';
 
   @override
   String get superResolutionError => '无法切换视频超分模式。';

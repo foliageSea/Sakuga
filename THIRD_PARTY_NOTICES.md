@@ -7,6 +7,8 @@ Sakuga 原创代码采用 [Apache License 2.0](LICENSE)。第三方代码、依�
 | 组件 | 许可、署名与来源 |
 | --- | --- |
 | Anime4K GLSL 着色器 | MIT，Copyright © 2019 bloc97。见[随附的许可全文](assets/shaders/LICENSE)与各着色器文件中的声明。 |
+| ArtCNN GLSL 着色器 | MIT，Copyright © 2024 Joao Chrisostomo, Kacper Michajłow。来源 [Artoriuz/ArtCNN](https://github.com/Artoriuz/ArtCNN)，见[随附的许可全文](assets/shaders/LICENSE-ArtCNN)与各着色器文件中的声明。 |
+| FSRCNNX GLSL 着色器 | LGPL-3.0-or-later，Copyright © 2017-2021 igv。来源 [igv/FSRCNN-TensorFlow v1.1](https://github.com/igv/FSRCNN-TensorFlow/releases/tag/1.1)，各着色器文件顶部保留原始许可声明。 |
 | MiSans Regular | 小米科技有限责任公司。见[小米 MiSans 官方下载页及字体许可](https://hyperos.mi.com/font/download)。本仓库包含字体文件，应用也会将其打包；公开仓库前须核对当前字体文件的来源、许可版本、原文件再分发和应用嵌入条件。免费使用不等于已确认这两种再分发权利。 |
 | media_kit / media_kit_video | MIT。当前锁定 [Predidit/media-kit 的提交 83b7ca6](https://github.com/Predidit/media-kit/tree/83b7ca63772856e1ea0158916177e136f7b7b0be)，见其[许可证](https://github.com/Predidit/media-kit/blob/83b7ca63772856e1ea0158916177e136f7b7b0be/LICENSE)。Dart 包的 MIT 许可不覆盖构建时下载的原生库。 |
 | Flutter、Forui 等依赖 | 依赖和版本见 [pubspec.yaml](pubspec.yaml) 与 [pubspec.lock](pubspec.lock)；分发时保留各依赖随附的许可和版权声明。 |
