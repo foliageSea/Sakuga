@@ -565,11 +565,30 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          Text(
-            widget.existing == null ? l.addServer : l.editServer,
-            style: context.theme.typography.body.lg.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                flex: 2,
+                child: Text(
+                  widget.existing == null ? l.addServer : l.editServer,
+                  style: context.theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: FButton(
+                  key: const ValueKey('test-server'),
+                  builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: .outline,
+                  onPress: _busy ? null : () => _submit(save: false),
+                  child: Text(l.testConnection),
+                ),
+              ),
+            ],
           ),
           ServerTypeField(
             value: _type,
@@ -727,14 +746,6 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                 builder: responsiveButtonContent,
                 onPress: _busy ? null : () => Navigator.of(context).pop(),
                 child: Text(l.cancel),
-              ),
-              FButton(
-                key: const ValueKey('test-server'),
-                variant: .outline,
-                mainAxisSize: .min,
-                builder: responsiveButtonContent,
-                onPress: _busy ? null : () => _submit(save: false),
-                child: Text(l.testConnection),
               ),
               FButton(
                 key: const ValueKey('save-server'),
