@@ -976,6 +976,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                       if (state.isFullscreen()) await state.exitFullscreen();
                       await _exitPlayer();
                     }, fullscreen: state.isFullscreen()),
+                    trackActions: _buildTrackActions(),
                     itemId: _currentItemId,
                     switching: _switchingEpisode,
                     onSelectEpisode: _selectEpisode,
@@ -1083,25 +1084,38 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               onChanged: (quality) => _setQuality(quality, generation),
             ),
           ),
-        ValueListenableBuilder<bool>(
-          valueListenable: _switchingEpisode,
-          builder: (context, switching, _) => PlayerAudioMenu(
-            tracks: _tracks.audio,
-            selected: _track.audio,
-            enabled: !_loading && !switching && !_exiting,
-            onChanged: (track) => _setAudio(track, generation),
-          ),
-        ),
-        _SubtitleMenu(
-          tracks: _tracks.subtitle,
-          selected: _subtitleSelection.automatic
-              ? SubtitleTrack.auto()
-              : _track.subtitle,
-          showStyle: _subtitleRendering.flutterVisible,
-          onChanged: (track) => _setSubtitle(track, generation),
-        ),
+        PlayerSubtitleStyleButton(style: controlStyle),
+        PlayerShortcutsButton(style: controlStyle),
       ],
     );
+  }
+
+  List<Widget> _buildTrackActions() {
+    final generation = _openGeneration;
+    final controlStyle = ref.watch(
+      settingsProvider.select((s) => s.playerControlStyle),
+    );
+    return [
+      ValueListenableBuilder<bool>(
+        valueListenable: _switchingEpisode,
+        builder: (context, switching, _) => PlayerAudioMenu(
+          tracks: _tracks.audio,
+          selected: _track.audio,
+          enabled: !_loading && !switching && !_exiting,
+          style: controlStyle,
+          onChanged: (track) => _setAudio(track, generation),
+        ),
+      ),
+      _SubtitleMenu(
+        tracks: _tracks.subtitle,
+        selected: _subtitleSelection.automatic
+            ? SubtitleTrack.auto()
+            : _track.subtitle,
+        showStyle: _subtitleRendering.flutterVisible,
+        style: controlStyle,
+        onChanged: (track) => _setSubtitle(track, generation),
+      ),
+    ];
   }
 
   /// The item the route asked for, once the library session is available.
@@ -1203,9 +1217,11 @@ class _SubtitleMenu extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     required this.showStyle,
+    required this.style,
   });
 
   final bool showStyle;
+  final PlayerControlStyle style;
   final List<SubtitleTrack> tracks;
   final SubtitleTrack selected;
   final Future<void> Function(SubtitleTrack track) onChanged;
@@ -1223,8 +1239,8 @@ class _SubtitleMenu extends StatelessWidget {
     ];
     return FPopoverMenu(
       maxHeight: 420,
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
+      menuAnchor: .bottomRight,
+      childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
         FItemGroup(
           children: [
@@ -1268,7 +1284,7 @@ class _SubtitleMenu extends StatelessWidget {
       builder: (context, controller, _) => FButton.icon(
         key: const ValueKey('subtitle-menu'),
         variant: .ghost,
-        style: playerOverlayButtonStyle,
+        style: playerOverlayButtonStyleFor(style),
         size: .sm,
         onPress: controller.toggle,
         semanticsLabel: context.l10n.subtitles,

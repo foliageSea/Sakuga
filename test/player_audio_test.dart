@@ -32,7 +32,7 @@ Widget _app({
     child: child!,
   ),
   home: Align(
-    alignment: Alignment.topRight,
+    alignment: Alignment.bottomRight,
     child: PlayerAudioMenu(
       tracks: tracks,
       selected: selected,

@@ -38,6 +38,7 @@ class PlayerControls extends ConsumerStatefulWidget {
     required this.itemId,
     required this.switching,
     required this.onSelectEpisode,
+    this.trackActions = const [],
     this.onScreenshot,
     this.topLeftOverlay,
     this.gesturesEnabled = true,
@@ -56,6 +57,7 @@ class PlayerControls extends ConsumerStatefulWidget {
   final ValueListenable<String?> itemId;
   final ValueListenable<bool> switching;
   final Future<void> Function(MediaItem) onSelectEpisode;
+  final List<Widget> trackActions;
   final Future<void> Function()? onScreenshot;
   final Widget? topLeftOverlay;
   final bool gesturesEnabled;
@@ -717,24 +719,6 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
       ),
     );
 
-    Widget? subtitleStyleButton() => widget.subtitleStyleAvailable
-        ? PlayerControlButton(
-            key: const ValueKey('player-subtitle-style'),
-            style: style,
-            label: l.subtitleStyle,
-            icon: FLucideIcons.slidersHorizontal,
-            onPress: () => showSubtitleStyleDialog(context),
-          )
-        : null;
-
-    Widget shortcutsButton() => PlayerControlButton(
-      key: const ValueKey('player-shortcuts'),
-      style: style,
-      label: l.playbackShortcuts,
-      icon: FLucideIcons.keyboard,
-      onPress: () => showPlayerShortcutDialog(context),
-    );
-
     Widget? screenshotButton() => switch (widget.onScreenshot) {
       final screenshot? => PlayerControlButton(
         key: const ValueKey('player-screenshot'),
@@ -762,8 +746,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
 
     List<Widget> trailingTools() => [
       episodeButton(menu: true),
-      ?subtitleStyleButton(),
-      shortcutsButton(),
+      ...widget.trackActions,
       ?screenshotButton(),
       ?fullscreenButton(),
     ];
@@ -906,6 +889,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                       episodeButton(),
                       const Spacer(),
                       episodeButton(menu: true),
+                      ...widget.trackActions,
                       _CinemaMoreMenu(
                         style: style,
                         subtitleStyleAvailable: widget.subtitleStyleAvailable,
@@ -1229,6 +1213,42 @@ class _StudioDivider extends StatelessWidget {
     height: 16,
     margin: const EdgeInsets.symmetric(horizontal: 4),
     color: const Color(0x26FFFFFF),
+  );
+}
+
+class PlayerSubtitleStyleButton extends StatelessWidget {
+  const PlayerSubtitleStyleButton({
+    this.style = PlayerControlStyle.classic,
+    super.key,
+  });
+
+  final PlayerControlStyle style;
+
+  @override
+  Widget build(BuildContext context) => PlayerControlButton(
+    key: const ValueKey('player-subtitle-style'),
+    style: style,
+    label: context.l10n.subtitleStyle,
+    icon: FLucideIcons.slidersHorizontal,
+    onPress: () => showSubtitleStyleDialog(context),
+  );
+}
+
+class PlayerShortcutsButton extends StatelessWidget {
+  const PlayerShortcutsButton({
+    this.style = PlayerControlStyle.classic,
+    super.key,
+  });
+
+  final PlayerControlStyle style;
+
+  @override
+  Widget build(BuildContext context) => PlayerControlButton(
+    key: const ValueKey('player-shortcuts'),
+    style: style,
+    label: context.l10n.playbackShortcuts,
+    icon: FLucideIcons.keyboard,
+    onPress: () => showPlayerShortcutDialog(context),
   );
 }
 

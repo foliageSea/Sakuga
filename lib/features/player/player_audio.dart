@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../../core/settings/settings.dart';
 import '../../shared/localization.dart';
 import 'player_button_style.dart';
 import 'player_track_format.dart';
@@ -14,6 +15,7 @@ class PlayerAudioMenu extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.enabled = true,
+    this.style = PlayerControlStyle.classic,
     super.key,
   });
 
@@ -21,6 +23,7 @@ class PlayerAudioMenu extends StatelessWidget {
   final AudioTrack selected;
   final Future<void> Function(AudioTrack track) onChanged;
   final bool enabled;
+  final PlayerControlStyle style;
 
   @override
   Widget build(BuildContext context) {
@@ -38,8 +41,8 @@ class PlayerAudioMenu extends StatelessWidget {
     ];
     return FPopoverMenu(
       maxHeight: 420,
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
+      menuAnchor: .bottomRight,
+      childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
         FItemGroup(
           children: [
@@ -69,7 +72,7 @@ class PlayerAudioMenu extends StatelessWidget {
       builder: (context, controller, _) => FButton.icon(
         key: const ValueKey('audio-menu'),
         variant: .ghost,
-        style: playerOverlayButtonStyle,
+        style: playerOverlayButtonStyleFor(style),
         size: .sm,
         onPress: enabled && available.isNotEmpty ? controller.toggle : null,
         semanticsLabel: available.isEmpty

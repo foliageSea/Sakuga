@@ -753,8 +753,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     final l = context.l10n;
     final item = _item;
     final active = _active;
-    final subtitles = active?.source.subtitles ?? const <SubtitleSource>[];
-    final audio = active?.source.audioTracks ?? const <PlaybackAudioTrack>[];
     final enabled = !_loading && !_failed && !_switching.value;
     final controlStyle = ref.watch(
       settingsProvider.select((s) => s.playerControlStyle),
@@ -778,82 +776,100 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
             ),
       actions: [
         if (active != null &&
-            active.client.server.type.supportsPlaybackQuality) ...[
+            active.client.server.type.supportsPlaybackQuality)
           PlayerQualityMenu(
             selected: _quality,
             enabled: enabled,
             onChanged: (quality) => _setQuality(active, quality),
           ),
-          if ((active.source.mediaSourceId?.isNotEmpty ?? false) &&
-              audio.length >= 2)
-            _WebTrackMenu(
-              controlKey: const ValueKey('web-audio-menu'),
-              label: l.audioTracks,
-              icon: FLucideIcons.audioLines,
-              enabled: enabled,
-              choices: [
-                _WebTrackChoice(
-                  key: const ValueKey('web-audio-auto'),
-                  label: l.audioAutomatic,
-                  selected: active.audioIndex == null,
-                  onSelect: () => unawaited(_setAudio(active, null)),
-                ),
-                for (final (ordinal, track) in audio.indexed)
-                  _WebTrackChoice(
-                    key: ValueKey('web-audio-${track.index}'),
-                    label: _trackLabel(
-                      track.title,
-                      track.language,
-                      '${l.audioTrack} ${ordinal + 1}',
-                    ),
-                    selected: active.audioIndex == track.index,
-                    onSelect: () => unawaited(_setAudio(active, track.index)),
-                  ),
-              ],
-            ),
-        ],
-        if (active != null && subtitles.isNotEmpty)
-          _WebTrackMenu(
-            controlKey: const ValueKey('web-subtitles-menu'),
-            label: l.subtitles,
-            icon: FLucideIcons.captions,
-            enabled: enabled,
-            choices: [
-              _WebTrackChoice(
-                key: const ValueKey('web-subtitle-auto'),
-                label: l.subtitlesAutomatic,
-                selected: _subtitlesAutomatic,
-                onSelect: () => unawaited(
-                  _selectSubtitle(
-                    active,
-                    _preferredSubtitle(active),
-                    automatic: true,
-                  ),
-                ),
-              ),
-              _WebTrackChoice(
-                key: const ValueKey('web-subtitle-off'),
-                label: l.subtitlesOff,
-                selected: !_subtitlesAutomatic && _subtitle == null,
-                onSelect: () => unawaited(_selectSubtitle(active, null)),
-              ),
-              for (final (ordinal, track) in subtitles.indexed)
-                _WebTrackChoice(
-                  key: ValueKey(
-                    'web-subtitle-${track.index ?? 'legacy-$ordinal'}',
-                  ),
-                  label: _trackLabel(
-                    track.title,
-                    track.language,
-                    '${l.subtitleTrack} ${ordinal + 1}',
-                  ),
-                  selected: !_subtitlesAutomatic && identical(_subtitle, track),
-                  onSelect: () => unawaited(_selectSubtitle(active, track)),
-                ),
-            ],
-          ),
+        PlayerSubtitleStyleButton(style: controlStyle),
+        PlayerShortcutsButton(style: controlStyle),
       ],
     );
+  }
+
+  List<Widget> _trackActions(BuildContext context) {
+    final l = context.l10n;
+    final active = _active;
+    final subtitles = active?.source.subtitles ?? const <SubtitleSource>[];
+    final audio = active?.source.audioTracks ?? const <PlaybackAudioTrack>[];
+    final enabled = !_loading && !_failed && !_switching.value;
+    final controlStyle = ref.watch(
+      settingsProvider.select((s) => s.playerControlStyle),
+    );
+    return [
+      if (active != null &&
+          active.client.server.type.supportsPlaybackQuality &&
+          (active.source.mediaSourceId?.isNotEmpty ?? false) &&
+          audio.length >= 2)
+        _WebTrackMenu(
+          controlKey: const ValueKey('web-audio-menu'),
+          label: l.audioTracks,
+          icon: FLucideIcons.audioLines,
+          enabled: enabled,
+          style: controlStyle,
+          choices: [
+            _WebTrackChoice(
+              key: const ValueKey('web-audio-auto'),
+              label: l.audioAutomatic,
+              selected: active.audioIndex == null,
+              onSelect: () => unawaited(_setAudio(active, null)),
+            ),
+            for (final (ordinal, track) in audio.indexed)
+              _WebTrackChoice(
+                key: ValueKey('web-audio-${track.index}'),
+                label: _trackLabel(
+                  track.title,
+                  track.language,
+                  '${l.audioTrack} ${ordinal + 1}',
+                ),
+                selected: active.audioIndex == track.index,
+                onSelect: () => unawaited(_setAudio(active, track.index)),
+              ),
+          ],
+        ),
+      if (active != null && subtitles.isNotEmpty)
+        _WebTrackMenu(
+          controlKey: const ValueKey('web-subtitles-menu'),
+          label: l.subtitles,
+          icon: FLucideIcons.captions,
+          enabled: enabled,
+          style: controlStyle,
+          choices: [
+            _WebTrackChoice(
+              key: const ValueKey('web-subtitle-auto'),
+              label: l.subtitlesAutomatic,
+              selected: _subtitlesAutomatic,
+              onSelect: () => unawaited(
+                _selectSubtitle(
+                  active,
+                  _preferredSubtitle(active),
+                  automatic: true,
+                ),
+              ),
+            ),
+            _WebTrackChoice(
+              key: const ValueKey('web-subtitle-off'),
+              label: l.subtitlesOff,
+              selected: !_subtitlesAutomatic && _subtitle == null,
+              onSelect: () => unawaited(_selectSubtitle(active, null)),
+            ),
+            for (final (ordinal, track) in subtitles.indexed)
+              _WebTrackChoice(
+                key: ValueKey(
+                  'web-subtitle-${track.index ?? 'legacy-$ordinal'}',
+                ),
+                label: _trackLabel(
+                  track.title,
+                  track.language,
+                  '${l.subtitleTrack} ${ordinal + 1}',
+                ),
+                selected: !_subtitlesAutomatic && identical(_subtitle, track),
+                onSelect: () => unawaited(_selectSubtitle(active, track)),
+              ),
+          ],
+        ),
+    ];
   }
 
   static String _trackLabel(String? title, String? language, String fallback) {
@@ -912,6 +928,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                     : null,
                 keepVisibleWhilePaused: true,
                 header: _header(context),
+                trackActions: _trackActions(context),
                 itemId: _itemId,
                 switching: _switching,
                 onSelectEpisode: _selectEpisode,
@@ -1005,6 +1022,7 @@ class _WebTrackMenu extends StatelessWidget {
     required this.icon,
     required this.enabled,
     required this.choices,
+    this.style = PlayerControlStyle.classic,
   });
 
   final Key controlKey;
@@ -1012,12 +1030,13 @@ class _WebTrackMenu extends StatelessWidget {
   final IconData icon;
   final bool enabled;
   final List<_WebTrackChoice> choices;
+  final PlayerControlStyle style;
 
   @override
   Widget build(BuildContext context) => FPopoverMenu(
     maxHeight: 420,
-    menuAnchor: .topRight,
-    childAnchor: .bottomRight,
+    menuAnchor: .bottomRight,
+    childAnchor: .topRight,
     menuBuilder: (_, controller, _) => [
       FItemGroup(
         children: [
@@ -1045,6 +1064,7 @@ class _WebTrackMenu extends StatelessWidget {
     ],
     builder: (_, controller, _) => PlayerControlButton(
       key: controlKey,
+      style: style,
       label: label,
       icon: icon,
       onPress: enabled ? controller.toggle : null,
