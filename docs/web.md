@@ -92,6 +92,16 @@ Jellyfin / Emby 可在媒体服务器启用转码后为不兼容的资源提供�
 - **视频超分：** 在支持 WebGPU 的安全上下文（HTTPS 或本机回环）下，按需懒加载本地 `anime4k-webgpu` 提供 Anime4K 效率／质量两档实时增强；在局域网纯 HTTP 或不支持 WebGPU 的浏览器下，自动回退到 WebGL2 自适应锐化与边缘增强。遇到 iOS 原生全屏或浏览器原生渲染的复杂 WebVTT 字幕时会自动旁路回退到原视频元素，GPU 异常丢失时也会静默回退而不中断播放。
 - **截图：** 支持通过控制栏按钮或 `S` 键截取当前视频帧（启用超分时优先截取增强后的画面）与字幕。在支持剪贴板写入的安全上下文中自动复制 PNG；受限时弹出预览窗口，供右键或长按复制，或点击下载 PNG。浏览器原生渲染的 WebVTT 会保留当前字幕文本，但不保留原始 WebVTT 排版标记。
 
+### 局域网 HTTP 启用 WebGPU（桌面 Chrome / Edge）
+
+跨设备访问仍优先建议配置 HTTPS 反向代理。如果仅在受信任的局域网通过纯 HTTP 访问 NAS（例如 `http://192.168.1.22:8080`），且希望在桌面端启用 Anime4K WebGPU（同时也会解锁剪贴板自动复制截图），可在客户端浏览器手动放行该 origin：
+
+1. 在地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`（Edge 为 `edge://flags/#unsafely-treat-insecure-origin-as-secure`）。
+2. 在输入框中填写精确 origin（仅协议、主机与端口，不带末尾斜杠，多项用英文逗号分隔），例如 `http://192.168.1.22:8080`。
+3. 将开关设为 **Enabled**，点击 **Relaunch** 重启浏览器后重新打开 Sakuga。
+
+该设置仅对当前桌面浏览器生效（移动端浏览器通常不支持），请勿将不可信地址加入此列表。
+
 已用 Jellyfin 12.4.0、Emby 4.9.3.0 和 Chromium 验证音轨及内嵌字幕切换。
 
 见[开发文档](development.md#web-开发与部署验证)了解可重复的 Compose / Chromium 冒烟检查。
