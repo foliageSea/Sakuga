@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="Sakuga 是面向个人媒体库的开源影音客户端。连接 Jellyfin、Emby、飞牛影视与绿联影视，享受原画播放、Anime4K 实时增强和跨平台观影体验。">
+  <meta name="description" content="Sakuga 是面向个人媒体库的开源影音客户端。连接 Jellyfin、Emby、飞牛影视与绿联影视，享受原画播放、Anime4K / ArtCNN / FSRCNNX 实时超分和跨平台观影体验。">
   <title>Sakuga — 每一帧，值得细看。</title>
   <link rel="icon" href="assets/sakuga.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
@@ -65,8 +65,8 @@
     </section>
     <section class="section experience" id="experience">
       <div class="split-heading">
-        <div><p class="eyebrow">Anime4K</p><h2>线条更清晰，<br><span>细节更鲜明。</span></h2></div>
-        <p class="section-desc">借助 Anime4K 实时画质增强，改善动画的线条与细节观感。原生版基于 media_kit / libmpv，无需重新编码源视频。</p>
+        <div><p class="eyebrow">Anime4K · ArtCNN · FSRCNNX</p><h2>线条更清晰，<br><span>细节更鲜明。</span></h2></div>
+        <p class="section-desc">内置 Anime4K、ArtCNN 与 FSRCNNX 实时画质增强，兼顾动画锐利、自然保真与真人实拍。原生版基于 media_kit / libmpv，无需重新编码源视频。</p>
       </div>
       <figure class="comparison-figure">
         <div class="comparison" id="comparison">
@@ -75,12 +75,15 @@
           <div class="divider"><span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 7-5 5 5 5m6-10 5 5-5 5"/></svg></span></div>
           <input type="range" min="0" max="100" value="50" aria-label="调节画质对比分界线" aria-describedby="comparison-note">
         </div>
-        <figcaption class="note" id="comparison-note"><span>拖动分界线查看对比</span><span>视觉示意，非实际 Anime4K 输出。仅原生版支持画质增强。</span></figcaption>
+        <figcaption class="note" id="comparison-note"><span>拖动分界线查看对比</span><span>视觉示意，非实际着色器输出。仅原生版支持实时超分。</span></figcaption>
       </figure>
       <div class="feature-row">
         <article><h3>原画直放</h3><p>直接播放源视频，保留原始画质。</p></article>
-        <article><h3>字幕与音轨</h3><p>按媒体与服务器支持，切换字幕和音轨。</p></article>
+        <article><h3>字幕与音轨</h3><p>原生渲染 ASS / SSA 字幕，按服务器支持切换多音轨。</p></article>
         <article><h3>接着看</h3><p>记录观看进度，下次从停下的地方继续。</p></article>
+        <article><h3>播放器样式</h3><p>提供五种控制栏风格，从经典通栏到影院极简随心切换。</p></article>
+        <article><h3>带字幕截图</h3><p>一键截取当前画面与字幕，原生端与 Web 端均已支持。</p></article>
+        <article><h3>自托管 Web</h3><p>单容器 Docker 镜像开箱部署，打开浏览器即可观影。</p></article>
       </div>
       <a class="inline-link" href="https://github.com/foliageSea/sakuga/blob/master/docs/playback.md">播放器指南 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
     </section>

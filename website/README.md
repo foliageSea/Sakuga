@@ -18,4 +18,4 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory website
 
 也可将 `website/` 内容上传到其他静态网站托管服务，支持子路径部署。
 
-播放器和画质对比均为概念示意，场景使用原创 SVG；不代表实际 Anime4K 输出。平台下载链接统一指向 GitHub Releases，自托管链接指向项目文档。媒体服务器图标沿用应用资源，相关许可见仓库的 THIRD_PARTY_NOTICES.md。
+播放器和画质对比均为概念示意，场景使用原创 SVG；不代表实际超分着色器输出。平台下载链接统一指向 GitHub Releases，自托管链接指向项目文档。媒体服务器图标沿用应用资源，相关许可见仓库的 THIRD_PARTY_NOTICES.md。
