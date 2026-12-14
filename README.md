@@ -13,7 +13,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="许可证：Apache 2.0"></a>
 </p>
 
-Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端。它可以浏览和搜索媒体库、播放电影和剧集、从上次进度继续观看，并支持 Anime4K、ArtCNN 和 FSRCNNX 在客户端改善画质。原生播放器基于 media_kit / libmpv。Web 可用单个 Docker 容器自托管，使用浏览器播放器。
+Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端，提供跨平台原生应用与单容器自托管 Web 版。
+
+- **多服务器接入**：支持 Jellyfin、Emby、飞牛影视和绿联影视，统一浏览、搜索、选集与续播。
+- **实时画质增强**：原生端内置 **Anime4K**、**ArtCNN** 与 **FSRCNNX**（各含效率／质量档）；Web 端支持 **Anime4K WebGPU**（HTTPS / 本机）并在纯 HTTP 或无 WebGPU 时自动回退 **WebGL2** 锐化。
+- **播放与外观**：原生端基于 `media_kit` / `libmpv`，支持原生 ASS / SSA 字幕渲染；原生与 Web 均提供 5 种播放器样式、自定义快进快退快捷键与带字幕截图。
+- **单容器自托管**：Web 版由单个 Docker 镜像提供 Flutter Web 与同源 Dart 网关，无需额外 Nginx 或媒体服务器 CORS 配置。
 
 ## 下载与安装
 
@@ -104,7 +109,10 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-**想直接填写站点密码？** 在 `.env` 中添加一行（请换成自己的强密码）：
+<details>
+<summary>使用环境变量直接设置站点密码（可选）</summary>
+
+在 `.env` 中添加一行（请换成自己的强密码）：
 
 ```dotenv
 SAKUGA_PASSWORD='替换成自己的强密码'
@@ -112,9 +120,12 @@ SAKUGA_PASSWORD='替换成自己的强密码'
 
 将上方 Compose 配置里的 `SAKUGA_PASSWORD_FILE` **替换**为 `SAKUGA_PASSWORD: "${SAKUGA_PASSWORD:?请设置站点密码}"`，并删除服务和顶层 `secrets` 里的 `sakuga_password`，只保留 `sakuga_key`。这时不需要生成 `site.password`，但仍须生成并保留 `storage.key`。使用 Docker CLI 时，可导出 `SAKUGA_PASSWORD`，把 `-e SAKUGA_PASSWORD_FILE=...` 换成 `-e SAKUGA_PASSWORD`，并移除 `site.password` 的挂载。环境变量里的密码可被有 Docker 管理权限的人查看；优先使用文件方式，且不要把 `.env` 提交到 Git。
 
-#### Docker CLI
+</details>
 
-在部署目录执行以下命令。不需要创建 Compose 配置：
+<details>
+<summary>使用 Docker CLI 启动（无需 Compose）</summary>
+
+在部署目录执行以下命令：
 
 ```sh
 . ./.env
@@ -134,6 +145,8 @@ docker run -d --name sakuga --restart unless-stopped \
   --mount "type=bind,src=$PWD/secrets/site.password,dst=/run/secrets/sakuga_password,readonly" \
   "$image"
 ```
+
+</details>
 
 ### 3. 验证与登录
 
@@ -161,8 +174,8 @@ Jellyfin 和 Emby 支持服务端转码、画质切换和外部字幕；飞牛�
 
 - [媒体服务器指南](docs/servers.md)：功能对比、四类服务器配置与备份迁移。
 - [Web 与 Native 功能对比](docs/platform-comparison.md)：浏览器版与原生客户端的能力差异。
-- [Web 自托管](docs/web.md)：Docker 部署、站点密码、上游白名单与浏览器限制。
-- [播放器指南](docs/playback.md)：样式、快捷键、截图、画质、缓冲、字幕与 Anime4K。
+- [Web 自托管](docs/web.md)：Docker 部署、站点密码、上游白名单、WebGPU / WebGL2 超分与浏览器限制。
+- [播放器指南](docs/playback.md)：样式、快捷键、截图、画质、缓冲、字幕与视频超分。
 - [本地开发与测试](docs/development.md)：SDK、运行、构建与联调入口。
 - [打包与发布](docs/release.md)：Android 签名、macOS DMG、Windows 安装包、GitHub Releases 和 Web Docker 镜像。
 - [文档索引](docs/README.md)：技术专题、产品官网、早期计划与调研记录。
