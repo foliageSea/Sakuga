@@ -592,8 +592,22 @@ void main() {
       authorize,
       '/api/v1/servers/test',
     ]);
+    expect(
+      find.descendant(
+        of: find.byType(FToast),
+        matching: key('server-test-result'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Connected'), findsOneWidget);
     await tap(tester, 'save-server');
+    expect(
+      find.descendant(
+        of: find.byType(FToast),
+        matching: key('server-test-result'),
+      ),
+      findsNothing,
+    );
     expect(paths, [
       authorize,
       authorize,
@@ -605,6 +619,56 @@ void main() {
     ]);
     expect(key('save-server'), findsNothing);
     expect(directory.recordFor('profile')!.profile.accessToken, isEmpty);
+  });
+
+  testWidgets('Web Test shows failure in a toast and clears on input change', (
+    tester,
+  ) async {
+    final gateway = api((request) async {
+      if (request.url.path == '/api/v1/servers/authorize') {
+        return json({'origin': null});
+      }
+      return json({'error': 'auth'}, 401);
+    });
+    await openServers(tester, gateway);
+    await tap(tester, 'add-server');
+
+    // Validation failure on Test appears in a destructive toast, not inline.
+    await tap(tester, 'test-server');
+    final toast = find.byType(FToast);
+    expect(
+      find.descendant(of: toast, matching: key('server-test-error')),
+      findsOneWidget,
+    );
+    expect(tester.widget<FToast>(toast).variant, FToastVariant.destructive);
+
+    // Editing an input dismisses the stale test toast.
+    await tester.enterText(
+      find.descendant(
+        of: key('server-url'),
+        matching: find.byType(EditableText),
+      ),
+      'http://nas.invalid:8096',
+    );
+    await tester.pumpAndSettle();
+    expect(key('server-test-error'), findsNothing);
+
+    await tester.enterText(
+      find.descendant(
+        of: key('server-username'),
+        matching: find.byType(EditableText),
+      ),
+      'viewer',
+    );
+    await tester.pumpAndSettle();
+
+    // Gateway auth failure on Test also appears in a destructive toast.
+    await tap(tester, 'test-server');
+    expect(
+      find.descendant(of: toast, matching: key('server-test-error')),
+      findsOneWidget,
+    );
+    expect(tester.widget<FToast>(toast).variant, FToastVariant.destructive);
   });
 
   testWidgets('Ugreen fingerprint waits for origin approval', (tester) async {

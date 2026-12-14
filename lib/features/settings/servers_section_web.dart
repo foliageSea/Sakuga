@@ -8,6 +8,7 @@ import '../../data/gateway/gateway_servers.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
+import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
@@ -246,8 +247,8 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
   late String? _userId = _users.firstOrNull?.id;
   bool _busy = false;
   bool _relogin = false;
-  bool _tested = false;
-  String? _notice;
+  String? _error;
+  FToasterEntry? _testToast;
 
   @override
   void dispose() {
@@ -265,12 +266,26 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
   }
 
   void _clearTest({bool users = false}) {
-    _notice = null;
-    _tested = false;
+    _testToast?.dismiss();
+    _error = null;
     if (users) {
       _users = [];
       _userId = null;
     }
+  }
+
+  void _showTestToast(String message, {bool failed = false}) {
+    _testToast = showAppToast(
+      context,
+      message,
+      type: failed ? .error : .success,
+      messageKey: ValueKey(failed ? 'server-test-error' : 'server-test-result'),
+    );
+  }
+
+  void _reportFailure(String message, {required bool save}) {
+    setState(() => _error = save ? message : null);
+    if (!save) _showTestToast(message, failed: true);
   }
 
   @override
@@ -324,10 +339,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       error = l.webTestForUsers;
     }
     if (error != null) {
-      setState(() {
-        _notice = error;
-        _tested = false;
-      });
+      _reportFailure(error, save: save);
       return null;
     }
     final sameIdentity =
@@ -433,6 +445,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
 
   Future<void> _submit({required bool save}) async {
     if (_busy) return;
+    _testToast?.dismiss();
     final draft = _draft(save: save);
     if (draft == null) return;
     final directory = ref.read(gatewayServerDirectoryProvider);
@@ -452,7 +465,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
         if (mounted && _editorIsCurrent) Navigator.of(context).pop(true);
       } else {
         final users = await directory.test(draft, existing: widget.existing);
-        if (!mounted) return;
+        if (!mounted || !_editorIsCurrent) return;
         setState(() {
           if (!draft.accountMode) {
             _users = users;
@@ -460,19 +473,16 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
             // administrator) account returned by Jellyfin.
             if (!users.any((user) => user.id == _userId)) _userId = null;
           }
-          _tested = true;
-          _notice = context.l10n.connectedServer;
         });
+        _showTestToast(context.l10n.connectedServer);
       }
     } catch (error) {
       if (mounted) {
         if (error is GatewayFailure && error.code == 'conflict') {
           ref.invalidate(serversProvider);
         }
-        setState(() {
-          _notice = _failure(error);
-          _tested = false;
-        });
+        if (!save && !_editorIsCurrent) return;
+        _reportFailure(_failure(error), save: save);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -549,7 +559,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       );
       if (mounted && verified == true) _fingerprint.text = fingerprint;
     } catch (error) {
-      if (mounted) setState(() => _notice = _failure(error));
+      if (mounted) setState(() => _error = _failure(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -728,11 +738,11 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
               ),
             ),
           ],
-          if (_notice case final notice?)
+          if (_error case final error?)
             Text(
-              notice,
-              style: TextStyle(
-                color: _tested ? null : context.theme.colors.error,
+              error,
+              style: context.theme.typography.body.sm.copyWith(
+                color: context.theme.colors.error,
               ),
             ),
           Wrap(
