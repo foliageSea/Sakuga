@@ -159,11 +159,13 @@ Jellyfin 和 Emby 支持服务端转码、画质切换和外部字幕；飞牛�
 
 ## 文档
 
+- [媒体服务器指南](docs/servers.md)：功能对比、四类服务器配置与备份迁移。
+- [Web 与 Native 功能对比](docs/platform-comparison.md)：浏览器版与原生客户端的能力差异。
 - [Web 自托管](docs/web.md)：Docker 部署、站点密码、上游白名单与浏览器限制。
-- [播放器指南](docs/playback.md)：画质、缓冲、字幕与平台差异。
+- [播放器指南](docs/playback.md)：样式、快捷键、截图、画质、缓冲、字幕与 Anime4K。
 - [本地开发与测试](docs/development.md)：SDK、运行、构建与联调入口。
 - [打包与发布](docs/release.md)：Android 签名、macOS DMG、Windows 安装包、GitHub Releases 和 Web Docker 镜像。
-- [文档索引](docs/README.md)：技术专题、早期计划与调研记录。
+- [文档索引](docs/README.md)：技术专题、产品官网、早期计划与调研记录。
 
 ## 许可与致谢
 

@@ -62,14 +62,17 @@ fvm flutter run -d linux \
 ```sh
 tool/run_web.py
 tool/run_web.py --port 8081  # 8080 被占用时
+tool/run_web.py --build      # 改为完整 flutter build web + 网关静态托管预览
 ```
 
-脚本会构建 Flutter Web、下载固定版本的浏览器资源，再启动 Dart 网关。网关就绪后访问 <http://127.0.0.1:8080>；页面、API 和媒体使用同一个地址，不需要 Docker 或额外代理。首次运行会生成独立的开发站点密码和加密密钥；登录时读取终端提示的密码文件。默认状态目录是 `.sakuga-web-dev/`，已被 Git 忽略；若用 `--state-dir` 指向其他目录，请勿提交其中的凭据和数据库。
+默认模式会下载并缓存固定版本的浏览器资源（`hls.js` 与字体），启动 Dart 网关和 `flutter run -d web-server` 增量开发服务，并通过内置的同源反向代理统一暴露在 <http://127.0.0.1:8080>（页面、API 和媒体同源，无需 Docker 或额外代理）。开发环境默认将 `SAKUGA_PUBLIC_ORIGIN` 设为 `*`。首次运行会生成独立的开发站点密码和加密密钥；登录时读取终端提示的密码文件。默认状态目录是 `.sakuga-web-dev/`，已被 Git 忽略；若用 `--state-dir` 指向其他目录，请勿提交其中的凭据和数据库。
 
-- **`r`**：停止旧网关、重新构建前端并启动网关；就绪后刷新浏览器。不需要按回车，也不会重建站点凭据或清空数据库。
-- **`q` / Ctrl+C**：退出并停止构建或网关进程。构建失败后也可按 `r` 重试。
+- **`r`**：Flutter Web 热重载（Hot Reload）。
+- **`R`**：Flutter Web 热重启（Hot Restart）。
+- **`b`**：重启 Dart 网关（不重建站点凭据或清空数据库）。
+- **`q` / Ctrl+C**：退出并停止所有进程。
 
-此流程是手动重启，不是 Flutter 热重载。若要验证容器部署，使用下面的 Compose 流程。
+传入 `--build` 时改用 `flutter build web --debug --csp` 由网关直接托管静态文件，更接近生产静态资源行为；此时按 `r` 会重新构建前端并重启网关。若要验证容器部署，使用下面的 Compose 流程。
 
 ### Compose 部署验证
 
@@ -132,7 +135,7 @@ fvm flutter test
 - [lib/app/](../lib/app/)：应用根、路由、主题与响应式外壳。[lib/core/](../lib/core/)：设置、日志和平台能力。
 - [lib/data/](../lib/data/)：四种服务器的适配、认证、媒体数据及持久化。[lib/features/](../lib/features/)：页面与播放器功能。[lib/shared/](../lib/shared/) 与 [lib/l10n/](../lib/l10n/)：通用组件和中英文文案。
 - 普通业务页面使用 Forui 组件；播放器使用自绘控件与 Forui 主题 token。播放内核与平台差异分别在播放器引擎和平台能力层处理。
-- [assets/](../assets/)：着色器、字体、图标等资源。[tool/](../tool/)：构建、发布和测试辅助脚本。
+- [assets/](../assets/)：着色器、字体、图标等资源。[tool/](../tool/)：构建、发布和测试辅助脚本。[website/](../website/)：独立静态产品官网，见[官网说明](../website/README.md)。
 
 ### 更新应用图标
 
