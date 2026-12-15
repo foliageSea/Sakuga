@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -290,4 +291,19 @@ class PlayerHeaderBar extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Returns a dynamic `maxHeight` for player popover menus constrained to the
+/// available viewport height (minus safe-area padding and view insets),
+/// capped at [maxHeight].
+double playerPopoverMenuMaxHeight(
+  BuildContext context, {
+  double maxHeight = 420,
+}) {
+  final available =
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.viewPaddingOf(context).vertical -
+      MediaQuery.viewInsetsOf(context).vertical;
+  final dynamicMax = math.min(available - 96, available * 0.65);
+  return dynamicMax.clamp(math.min(96.0, maxHeight), maxHeight);
 }

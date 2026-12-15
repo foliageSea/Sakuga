@@ -1154,7 +1154,7 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FPopoverMenu(
-    maxHeight: 420,
+    maxHeight: playerPopoverMenuMaxHeight(context),
     menuAnchor: .topRight,
     childAnchor: .bottomRight,
     menuBuilder: (context, controller, _) => [

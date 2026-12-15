@@ -70,4 +70,60 @@ void main() {
     expect(find.text('FSRCNNX · 质量'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('super resolution menu constrains maxHeight to short viewports', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 320);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var mode = SuperResolutionMode.off;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...FLocalizations.localizationsDelegates,
+        ],
+        builder: (context, child) => FTheme(
+          data: createAppTheme(
+            const AppSettings(),
+            brightness: Brightness.dark,
+            touch: true,
+          ),
+          child: child!,
+        ),
+        home: StatefulBuilder(
+          builder: (context, setState) => Align(
+            alignment: Alignment.topRight,
+            child: PlayerSuperResolutionMenu(
+              mode: mode,
+              onChanged: (value) async => setState(() => mode = value),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final popover = tester.widget<FPopoverMenu>(find.byType(FPopoverMenu));
+    expect(popover.maxHeight, closeTo(320 * 0.65, 0.01));
+    expect(popover.maxHeight, lessThan(420));
+
+    await tester.tap(find.byKey(const ValueKey('super-resolution-menu')));
+    await tester.pumpAndSettle();
+
+    final lastItem = find.byKey(
+      const ValueKey('super-resolution-fsrcnnxQuality'),
+    );
+    await tester.ensureVisible(lastItem);
+    await tester.pumpAndSettle();
+    await tester.tap(lastItem);
+    await tester.pumpAndSettle();
+
+    expect(mode, SuperResolutionMode.fsrcnnxQuality);
+    expect(tester.takeException(), isNull);
+  });
 }

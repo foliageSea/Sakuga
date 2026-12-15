@@ -1152,7 +1152,7 @@ class _WebSuperResolutionMenu extends StatelessWidget {
     final l = context.l10n;
     final isWebGpu = backend == WebUpscalerBackend.webgpu;
     return FPopoverMenu(
-      maxHeight: 320,
+      maxHeight: playerPopoverMenuMaxHeight(context, maxHeight: 320),
       menuAnchor: .topRight,
       childAnchor: .bottomRight,
       menuBuilder: (context, controller, _) => [
