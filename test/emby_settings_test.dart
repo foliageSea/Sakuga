@@ -228,6 +228,45 @@ void main() {
     });
   }
 
+  testWidgets(
+    'server editor dialogs keep header and footer fixed while body scrolls',
+    (tester) async {
+      final repo = MemoryServerRepository()..items = [_saved];
+      await _pump(tester, repo, _Auth());
+      tester.view.physicalSize = const Size(500, 420);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpAndSettle();
+
+      for (final (entry, title) in [
+        ('add-server', 'Add server'),
+        ('edit-server-row-${_saved.id}', 'Edit server'),
+      ]) {
+        await _tap(tester, entry);
+        final titleBefore = tester.getRect(find.text(title).last);
+        final testBefore = tester.getRect(_key('server-test'));
+        final saveBefore = tester.getRect(_key('server-save'));
+        final typeBefore = tester.getRect(_key('server-type'));
+
+        await tester.drag(_key('server-editor-scroll'), const Offset(0, -160));
+        await tester.pumpAndSettle();
+
+        expect(tester.getRect(find.text(title).last), titleBefore);
+        expect(tester.getRect(_key('server-test')), testBefore);
+        expect(tester.getRect(_key('server-save')), saveBefore);
+        expect(
+          tester.getRect(_key('server-type')).top,
+          lessThan(typeBefore.top),
+        );
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('settings list shows the saved server brand icon', (
     tester,
   ) async {

@@ -726,13 +726,13 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
@@ -757,170 +757,193 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          ServerTypeField(
-            value: _type,
-            onChanged: _busy ? null : _selectServerType,
-          ),
-          if (_type == MediaServerType.jellyfin) ...[
-            const SizedBox(height: 12),
-            FSelect<bool>.rich(
-              key: const ValueKey('server-auth-method'),
-              label: Text(l.serverAuthMethod),
-              enabled: !_saving,
-              format: (value) => value ? l.serverAccountPassword : l.apiKey,
-              control: .lifted(
-                value: _account,
-                onChange: (value) {
-                  if (value == null || value == _account) return;
-                  _changeAuthentication(value);
-                },
-              ),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            key: const ValueKey('server-editor-scroll'),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FSelectItem(title: Text(l.serverAccountPassword), value: true),
-                FSelectItem(title: Text(l.apiKey), value: false),
+                ServerTypeField(
+                  value: _type,
+                  onChanged: _busy ? null : _selectServerType,
+                ),
+                if (_type == MediaServerType.jellyfin) ...[
+                  const SizedBox(height: 12),
+                  FSelect<bool>.rich(
+                    key: const ValueKey('server-auth-method'),
+                    label: Text(l.serverAuthMethod),
+                    enabled: !_saving,
+                    format: (value) =>
+                        value ? l.serverAccountPassword : l.apiKey,
+                    control: .lifted(
+                      value: _account,
+                      onChange: (value) {
+                        if (value == null || value == _account) return;
+                        _changeAuthentication(value);
+                      },
+                    ),
+                    children: [
+                      FSelectItem(
+                        title: Text(l.serverAccountPassword),
+                        value: true,
+                      ),
+                      FSelectItem(title: Text(l.apiKey), value: false),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FTextField(
+                  key: const ValueKey('server-name'),
+                  enabled: !_saving,
+                  control: .managed(controller: _name),
+                  label: Text(l.serverName),
+                ),
+                const SizedBox(height: 12),
+                FTextField(
+                  key: const ValueKey('server-url'),
+                  enabled: !_saving,
+                  control: .managed(controller: _url),
+                  label: Text(l.serverUrl),
+                  hint: switch (_type) {
+                    MediaServerType.ugreen => '192.168.1.2:9443',
+                    MediaServerType.fnmovie => '192.168.1.2',
+                    _ => '192.168.1.2:8096',
+                  },
+                  keyboardType: TextInputType.url,
+                ),
+                const SizedBox(height: 12),
+                if (_account) ...[
+                  FTextField(
+                    key: const ValueKey('server-username'),
+                    enabled: !_saving,
+                    control: .managed(controller: _username),
+                    label: Text(l.serverUsername),
+                  ),
+                  const SizedBox(height: 12),
+                  FTextField.password(
+                    style: serverSecretFieldStyle,
+                    suffixBuilder: buildServerSecretToggle,
+                    key: const ValueKey('server-password'),
+                    enabled: !_saving,
+                    control: .managed(controller: _password),
+                    label: Text(l.serverPassword),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _isUgreen ? l.ugreenAccountHelp : l.serverPasswordHelp,
+                    style: context.theme.typography.body.sm,
+                  ),
+                ] else
+                  FTextField.password(
+                    style: serverSecretFieldStyle,
+                    suffixBuilder: buildServerSecretToggle,
+                    key: const ValueKey('server-api-key'),
+                    enabled: !_saving,
+                    control: .managed(controller: _apiKey),
+                    label: Text(l.apiKey),
+                  ),
+                const SizedBox(height: 8),
+                if (_isUgreen) ...[
+                  FTextField(
+                    key: const ValueKey('ugreen-fingerprint'),
+                    enabled: !_saving,
+                    control: .managed(controller: _fingerprint),
+                    label: Text(l.ugreenFingerprint),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l.ugreenFingerprintHelp,
+                    style: context.theme.typography.body.sm,
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FButton(
+                      key: const ValueKey('ugreen-fetch-fingerprint'),
+                      mainAxisSize: MainAxisSize.min,
+                      variant: .outline,
+                      onPress: _busy ? null : _fetchFingerprint,
+                      child: Text(
+                        _fetchingFingerprint
+                            ? l.ugreenFingerprintFetching
+                            : l.ugreenFingerprintFetch,
+                      ),
+                    ),
+                  ),
+                  if (widget.server?.type == MediaServerType.ugreen) ...[
+                    const SizedBox(height: 12),
+                    FButton(
+                      key: const ValueKey('ugreen-relogin'),
+                      variant: .ghost,
+                      onPress: _busy
+                          ? null
+                          : () {
+                              _sessionRejected = true;
+                              _inputsChanged();
+                              _submit(save: false);
+                            },
+                      child: Text(l.ugreenRelogin),
+                    ),
+                  ],
+                ] else
+                  FSwitch(
+                    key: const ValueKey('server-secure'),
+                    value: _secure,
+                    label: Text(l.secureConnection),
+                    onChange: _saving
+                        ? null
+                        : (value) {
+                            _secure = value;
+                            _inputsChanged();
+                          },
+                  ),
               ],
             ),
-          ],
-          const SizedBox(height: 12),
-          FTextField(
-            key: const ValueKey('server-name'),
-            enabled: !_saving,
-            control: .managed(controller: _name),
-            label: Text(l.serverName),
           ),
-          const SizedBox(height: 12),
-          FTextField(
-            key: const ValueKey('server-url'),
-            enabled: !_saving,
-            control: .managed(controller: _url),
-            label: Text(l.serverUrl),
-            hint: switch (_type) {
-              MediaServerType.ugreen => '192.168.1.2:9443',
-              MediaServerType.fnmovie => '192.168.1.2',
-              _ => '192.168.1.2:8096',
-            },
-            keyboardType: TextInputType.url,
-          ),
-          const SizedBox(height: 12),
-          if (_account) ...[
-            FTextField(
-              key: const ValueKey('server-username'),
-              enabled: !_saving,
-              control: .managed(controller: _username),
-              label: Text(l.serverUsername),
-            ),
-            const SizedBox(height: 12),
-            FTextField.password(
-              style: serverSecretFieldStyle,
-              suffixBuilder: buildServerSecretToggle,
-              key: const ValueKey('server-password'),
-              enabled: !_saving,
-              control: .managed(controller: _password),
-              label: Text(l.serverPassword),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _isUgreen ? l.ugreenAccountHelp : l.serverPasswordHelp,
-              style: context.theme.typography.body.sm,
-            ),
-          ] else
-            FTextField.password(
-              style: serverSecretFieldStyle,
-              suffixBuilder: buildServerSecretToggle,
-              key: const ValueKey('server-api-key'),
-              enabled: !_saving,
-              control: .managed(controller: _apiKey),
-              label: Text(l.apiKey),
-            ),
-          const SizedBox(height: 8),
-          if (_isUgreen) ...[
-            FTextField(
-              key: const ValueKey('ugreen-fingerprint'),
-              enabled: !_saving,
-              control: .managed(controller: _fingerprint),
-              label: Text(l.ugreenFingerprint),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l.ugreenFingerprintHelp,
-              style: context.theme.typography.body.sm,
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FButton(
-                key: const ValueKey('ugreen-fetch-fingerprint'),
-                mainAxisSize: MainAxisSize.min,
-                variant: .outline,
-                onPress: _busy ? null : _fetchFingerprint,
-                child: Text(
-                  _fetchingFingerprint
-                      ? l.ugreenFingerprintFetching
-                      : l.ugreenFingerprintFetch,
-                ),
-              ),
-            ),
-            if (widget.server?.type == MediaServerType.ugreen) ...[
-              const SizedBox(height: 12),
-              FButton(
-                key: const ValueKey('ugreen-relogin'),
-                variant: .ghost,
-                onPress: _busy
-                    ? null
-                    : () {
-                        _sessionRejected = true;
-                        _inputsChanged();
-                        _submit(save: false);
-                      },
-                child: Text(l.ugreenRelogin),
-              ),
-            ],
-          ] else
-            FSwitch(
-              key: const ValueKey('server-secure'),
-              value: _secure,
-              label: Text(l.secureConnection),
-              onChange: _saving
-                  ? null
-                  : (value) {
-                      _secure = value;
-                      _inputsChanged();
-                    },
-            ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _error!,
-              style: context.theme.typography.body.sm.copyWith(
-                color: context.theme.colors.error,
-              ),
-            ),
-          ],
-          const SizedBox(height: 20),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FButton(
-                builder: responsiveButtonContent,
-                mainAxisSize: MainAxisSize.min,
-                variant: .ghost,
-                onPress: _saving ? null : () => Navigator.of(context).pop(),
-                child: Text(l.cancel),
-              ),
-              FButton(
-                key: const ValueKey('server-save'),
-                builder: responsiveButtonContent,
-                mainAxisSize: MainAxisSize.min,
-                onPress: _busy ? null : () => _submit(save: true),
-                child: Text(l.save),
+              if (_error != null) ...[
+                Text(
+                  _error!,
+                  style: context.theme.typography.body.sm.copyWith(
+                    color: context.theme.colors.error,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FButton(
+                    builder: responsiveButtonContent,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: .ghost,
+                    onPress: _saving ? null : () => Navigator.of(context).pop(),
+                    child: Text(l.cancel),
+                  ),
+                  FButton(
+                    key: const ValueKey('server-save'),
+                    builder: responsiveButtonContent,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: _busy ? null : () => _submit(save: true),
+                    child: Text(l.save),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

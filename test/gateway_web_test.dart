@@ -671,6 +671,37 @@ void main() {
     expect(tester.widget<FToast>(toast).variant, FToastVariant.destructive);
   });
 
+  testWidgets(
+    'Web server editor keeps header and footer fixed while body scrolls',
+    (tester) async {
+      final gateway = api((request) async => json({'error': 'unexpected'}, 404));
+      await openServers(tester, gateway);
+      tester.view.physicalSize = const Size(500, 420);
+      await tester.pumpAndSettle();
+
+      await tap(tester, 'add-server');
+      final titleBefore = tester.getRect(find.text('Add server').last);
+      final testBefore = tester.getRect(key('test-server'));
+      final saveBefore = tester.getRect(key('save-server'));
+      final typeBefore = tester.getRect(key('server-type'));
+
+      await tester.drag(key('server-editor-scroll'), const Offset(0, -160));
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(find.text('Add server').last), titleBefore);
+      expect(tester.getRect(key('test-server')), testBefore);
+      expect(tester.getRect(key('save-server')), saveBefore);
+      expect(
+        tester.getRect(key('server-type')).top,
+        lessThan(typeBefore.top),
+      );
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Ugreen fingerprint waits for origin approval', (tester) async {
     const baseUrl = 'https://nas.invalid:9443/';
     const origin = 'https://nas.invalid:9443';
