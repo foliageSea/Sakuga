@@ -837,8 +837,19 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                             const SizedBox(width: 12),
                             Text(time, style: compactTimeStyle),
                           ],
-                          const Spacer(),
-                          ...trailingTools(),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: trailingTools(),
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -1016,6 +1027,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                 Row(
                   children: [
                     PlayerSurfaceContainer(
+                      key: const ValueKey('player-bottom-left-island'),
                       borderRadius: BorderRadius.circular(999),
                       blurSigma: 14,
                       color: const Color(0xAD0E0F14),
@@ -1040,19 +1052,28 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                         ],
                       ),
                     ),
-                    const Spacer(),
-                    PlayerSurfaceContainer(
-                      borderRadius: BorderRadius.circular(999),
-                      blurSigma: 14,
-                      color: const Color(0xAD0E0F14),
-                      webFallbackColor: const Color(0xCC0E0F14),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: trailingTools(),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: PlayerSurfaceContainer(
+                          key: const ValueKey('player-bottom-right-island'),
+                          borderRadius: BorderRadius.circular(999),
+                          blurSigma: 14,
+                          color: const Color(0xAD0E0F14),
+                          webFallbackColor: const Color(0xCC0E0F14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: trailingTools(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],

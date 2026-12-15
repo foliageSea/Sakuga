@@ -226,6 +226,183 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, PlayerControlStyle.floatingGlass);
   });
+
+  for (final style in const [
+    PlayerControlStyle.floatingGlass,
+    PlayerControlStyle.splitIsland,
+  ]) {
+    testWidgets(
+      '${style.name} keeps islands separated on narrow touch screens with crowded controls',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 720);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = _FakeControlsController();
+        final currentId = ValueNotifier<String?>('ep1');
+        final switching = ValueNotifier(false);
+        addTearDown(controller.dispose);
+        addTearDown(currentId.dispose);
+        addTearDown(switching.dispose);
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(MemorySettings()),
+            initialSettingsProvider.overrideWithValue(
+              AppSettings(playerControlStyle: style),
+            ),
+            libraryViewsProvider.overrideWith(
+              (ref) async => LibraryData(
+                client: FakeMediaServerClient(
+                  server: const ServerProfile(
+                    id: 'server',
+                    name: 'Server',
+                    baseUrl: 'https://media.example',
+                    apiKey: '',
+                  ),
+                ),
+                userId: 'user',
+                views: const [],
+              ),
+            ),
+            libraryItemProvider.overrideWith(
+              (ref, query) async => const MediaItem(
+                id: 'ep1',
+                name: 'Episode 1',
+                type: MediaType.episode,
+                parentIndexNumber: 1,
+                indexNumber: 1,
+                seriesId: 'series',
+              ),
+            ),
+            seriesEpisodesProvider.overrideWith(
+              (ref, query) async => const [
+                MediaItem(
+                  id: 'ep1',
+                  name: 'Episode 1',
+                  type: MediaType.episode,
+                  parentIndexNumber: 1,
+                  indexNumber: 1,
+                  seriesId: 'series',
+                ),
+                MediaItem(
+                  id: 'ep2',
+                  name: 'Episode 2',
+                  type: MediaType.episode,
+                  parentIndexNumber: 1,
+                  indexNumber: 2,
+                  seriesId: 'series',
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final theme = createAppTheme(
+          const AppSettings(themeColor: AppThemeColor.rose),
+          brightness: Brightness.dark,
+          touch: true,
+        );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('zh'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...FLocalizations.localizationsDelegates,
+              ],
+              builder: (context, child) => FTheme(
+                data: theme,
+                child: FToaster(child: child!),
+              ),
+              home: PlayerControls(
+                controller: controller,
+                onToggleFullscreen: () async {},
+                onExitFullscreen: () async {},
+                fullscreen: false,
+                header: PlayerHeaderBar(
+                  leading: PlayerControlButton(
+                    style: style,
+                    label: 'Back',
+                    icon: FLucideIcons.arrowLeft,
+                    onPress: () {},
+                  ),
+                  title: const Text(
+                    '非常长的番剧标题测试文本',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  actions: [
+                    const SizedBox(width: 110, height: 32),
+                    const SizedBox(width: 64, height: 32),
+                    PlayerControlButton(
+                      style: style,
+                      label: 'Subtitle style',
+                      icon: FLucideIcons.slidersHorizontal,
+                      onPress: () {},
+                    ),
+                    PlayerControlButton(
+                      style: style,
+                      label: 'Shortcuts',
+                      icon: FLucideIcons.keyboard,
+                      onPress: () {},
+                    ),
+                  ],
+                ),
+                trackActions: [
+                  PlayerControlButton(
+                    style: style,
+                    label: 'Audio',
+                    icon: FLucideIcons.audioLines,
+                    onPress: () {},
+                  ),
+                  PlayerControlButton(
+                    style: style,
+                    label: 'Subtitles',
+                    icon: FLucideIcons.captions,
+                    onPress: () {},
+                  ),
+                ],
+                itemId: currentId,
+                switching: switching,
+                onSelectEpisode: (_) async {},
+                onScreenshot: () async {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final headerLeft = tester.getRect(
+          find.byKey(const ValueKey('player-header-left-island')),
+        );
+        final headerRight = tester.getRect(
+          find.byKey(const ValueKey('player-header-right-island')),
+        );
+        expect(headerRight.left - headerLeft.right, greaterThanOrEqualTo(11.5));
+
+        if (style == PlayerControlStyle.splitIsland) {
+          final bottomLeft = tester.getRect(
+            find.byKey(const ValueKey('player-bottom-left-island')),
+          );
+          final bottomRight = tester.getRect(
+            find.byKey(const ValueKey('player-bottom-right-island')),
+          );
+          expect(
+            bottomRight.left - bottomLeft.right,
+            greaterThanOrEqualTo(11.5),
+          );
+        }
+
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 class _FakeControlsController extends ChangeNotifier

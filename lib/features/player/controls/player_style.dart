@@ -234,61 +234,82 @@ class PlayerHeaderBar extends ConsumerWidget {
         ? const Color(0xC2101218)
         : const Color(0xCC0E0F14);
 
-    return Row(
-      children: [
-        Expanded(
-          child: Stack(
-            alignment: AlignmentDirectional.centerStart,
-            children: [
-              Positioned.fill(child: maybeDrag(const SizedBox(height: 36))),
-              PlayerSurfaceContainer(
-                key: const ValueKey('player-header-left-island'),
-                borderRadius: BorderRadius.circular(999),
-                blurSigma: blurSigma,
-                color: color,
-                webFallbackColor: webColor,
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  4,
-                  3,
-                  title == null ? 4 : 14,
-                  3,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    leading,
-                    if (title != null)
-                      Flexible(
-                        child: maybeDrag(
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 6),
-                            child: title,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const islandGap = 12.0;
+        final minLeftWidth = title == null ? 52.0 : 88.0;
+        final maxRightWidth = constraints.hasBoundedWidth
+            ? math.max(0.0, constraints.maxWidth - minLeftWidth - islandGap)
+            : double.infinity;
+
+        return Row(
+          children: [
+            Expanded(
+              child: Stack(
+                alignment: AlignmentDirectional.centerStart,
+                children: [
+                  Positioned.fill(child: maybeDrag(const SizedBox(height: 36))),
+                  PlayerSurfaceContainer(
+                    key: const ValueKey('player-header-left-island'),
+                    borderRadius: BorderRadius.circular(999),
+                    blurSigma: blurSigma,
+                    color: color,
+                    webFallbackColor: webColor,
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      4,
+                      3,
+                      title == null ? 4 : 14,
+                      3,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        leading,
+                        if (title != null)
+                          Flexible(
+                            child: maybeDrag(
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  start: 6,
+                                ),
+                                child: title,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(width: islandGap),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxRightWidth),
+                child: PlayerSurfaceContainer(
+                  key: const ValueKey('player-header-right-island'),
+                  borderRadius: BorderRadius.circular(999),
+                  blurSigma: blurSigma,
+                  color: color,
+                  webFallbackColor: webColor,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 4,
+                      children: actions,
+                    ),
+                  ),
                 ),
               ),
             ],
-          ),
-        ),
-        if (actions.isNotEmpty) ...[
-          const SizedBox(width: 12),
-          PlayerSurfaceContainer(
-            key: const ValueKey('player-header-right-island'),
-            borderRadius: BorderRadius.circular(999),
-            blurSigma: blurSigma,
-            color: color,
-            webFallbackColor: webColor,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
-              children: actions,
-            ),
-          ),
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
 }
