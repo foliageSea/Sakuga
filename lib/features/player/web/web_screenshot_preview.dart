@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:web/web.dart' as web;
 
-import '../../shared/localization.dart';
+import '../../../shared/localization.dart';
 
 Future<void> showWebScreenshotPreview(BuildContext context, web.Blob png) =>
     showFDialog<void>(

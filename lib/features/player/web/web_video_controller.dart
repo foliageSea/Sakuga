@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:sakuga_media/gateway_codec.dart';
 import 'package:web/web.dart' as web;
 
-import '../../data/media_server/playback_models.dart';
-import 'player_controls_controller.dart';
+import '../../../data/media_server/playback_models.dart';
+import '../controls/player_controls_controller.dart';
 import 'web_super_resolution.dart';
 
 @JS('Hls')

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sakuga/features/player/player_assets.dart';
+import 'package:sakuga/features/player/native/player_assets.dart';
 
 void main() {
   test('super resolution modes contain ordered shader pipelines', () {

@@ -5,11 +5,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
-import '../../data/media_server/media_models.dart';
-import '../../shared/localization.dart';
-import '../../shared/media_widgets.dart';
-import '../../shared/widgets.dart';
-import '../detail/detail_providers.dart';
+import '../../../data/media_server/media_models.dart';
+import '../../../shared/localization.dart';
+import '../../../shared/media_widgets.dart';
+import '../../../shared/widgets.dart';
+import '../../detail/detail_providers.dart';
 
 Future<void> showPlayerEpisodeDrawer(
   BuildContext context, {

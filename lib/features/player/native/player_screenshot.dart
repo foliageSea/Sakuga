@@ -7,10 +7,10 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/platform/image_clipboard.dart';
-import '../../core/platform/image_gallery.dart';
-import '../../shared/localization.dart';
-import '../../shared/widgets.dart';
+import '../../../core/platform/image_clipboard.dart';
+import '../../../core/platform/image_gallery.dart';
+import '../../../shared/localization.dart';
+import '../../../shared/widgets.dart';
 
 /// Keeps the subtitle capture layer separate from buttons and other overlays.
 class PlayerScreenshotSurface extends StatefulWidget {

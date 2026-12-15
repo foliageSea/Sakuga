@@ -7,8 +7,8 @@ import 'package:sakuga/data/jellyfin/jellyfin_auth.dart';
 import 'package:sakuga/data/jellyfin/jellyfin_client.dart';
 import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
-import 'package:sakuga/features/player/player_errors.dart';
-import 'package:sakuga/features/player/player_subtitle_rendering.dart';
+import 'package:sakuga/features/player/native/player_errors.dart';
+import 'package:sakuga/features/player/subtitles/player_subtitle_rendering.dart';
 
 /// Optional live check of the playback error gate with real libmpv: an audio
 /// output failure must not be shown as a playback failure, while a missing

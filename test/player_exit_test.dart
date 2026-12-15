@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sakuga/features/player/player_exit.dart';
+import 'package:sakuga/features/player/native/player_exit.dart';
 
 void main() {
   test('return navigates before slow storage or network completes', () async {

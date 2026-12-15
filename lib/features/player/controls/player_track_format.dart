@@ -1,7 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:media_kit/media_kit.dart';
 
-import '../../l10n/generated/app_localizations.dart';
+import '../../../l10n/generated/app_localizations.dart';
 
 /// Human-readable metadata shared by the audio and subtitle menus.
 class PlayerTrackLabel {

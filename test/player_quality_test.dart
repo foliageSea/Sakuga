@@ -3,7 +3,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
-import 'package:sakuga/features/player/player_quality.dart';
+import 'package:sakuga/features/player/controls/player_quality.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
 Widget _app({

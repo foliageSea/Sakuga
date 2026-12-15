@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:sakuga/core/platform/system_volume.dart';
-import 'package:sakuga/features/player/player_controls_controller.dart';
+import 'package:sakuga/features/player/controls/player_controls_controller.dart';
 
 class _Player extends Fake implements Player {
   final volumeWrites = <double>[];

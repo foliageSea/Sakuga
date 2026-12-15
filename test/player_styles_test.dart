@@ -8,9 +8,9 @@ import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/features/detail/detail_providers.dart';
 import 'package:sakuga/features/library/library_providers.dart';
-import 'package:sakuga/features/player/player_controls.dart';
-import 'package:sakuga/features/player/player_controls_controller.dart';
-import 'package:sakuga/features/player/player_style.dart';
+import 'package:sakuga/features/player/controls/player_controls.dart';
+import 'package:sakuga/features/player/controls/player_controls_controller.dart';
+import 'package:sakuga/features/player/controls/player_style.dart';
 import 'package:sakuga/features/settings/player_style_choices.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 

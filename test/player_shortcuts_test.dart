@@ -8,7 +8,7 @@ import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
-import 'package:sakuga/features/player/player_shortcuts.dart';
+import 'package:sakuga/features/player/controls/player_shortcuts.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 import 'package:sakuga/shared/widgets.dart';
 

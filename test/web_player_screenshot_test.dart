@@ -7,7 +7,7 @@ import 'dart:js_interop_unsafe';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sakuga/features/player/web_player_screenshot.dart';
+import 'package:sakuga/features/player/web/web_player_screenshot.dart';
 import 'package:web/web.dart' as web;
 
 @JS('Promise.reject')

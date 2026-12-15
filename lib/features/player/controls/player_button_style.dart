@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../core/settings/settings.dart';
+import '../../../core/settings/settings.dart';
 import 'player_style.dart';
 
 // Player buttons sit on dark video overlays even when the app uses a light theme.

@@ -5,9 +5,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../core/platform/window_brightness.dart';
-import '../../shared/localization.dart';
-import '../../shared/widgets.dart';
+import '../../../core/platform/window_brightness.dart';
+import '../../../shared/localization.dart';
+import '../../../shared/widgets.dart';
 import 'player_controls_controller.dart';
 
 enum _Adjustment { seek, brightness, volume }

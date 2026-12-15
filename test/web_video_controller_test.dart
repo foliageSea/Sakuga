@@ -14,7 +14,7 @@ import 'package:web/web.dart' as web;
 import 'package:sakuga/core/settings/settings.dart';
 import 'package:sakuga/data/media_server/playback_models.dart';
 import 'package:sakuga/features/player/playback_progress_repository.dart';
-import 'package:sakuga/features/player/web_video_controller.dart';
+import 'package:sakuga/features/player/web/web_video_controller.dart';
 
 class _FakePlaybackSession implements PlaybackSession {}
 

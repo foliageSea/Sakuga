@@ -1,4 +1,4 @@
-import '../../l10n/generated/app_localizations.dart';
+import '../../../l10n/generated/app_localizations.dart';
 
 String playbackBufferLabel(AppLocalizations l10n, int mib) {
   final name = switch (mib) {

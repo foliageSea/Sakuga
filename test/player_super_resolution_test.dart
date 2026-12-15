@@ -5,9 +5,9 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
-import 'package:sakuga/features/player/player_assets.dart';
-import 'package:sakuga/features/player/player_page.dart';
-import 'package:sakuga/features/player/player_super_resolution.dart';
+import 'package:sakuga/features/player/native/player_assets.dart';
+import 'package:sakuga/features/player/native/player_page.dart';
+import 'package:sakuga/features/player/native/player_super_resolution.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
 void main() {

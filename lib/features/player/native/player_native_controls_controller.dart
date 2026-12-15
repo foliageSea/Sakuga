@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
-import '../../core/platform/system_volume.dart';
-import 'player_controls_interface.dart';
+import '../../../core/platform/system_volume.dart';
+import '../controls/player_controls_interface.dart';
 
 class MediaKitControlsController extends PlayerControlsController {
   MediaKitControlsController(this.player) {

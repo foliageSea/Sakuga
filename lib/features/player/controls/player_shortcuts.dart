@@ -4,9 +4,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
-import '../../core/settings/settings.dart';
-import '../../shared/localization.dart';
-import '../../shared/widgets.dart';
+import '../../../core/settings/settings.dart';
+import '../../../shared/localization.dart';
+import '../../../shared/widgets.dart';
 
 Future<void> showPlayerShortcutDialog(BuildContext context) =>
     showFDialog<void>(

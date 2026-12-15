@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:sakuga/features/player/player_subtitle_selection.dart';
+import 'package:sakuga/features/player/subtitles/player_subtitle_selection.dart';
 
 SubtitleTrack _track(
   String id, {

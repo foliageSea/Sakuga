@@ -13,11 +13,11 @@ import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/features/detail/detail_providers.dart';
 import 'package:sakuga/features/library/library_providers.dart';
-import 'package:sakuga/features/player/player_controls.dart';
-import 'package:sakuga/features/player/player_controls_controller.dart';
-import 'package:sakuga/features/player/player_episode_drawer.dart';
-import 'package:sakuga/features/player/player_seek_bar.dart';
-import 'package:sakuga/features/player/player_window_drag_region.dart';
+import 'package:sakuga/features/player/controls/player_controls.dart';
+import 'package:sakuga/features/player/controls/player_controls_controller.dart';
+import 'package:sakuga/features/player/controls/player_episode_drawer.dart';
+import 'package:sakuga/features/player/controls/player_seek_bar.dart';
+import 'package:sakuga/features/player/controls/player_window_drag_region.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
 import 'fakes.dart';

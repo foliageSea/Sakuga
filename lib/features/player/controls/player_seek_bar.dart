@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../core/settings/settings.dart';
+import '../../../core/settings/settings.dart';
 import 'player_style.dart';
 
 /// A playback timeline. Pointer previews never commit a seek until release.

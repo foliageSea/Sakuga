@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
-import 'package:sakuga/features/player/player_audio.dart';
+import 'package:sakuga/features/player/controls/player_audio.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
 const _japanese = AudioTrack('2', ' Japanese ', 'jpn', codec: 'aac');

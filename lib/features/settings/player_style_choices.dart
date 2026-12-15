@@ -3,7 +3,7 @@ import 'package:forui/forui.dart';
 
 import '../../core/settings/settings.dart';
 import '../../shared/localization.dart';
-import '../player/player_style.dart';
+import '../player/controls/player_style.dart';
 
 class PlayerStyleChoices extends StatelessWidget {
   const PlayerStyleChoices({

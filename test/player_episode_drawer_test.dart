@@ -9,7 +9,7 @@ import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
 import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/features/detail/detail_providers.dart';
-import 'package:sakuga/features/player/player_episode_drawer.dart';
+import 'package:sakuga/features/player/controls/player_episode_drawer.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 import 'package:sakuga/shared/media_widgets.dart';
 import 'package:sakuga/shared/widgets.dart';

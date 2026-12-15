@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/platform/window_brightness.dart';
 import 'package:sakuga/core/settings/settings.dart';
-import 'package:sakuga/features/player/player_controls_controller.dart';
-import 'package:sakuga/features/player/player_gestures.dart';
+import 'package:sakuga/features/player/controls/player_controls_controller.dart';
+import 'package:sakuga/features/player/controls/player_gestures.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
 class _Controller extends PlayerControlsController {

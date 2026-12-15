@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/settings/settings.dart';
-import '../../l10n/generated/app_localizations.dart';
+import '../../../core/settings/settings.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import 'player_window_drag_region.dart';
 
 enum PlayerSeekThumbShape { circle, glowCircle, bar, ringedCircle }

@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:media_kit/media_kit.dart';
 
-import '../../core/settings/settings.dart';
-import '../../shared/localization.dart';
+import '../../../core/settings/settings.dart';
+import '../../../shared/localization.dart';
 import 'player_button_style.dart';
 import 'player_track_format.dart';
 

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:sakuga/features/player/player_subtitle_selection_controller.dart';
+import 'package:sakuga/features/player/subtitles/player_subtitle_selection_controller.dart';
 
 void main() {
   const traditional = SubtitleTrack('1', '繁体', 'zh', codec: 'ass');

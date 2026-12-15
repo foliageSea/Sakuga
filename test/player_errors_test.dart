@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sakuga/features/player/player_errors.dart';
+import 'package:sakuga/features/player/native/player_errors.dart';
 
 void main() {
   test('native playback logs omit authenticated URLs and raw credentials', () {

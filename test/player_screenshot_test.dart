@@ -8,8 +8,8 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
-import 'package:sakuga/features/player/player_screenshot.dart';
-import 'package:sakuga/features/player/player_subtitles.dart';
+import 'package:sakuga/features/player/native/player_screenshot.dart';
+import 'package:sakuga/features/player/subtitles/player_subtitles.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 
 const _channel = MethodChannel('com.foliage.sakuga/image_clipboard');

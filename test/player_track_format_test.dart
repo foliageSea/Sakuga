@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:sakuga/features/player/player_track_format.dart';
+import 'package:sakuga/features/player/controls/player_track_format.dart';
 import 'package:sakuga/l10n/generated/app_localizations_en.dart';
 import 'package:sakuga/l10n/generated/app_localizations_zh.dart';
 

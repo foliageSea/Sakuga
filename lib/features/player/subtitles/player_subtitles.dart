@@ -6,10 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:media_kit/media_kit.dart';
 
-import '../../core/settings/settings.dart';
-import '../../shared/localization.dart';
-import '../../shared/widgets.dart';
-import 'player_slider.dart';
+import '../../../core/settings/settings.dart';
+import '../../../shared/localization.dart';
+import '../../../shared/widgets.dart';
+import '../controls/player_slider.dart';
 
 /// Authored ASS/SSA styles and bitmap subtitles must be drawn by mpv.
 bool usesNativeSubtitleRendering(

@@ -8,7 +8,7 @@ import 'package:sakuga/data/jellyfin/jellyfin_auth.dart';
 import 'package:sakuga/data/jellyfin/jellyfin_client.dart';
 import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
-import 'package:sakuga/features/player/player_errors.dart';
+import 'package:sakuga/features/player/native/player_errors.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

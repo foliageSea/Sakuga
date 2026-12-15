@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
 import 'package:sakuga/core/settings/settings.dart';
-import 'package:sakuga/features/player/player_buffer.dart';
+import 'package:sakuga/features/player/native/player_buffer.dart';
 import 'package:sakuga/l10n/generated/app_localizations_en.dart';
 import 'package:sakuga/l10n/generated/app_localizations_zh.dart';
 

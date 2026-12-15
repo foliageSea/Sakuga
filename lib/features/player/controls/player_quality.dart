@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../shared/localization.dart';
+import '../../../shared/localization.dart';
 import 'player_button_style.dart';
 
 /// A resolution and bitrate cap requested from the server.

@@ -2,8 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/window/desktop_window.dart';
-import '../../shared/widgets.dart';
+import '../../../core/window/desktop_window.dart';
+import '../../../shared/widgets.dart';
 
 /// Gives the title and blank space in the player header desktop window actions.
 /// The surrounding controls and the video keep their own gestures.

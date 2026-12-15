@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../core/platform/gpu_usage.dart';
-import '../../shared/localization.dart';
+import '../../../core/platform/gpu_usage.dart';
+import '../../../shared/localization.dart';
 
 /// Displays real-time system GPU utilization as a persistent HUD badge when
 /// supported by the host platform.

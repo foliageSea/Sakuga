@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:sakuga/features/player/player_assets.dart';
-import 'package:sakuga/features/player/player_subtitle_rendering.dart';
-import 'package:sakuga/features/player/player_subtitle_selection_controller.dart';
+import 'package:sakuga/features/player/native/player_assets.dart';
+import 'package:sakuga/features/player/subtitles/player_subtitle_rendering.dart';
+import 'package:sakuga/features/player/subtitles/player_subtitle_selection_controller.dart';
 
 /// Optional real-libmpv test; no server, network or licensed media required.
 void main() {
