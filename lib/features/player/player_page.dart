@@ -37,6 +37,7 @@ import 'player_buffer.dart';
 import '../../core/settings/settings.dart';
 import 'player_screenshot.dart';
 import 'player_style.dart';
+import 'player_super_resolution.dart';
 
 // This provider outlives the route so pending saves can refresh the library
 // after the player is disposed, while still respecting container disposal.
@@ -78,6 +79,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   late final Player _player;
   late final SubtitleRenderingController _subtitleRendering;
   late final SubtitleSelectionController _subtitleSelection;
+  late final SuperResolutionController _superResolution;
   late final PlaybackErrorGate _errorGate;
   late final VideoController _controller;
   late final MediaKitControlsController _controlsController;
@@ -87,7 +89,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   int _openGeneration = 0;
   Tracks _tracks = const Tracks();
   Track _track = const Track();
-  SuperResolutionMode _superResolutionMode = SuperResolutionMode.off;
   PlayerAssets? _assets;
   MediaServerClient? _client;
   PlaybackSession? _playbackSession;
@@ -147,6 +148,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         _syncSubtitleRendering();
       },
     );
+    _superResolution = SuperResolutionController(
+      applyShader: _applySuperResolution,
+    )..addListener(_onSuperResolutionChanged);
     _errorGate = PlaybackErrorGate(
       isStopped: () async {
         final native = _nativePlayer;
@@ -372,7 +376,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         platform.setProperty,
         ref.read(settingsProvider).playbackBufferMiB,
       );
-      await _applySuperResolution(_superResolutionMode);
+      await _superResolution.syncCurrent();
       if (!mounted || generation != _openGeneration) return;
 
       if (_devMediaUrl.isNotEmpty) {
@@ -788,13 +792,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     throw UnsupportedError('Native playback controls are unavailable');
   }
 
+  void _onSuperResolutionChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _setSuperResolution(SuperResolutionMode mode) async {
+    if (_exiting) return;
     try {
-      await _applySuperResolution(mode);
-      if (mounted) setState(() => _superResolutionMode = mode);
+      await _superResolution.setMode(mode);
     } catch (error, stackTrace) {
       debugPrint('PLAYER_SHADER_ERROR ${_errorForLog(error)}\n$stackTrace');
-      if (mounted) notifyUser(context, context.l10n.superResolutionError);
+      if (mounted && !_exiting) {
+        notifyUser(context, context.l10n.superResolutionError);
+      }
     }
   }
 
@@ -924,6 +934,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     _subtitleSelection.dispose();
     _subtitleRendering.removeListener(_onSubtitleRenderingChanged);
     _subtitleRendering.dispose();
+    _superResolution.removeListener(_onSuperResolutionChanged);
+    _superResolution.dispose();
     _controlsController.dispose();
     unawaited(_player.dispose());
     _currentItemId.dispose();
@@ -981,7 +993,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     switching: _switchingEpisode,
                     onSelectEpisode: _selectEpisode,
                     topLeftOverlay:
-                        _superResolutionMode == SuperResolutionMode.off
+                        _superResolution.mode == SuperResolutionMode.off
                         ? null
                         : const PlayerGpuUsage(),
                   ),
@@ -1069,7 +1081,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
             ),
       actions: [
         PlayerSuperResolutionMenu(
-          mode: _superResolutionMode,
+          mode: _superResolution.mode,
+          enabled: !_exiting && !_superResolution.switching,
           onChanged: _setSuperResolution,
         ),
         if (_devMediaUrl.isEmpty &&
@@ -1139,10 +1152,12 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
   const PlayerSuperResolutionMenu({
     required this.mode,
     required this.onChanged,
+    this.enabled = true,
     super.key,
   });
 
   final SuperResolutionMode mode;
+  final bool enabled;
   final Future<void> Function(SuperResolutionMode mode) onChanged;
 
   static const _groups = <List<SuperResolutionMode>>[
@@ -1186,7 +1201,7 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
       variant: .ghost,
       style: playerOverlayButtonStyle,
       size: .sm,
-      onPress: controller.toggle,
+      onPress: enabled ? controller.toggle : null,
       semanticsLabel: context.l10n.superResolution,
       mainAxisSize: MainAxisSize.min,
       child: Row(
