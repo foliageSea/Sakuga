@@ -36,6 +36,7 @@ class MediaBrowserMapper {
     MediaType.episode => 'Episode',
     MediaType.video => 'Video',
     MediaType.musicVideo => 'MusicVideo',
+    MediaType.folder => 'Folder',
     MediaType.unknown => 'Unknown',
   };
 

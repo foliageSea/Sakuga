@@ -16,6 +16,7 @@ import 'package:sakuga_media/data/media_server/server_probe.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_auth.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_client.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
+import 'package:sakuga_media/data/webdav/webdav_client.dart';
 
 import '../../core/http/api_error.dart';
 import '../../core/security/security.dart';
@@ -192,6 +193,13 @@ class ServerDirectory {
         startPlayback: owner == null
             ? null
             : _resources.ugreenStarter(owner: owner, profile: profile),
+      ),
+      MediaServerType.webdav => WebDavClient(
+        server: profile,
+        dio: dio,
+        startPlayback: owner == null
+            ? null
+            : _resources.webDavStarter(owner: owner, profile: profile),
       ),
     }, dio);
   }
@@ -387,7 +395,9 @@ class ServerDirectory {
                   '')
               .trim();
     if (requestedUser.isNotEmpty) identifier(requestedUser);
-    if (account && (username.isEmpty || key.isNotEmpty) ||
+    if (account &&
+            ((username.isEmpty && type != MediaServerType.webdav) ||
+                key.isNotEmpty) ||
         !account && password?.isNotEmpty == true) {
       throw ApiError.invalid;
     }
@@ -424,11 +434,17 @@ class ServerDirectory {
       apiKey: account
           ? ''
           : (key.isNotEmpty ? key : (same ? previous.apiKey : '')),
-      accessToken: account && same ? previous.accessToken : '',
-      userId: account && same ? previous.userId : '',
+      accessToken: type == MediaServerType.webdav
+          ? (password ?? (same ? previous.accessToken : ''))
+          : (account && same ? previous.accessToken : ''),
+      userId: type == MediaServerType.webdav
+          ? 'webdav'
+          : (account && same ? previous.userId : ''),
       remoteServerId: same ? previous.remoteServerId : '',
     );
-    if (account && password != null) {
+    if (type == MediaServerType.webdav) {
+      // Verified below via WebDavClient.users() -> PROPFIND probe.
+    } else if (account && password != null) {
       profile = await _login(profile, password);
     } else if (account ? profile.accessToken.isEmpty : profile.apiKey.isEmpty) {
       throw ApiError.invalid;
@@ -499,7 +515,8 @@ class ServerDirectory {
           deviceId: profile.deviceId,
           fingerprint: profile.certificateFingerprint,
         ),
-        MediaServerType.fnmovie => throw StateError('unreachable'),
+        MediaServerType.fnmovie || MediaServerType.webdav =>
+          throw StateError('unreachable'),
       };
       return profile.copyWith(
         accessToken: result.accessToken,

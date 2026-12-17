@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
 
 import '../data/media_server/server_profile.dart';
 import 'localization.dart';
@@ -9,6 +10,7 @@ String serverTypeLabel(BuildContext context, MediaServerType type) =>
       MediaServerType.emby => 'Emby',
       MediaServerType.fnmovie => context.l10n.serverTypeFnMovie,
       MediaServerType.ugreen => context.l10n.serverTypeUgreen,
+      MediaServerType.webdav => 'WebDAV',
     };
 
 class ServerTypeIcon extends StatelessWidget {
@@ -19,6 +21,9 @@ class ServerTypeIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (type == MediaServerType.webdav) {
+      return Icon(FLucideIcons.hardDrive, size: size);
+    }
     final name = type == MediaServerType.fnmovie ? 'fnos' : type.name;
     return Image.asset(
       'assets/icons/servers/$name.png',

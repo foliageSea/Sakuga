@@ -333,7 +333,9 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       error = l.serverNameRequired;
     } else if (address.isEmpty) {
       error = l.serverUrlInvalid;
-    } else if (_account && username.isEmpty) {
+    } else if (_account &&
+        _type != MediaServerType.webdav &&
+        username.isEmpty) {
       error = l.serverUsernameRequired;
     } else if (save && !_account && _userId == null) {
       error = l.webTestForUsers;
@@ -664,9 +666,11 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                   control: .managed(controller: _url),
                   label: Text(l.serverUrl),
                   keyboardType: TextInputType.url,
-                  hint: _type == MediaServerType.ugreen
-                      ? 'https://nas:9443'
-                      : 'http://nas:8096',
+                  hint: switch (_type) {
+                    MediaServerType.ugreen => 'https://nas:9443',
+                    MediaServerType.webdav => 'http://nas:5244/dav',
+                    _ => 'http://nas:8096',
+                  },
                 ),
                 if (_account) ...[
                   FTextField(
@@ -683,6 +687,11 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     control: .managed(controller: _password),
                     label: Text(l.serverPassword),
                   ),
+                  if (_type == MediaServerType.webdav)
+                    Text(
+                      l.webdavAccountHelp,
+                      style: context.theme.typography.body.sm,
+                    ),
                   if (widget.existing != null)
                     FSwitch(
                       value: _relogin,

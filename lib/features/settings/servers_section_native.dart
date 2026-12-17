@@ -347,6 +347,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   late final TextEditingController _fingerprint;
   late MediaServerType _type;
   bool get _isUgreen => _type == MediaServerType.ugreen;
+  bool get _isWebDav => _type == MediaServerType.webdav;
   late bool _secure;
   late bool _account;
   bool _identityReset = false;
@@ -529,14 +530,15 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         old.baseUrl != baseUrl ||
         (_isUgreen && old.certificateFingerprint != fingerprint) ||
         (account && old.username != username);
-    final needsLogin =
-        account &&
-        (identityChanged ||
-            _sessionRejected ||
-            password.isNotEmpty ||
-            old.accessToken.isEmpty ||
-            old.userId.isEmpty);
-    if (needsLogin && username.isEmpty) {
+    final needsLogin = _isWebDav
+        ? (identityChanged || _sessionRejected || password.isNotEmpty)
+        : (account &&
+              (identityChanged ||
+                  _sessionRejected ||
+                  password.isNotEmpty ||
+                  old.accessToken.isEmpty ||
+                  old.userId.isEmpty));
+    if (needsLogin && !_isWebDav && username.isEmpty) {
       reportFailure(l.serverUsernameRequired);
       return;
     }
@@ -555,8 +557,14 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         baseUrl: baseUrl,
         type: _type,
         apiKey: account ? '' : _apiKey.text.trim(),
-        accessToken: account && !identityChanged ? old.accessToken : '',
-        userId: account && !identityChanged ? old.userId : '',
+        accessToken: _isWebDav
+            ? (password.isNotEmpty
+                  ? password
+                  : (!identityChanged ? old.accessToken : ''))
+            : (account && !identityChanged ? old.accessToken : ''),
+        userId: _isWebDav
+            ? 'webdav'
+            : (account && !identityChanged ? old.userId : ''),
         username: account ? username : '',
         deviceId: account && !identityChanged ? old.deviceId : '',
         remoteServerId: account && !identityChanged ? old.remoteServerId : '',
@@ -565,6 +573,13 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
       if (needsLogin) {
         if (_authenticated != null) {
           profile = _authenticated!;
+        } else if (_isWebDav) {
+          await ref
+              .read(mediaServerFactoryProvider)
+              .createClient(profile)
+              .users();
+          if (!_acceptsResponse(revision)) return;
+          _authenticated = profile;
         } else if (_isUgreen) {
           final deviceId = await ref.read(ugreenDeviceIdProvider.future);
           if (!_acceptsResponse(revision)) return;
@@ -810,6 +825,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   hint: switch (_type) {
                     MediaServerType.ugreen => '192.168.1.2:9443',
                     MediaServerType.fnmovie => '192.168.1.2',
+                    MediaServerType.webdav => '192.168.1.2:5244/dav',
                     _ => '192.168.1.2:8096',
                   },
                   keyboardType: TextInputType.url,
@@ -833,7 +849,11 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _isUgreen ? l.ugreenAccountHelp : l.serverPasswordHelp,
+                    _isWebDav
+                        ? l.webdavAccountHelp
+                        : _isUgreen
+                        ? l.ugreenAccountHelp
+                        : l.serverPasswordHelp,
                     style: context.theme.typography.body.sm,
                   ),
                 ] else

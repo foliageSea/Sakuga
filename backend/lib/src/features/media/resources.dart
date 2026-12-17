@@ -15,6 +15,7 @@ import 'package:sakuga_media/data/media_server/playback_models.dart';
 import 'package:sakuga_media/data/media_server/playback_resource.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
+import 'package:sakuga_media/data/webdav/webdav_auth.dart';
 
 import '../../core/security/security.dart';
 
@@ -24,12 +25,13 @@ part 'stream_http.dart';
 final _mediaLog = Logger('sakuga.backend.Media');
 const _warningWindow = Duration(seconds: 30);
 
-class RegisteredPlayback implements PlaybackResource {
+class RegisteredPlayback implements WebDavPlaybackResource {
   RegisteredPlayback._(this.url, this.format, this.subtitles, this._close);
 
   @override
   final String url;
   final String format;
+  @override
   final List<SubtitleSource> subtitles;
   final void Function() _close;
 
@@ -152,6 +154,11 @@ class ResourceService {
       }
       final subtitles = <SubtitleSource>[];
       for (final track in source.subtitles.take(128)) {
+        final existingSub = _resources[track.url];
+        if (existingSub != null && identical(existingSub.group, group)) {
+          subtitles.add(track);
+          continue;
+        }
         try {
           final target = _target(origin, track.url);
           if (_unsupportedSubtitlePath(target)) continue;
@@ -251,6 +258,64 @@ class ResourceService {
         group.root.url,
         'file',
         const [],
+        () => _remove(group),
+      );
+    } catch (_) {
+      throw const AppException(
+        FailureKind.invalidData,
+        'Unsupported playback resource',
+      );
+    }
+  };
+
+  WebDavPlaybackStarter webDavStarter({
+    required String owner,
+    required ServerProfile profile,
+  }) => ({
+    required base,
+    required upstream,
+    required fileExtension,
+    required subtitles,
+    required username,
+    required password,
+  }) async {
+    try {
+      final origin = _origin(profile);
+      policy.requireAllowed(base, origin: origin);
+      final target = policy.requireAllowed(upstream, origin: origin);
+      final group = _register(
+        owner,
+        profile,
+        origin,
+        target,
+        _ResourceKind.file,
+      );
+      final registeredSubtitles = <SubtitleSource>[];
+      for (var i = 0; i < subtitles.length && i < 128; i++) {
+        final track = subtitles[i];
+        try {
+          final subTarget = policy.requireAllowed(track.uri, origin: origin);
+          if (_unsupportedSubtitlePath(subTarget)) continue;
+          final resource = _child(group, subTarget, _ResourceKind.subtitle);
+          registeredSubtitles.add(
+            SubtitleSource(
+              url: resource.url,
+              title: track.title,
+              language: track.language,
+              index: i,
+              embedded: false,
+            ),
+          );
+        } on FormatException {
+          // Skip unsupported subtitle entries.
+        } on SecurityException {
+          // Skip third-party subtitle entries.
+        }
+      }
+      return RegisteredPlayback._(
+        group.root.url,
+        'file',
+        List.unmodifiable(registeredSubtitles),
         () => _remove(group),
       );
     } catch (_) {
@@ -417,6 +482,12 @@ class ResourceService {
       pin: profile.type == MediaServerType.ugreen
           ? profile.certificateFingerprint
           : null,
+      webDavAuth: profile.type == MediaServerType.webdav
+          ? WebDavAuthManager(
+              username: profile.username,
+              password: profile.accessToken,
+            )
+          : null,
     );
     group.root = _child(group, target, kind);
     _groups[id] = group;
@@ -490,11 +561,13 @@ class _ResourceGroup {
     this.fnToken,
     this.fallback,
     this.pin,
+    this.webDavAuth,
   });
   final String id, owner, profileId;
   final Uri origin;
   final Map<String, String> headers;
   final String? fnToken, pin;
+  final WebDavAuthManager? webDavAuth;
   final Uri? fallback;
   final (String, String, Uri)? imageKey;
   final children = <(Uri, _ResourceKind), _Resource>{};

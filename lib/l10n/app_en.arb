@@ -508,5 +508,9 @@
   "downloadAutoCleanAfterWatched": "Delete when watched",
   "downloadAutoCleanKeepLatest3": "Keep latest 3 episodes per series",
   "downloadCachedCount": "{count} downloaded",
-  "@downloadCachedCount": { "placeholders": { "count": { "type": "int" } } }
+  "@downloadCachedCount": { "placeholders": { "count": { "type": "int" } } },
+  "webdavAccountHelp": "Leave username and password blank for anonymous access. The password is saved for WebDAV authentication (Basic / Digest); leave blank when editing to keep the saved password.",
+  "webdavRootFolder": "Root",
+  "webdavParentFolder": "Up",
+  "webdavEmptyFolder": "No videos or subfolders in this directory"
 }

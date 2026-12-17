@@ -497,5 +497,9 @@
   "downloadAutoCleanAfterWatched": "标为已看后删除",
   "downloadAutoCleanKeepLatest3": "每部剧仅保留最近 3 集",
   "downloadCachedCount": "已缓存 {count} 集",
-  "@downloadCachedCount": { "placeholders": { "count": { "type": "int" } } }
+  "@downloadCachedCount": { "placeholders": { "count": { "type": "int" } } },
+  "webdavAccountHelp": "匿名访问可将用户名和密码留空。密码仅用于 WebDAV 认证（支持 Basic / Digest），编辑时留空可保留已保存密码。",
+  "webdavRootFolder": "根目录",
+  "webdavParentFolder": "上一级",
+  "webdavEmptyFolder": "此目录暂无视频或子目录"
 }

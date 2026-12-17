@@ -1,3 +1,5 @@
+import 'playback_models.dart';
+
 /// A playback URL and the resources registered for its lifetime.
 ///
 /// Native clients open a private loopback proxy by default. A gateway can
@@ -5,6 +7,10 @@
 abstract class PlaybackResource {
   String get url;
   Future<void> close();
+}
+
+abstract class WebDavPlaybackResource implements PlaybackResource {
+  List<SubtitleSource> get subtitles;
 }
 
 typedef FnMoviePlaybackStarter = Future<PlaybackResource> Function({
@@ -18,4 +24,20 @@ typedef UgreenPlaybackStarter = Future<PlaybackResource> Function({
   required String baseUrl,
   required String fingerprint,
   required Uri upstream,
+});
+
+typedef WebDavSubtitleTarget = ({
+  Uri uri,
+  String title,
+  String? language,
+  String extension,
+});
+
+typedef WebDavPlaybackStarter = Future<WebDavPlaybackResource> Function({
+  required Uri base,
+  required Uri upstream,
+  required String fileExtension,
+  required List<WebDavSubtitleTarget> subtitles,
+  required String username,
+  required String password,
 });

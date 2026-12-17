@@ -212,7 +212,7 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
       query.viewId,
       startIndex: startIndex,
       limit: pageSize,
-      types: _itemTypes(view),
+      types: _itemTypes(view, data.client.server.type),
       genre: query.genre,
       isPlayed: query.isPlayed,
       year: query.year,
@@ -234,19 +234,31 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
     );
   }
 
-  Set<MediaType> _itemTypes(MediaLibrary? view) => switch (view?.type) {
-    MediaLibraryType.tvShows => {MediaType.series},
-    MediaLibraryType.movies => {MediaType.movie, MediaType.video},
-    MediaLibraryType.musicVideos => {MediaType.musicVideo},
-    MediaLibraryType.homeVideos => {MediaType.video},
-    _ => {
-      MediaType.movie,
-      MediaType.series,
-      MediaType.episode,
-      MediaType.video,
-      MediaType.musicVideo,
-    },
-  };
+  Set<MediaType> _itemTypes(MediaLibrary? view, MediaServerType serverType) {
+    if (serverType.supportsDirectoryBrowsing) {
+      return const {
+        MediaType.folder,
+        MediaType.movie,
+        MediaType.series,
+        MediaType.episode,
+        MediaType.video,
+        MediaType.musicVideo,
+      };
+    }
+    return switch (view?.type) {
+      MediaLibraryType.tvShows => {MediaType.series},
+      MediaLibraryType.movies => {MediaType.movie, MediaType.video},
+      MediaLibraryType.musicVideos => {MediaType.musicVideo},
+      MediaLibraryType.homeVideos => {MediaType.video},
+      _ => {
+        MediaType.movie,
+        MediaType.series,
+        MediaType.episode,
+        MediaType.video,
+        MediaType.musicVideo,
+      },
+    };
+  }
 }
 
 final libraryItemsProvider = AsyncNotifierProvider.autoDispose

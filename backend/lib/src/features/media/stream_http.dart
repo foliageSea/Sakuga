@@ -148,7 +148,8 @@ Future<_Upstream> _openResource(
 }) async {
   var target = initial;
   final client = transfer.client!;
-  for (var hop = 0; hop <= 4; hop++) {
+  var retriedAuth = false;
+  for (var hop = 0; hop <= 5; hop++) {
     transfer.check();
     service.policy.requireAllowed(target, origin: group.origin);
     final upstream = await client.openUrl(method, target);
@@ -157,6 +158,12 @@ Future<_Upstream> _openResource(
       upstream.followRedirects = false;
       upstream.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       group.headers.forEach(upstream.headers.set);
+      if (group.webDavAuth case final auth?) {
+        final authHeader = auth.authorizationHeader(method, target);
+        if (authHeader != null) {
+          upstream.headers.set(HttpHeaders.authorizationHeader, authHeader);
+        }
+      }
       if (group.fnToken case final token?) {
         upstream.headers.set(
           HttpHeaders.userAgentHeader,
@@ -187,6 +194,26 @@ Future<_Upstream> _openResource(
           throw const HttpException('Media origin timed out');
         },
       );
+      if (response.statusCode == HttpStatus.unauthorized &&
+          group.webDavAuth != null) {
+        final wwwAuth =
+            response.headers[HttpHeaders.wwwAuthenticateHeader] ??
+            const <String>[];
+        final nextAuth = group.webDavAuth!.handleUnauthorized(
+          method,
+          target,
+          wwwAuth,
+          alreadyRetried: retriedAuth,
+        );
+        if (nextAuth != null) {
+          await response.listen((_) {}).cancel();
+          retriedAuth = true;
+          continue;
+        }
+      }
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        group.webDavAuth?.markAnonymousSucceeded();
+      }
       if (!_redirects.contains(response.statusCode))
         return _Upstream(response, target);
       try {
