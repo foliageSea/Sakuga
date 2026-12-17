@@ -1480,4 +1480,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String downloadCachedCount(int count) {
     return '已缓存 $count 集';
   }
+
+  @override
+  String get webdavAccountHelp =>
+      '匿名访问可将用户名和密码留空。密码仅用于 WebDAV 认证（支持 Basic / Digest），编辑时留空可保留已保存密码。';
+
+  @override
+  String get webdavRootFolder => '根目录';
+
+  @override
+  String get webdavParentFolder => '上一级';
+
+  @override
+  String get webdavEmptyFolder => '此目录暂无视频或子目录';
 }

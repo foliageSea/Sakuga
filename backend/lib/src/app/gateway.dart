@@ -336,6 +336,7 @@ class Gateway {
           MediaType.episode,
           MediaType.video,
           MediaType.musicVideo,
+          MediaType.folder,
         };
         final types =
             query

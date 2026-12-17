@@ -1538,4 +1538,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String downloadCachedCount(int count) {
     return '$count downloaded';
   }
+
+  @override
+  String get webdavAccountHelp =>
+      'Leave username and password blank for anonymous access. The password is saved for WebDAV authentication (Basic / Digest); leave blank when editing to keep the saved password.';
+
+  @override
+  String get webdavRootFolder => 'Root';
+
+  @override
+  String get webdavParentFolder => 'Up';
+
+  @override
+  String get webdavEmptyFolder => 'No videos or subfolders in this directory';
 }

@@ -2923,6 +2923,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} downloaded'**
   String downloadCachedCount(int count);
+
+  /// No description provided for @webdavAccountHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave username and password blank for anonymous access. The password is saved for WebDAV authentication (Basic / Digest); leave blank when editing to keep the saved password.'**
+  String get webdavAccountHelp;
+
+  /// No description provided for @webdavRootFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Root'**
+  String get webdavRootFolder;
+
+  /// No description provided for @webdavParentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Up'**
+  String get webdavParentFolder;
+
+  /// No description provided for @webdavEmptyFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No videos or subfolders in this directory'**
+  String get webdavEmptyFolder;
 }
 
 class _AppLocalizationsDelegate

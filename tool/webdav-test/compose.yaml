@@ -1,0 +1,18 @@
+services:
+  webdav:
+    image: httpd:2.4-alpine
+    container_name: sakuga-webdav-test
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18080:80"
+    volumes:
+      - ./httpd-webdav.conf:/usr/local/apache2/conf/extra/webdav.conf:ro
+      - ${WEBDAV_MEDIA_DIR:-../emby-test/media}:/srv/media:ro
+    command:
+      - /bin/sh
+      - -c
+      - |
+        htpasswd -bcB /tmp/.htpasswd sakuga sakuga123
+        printf 'sakuga:SakugaWebDAV:%s\n' "$$(printf 'sakuga:SakugaWebDAV:sakuga123' | md5sum | awk '{print $$1}')" > /tmp/.htdigest
+        grep -q 'conf/extra/webdav.conf' /usr/local/apache2/conf/httpd.conf || echo 'Include conf/extra/webdav.conf' >> /usr/local/apache2/conf/httpd.conf
+        exec httpd-foreground

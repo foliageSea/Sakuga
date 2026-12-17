@@ -1,4 +1,4 @@
-enum MediaServerType { jellyfin, emby, fnmovie, ugreen }
+enum MediaServerType { jellyfin, emby, fnmovie, ugreen, webdav }
 
 extension MediaServerCapabilities on MediaServerType {
   bool get supportsPlaybackQuality =>
@@ -9,7 +9,9 @@ extension MediaServerCapabilities on MediaServerType {
       supportsLibraryOptions || this == MediaServerType.ugreen;
   bool get supportsRecentlyAdded =>
       supportsPlaybackQuality || this == MediaServerType.ugreen;
-  bool get syncsPlaybackProgress => this != MediaServerType.ugreen;
+  bool get syncsPlaybackProgress =>
+      this != MediaServerType.ugreen && this != MediaServerType.webdav;
+  bool get supportsDirectoryBrowsing => this == MediaServerType.webdav;
 }
 
 class ServerProfile {

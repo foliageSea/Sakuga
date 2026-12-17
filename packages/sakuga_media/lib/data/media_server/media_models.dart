@@ -1,4 +1,13 @@
-enum MediaType { movie, series, season, episode, video, musicVideo, unknown }
+enum MediaType {
+  movie,
+  series,
+  season,
+  episode,
+  video,
+  musicVideo,
+  folder,
+  unknown,
+}
 
 enum MediaLibraryType { movies, tvShows, musicVideos, homeVideos, unknown }
 
@@ -244,6 +253,7 @@ class MediaItem {
 
   bool get isSeries => type == MediaType.series;
   bool get isEpisode => type == MediaType.episode;
+  bool get isFolder => type == MediaType.folder;
 
   double? get playedPercentage {
     if (reportedPlayedPercentage != null) return reportedPlayedPercentage;

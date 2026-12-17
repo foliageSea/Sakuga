@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../data/fnmovie/fnmovie_protocol.dart';
 import '../../data/ugreen/ugreen_transport.dart';
+import '../../data/webdav/webdav_auth.dart';
 
 /// Sizes the in-memory decoded [ImageCache] so several pages of posters stay
 /// resident across scrolling and responsive column reflows without re-decoding
@@ -45,6 +46,10 @@ String? artworkCacheKey(String url, Map<String, String> headers) {
   if (ugreenProfile != null) {
     return 'ugreen:${jsonEncode([ugreenProfile, headers[ugreenArtworkOriginHeader], headers[ugreenArtworkFingerprintHeader], url])}';
   }
+  final webDavProfile = headers[webDavArtworkProfileHeader];
+  if (webDavProfile != null) {
+    return 'webdav:${jsonEncode([webDavProfile, headers[webDavArtworkOriginHeader], url])}';
+  }
   final profile = headers[fnMovieArtworkProfileHeader];
   return profile == null ? null : 'fnmovie:$profile:$url';
 }
@@ -77,6 +82,13 @@ class ArtworkFileService extends FileService {
         throw const FormatException('Incomplete Ugreen artwork metadata');
       }
       return _getUgreen(url, ugreenOrigin, ugreenPin, ugreenToken, values);
+    }
+    final webDavOrigin = values.remove(webDavArtworkOriginHeader);
+    values.remove(webDavArtworkProfileHeader);
+    final webDavUser = values.remove(webDavArtworkUsernameHeader) ?? '';
+    final webDavPass = values.remove(webDavArtworkPasswordHeader) ?? '';
+    if (webDavOrigin != null) {
+      return _getWebDav(url, webDavOrigin, webDavUser, webDavPass, values);
     }
     values.remove(fnMovieArtworkProfileHeader);
     final origin = values.remove(fnMovieArtworkOriginHeader);
@@ -174,6 +186,54 @@ class ArtworkFileService extends FileService {
       // A dart:io error can contain the signed URL. Do not expose it.
       throw const HttpException('Ugreen artwork request failed');
     }
+  }
+
+  Future<FileServiceResponse> _getWebDav(
+    String url,
+    String origin,
+    String username,
+    String password,
+    Map<String, String> values,
+  ) async {
+    final base = Uri.parse(origin);
+    final auth = WebDavAuthManager(username: username, password: password);
+    var uri = Uri.parse(url);
+    var retriedAuth = false;
+    for (var hops = 0; hops <= 5; hops++) {
+      final sameOrigin = webDavSameOrigin(base, uri);
+      final reqHeaders = <String, String>{...values};
+      if (sameOrigin) {
+        final authHeader = auth.authorizationHeader('GET', uri);
+        if (authHeader != null) reqHeaders['Authorization'] = authHeader;
+      }
+      final request = http.Request('GET', uri)
+        ..followRedirects = false
+        ..headers.addAll(reqHeaders);
+      final response = await _client.send(request);
+      if (response.statusCode == HttpStatus.unauthorized && sameOrigin) {
+        final raw = response.headers['www-authenticate'];
+        await response.stream.listen((_) {}).cancel();
+        final nextAuth = auth.handleUnauthorized(
+          'GET',
+          uri,
+          raw == null ? const [] : [raw],
+          alreadyRetried: retriedAuth,
+        );
+        if (nextAuth != null) {
+          retriedAuth = true;
+          continue;
+        }
+        return HttpGetResponse(response);
+      }
+      final location = response.headers['location'];
+      if (response.isRedirect && location != null && location.isNotEmpty) {
+        await response.stream.listen((_) {}).cancel();
+        uri = uri.resolve(location);
+        continue;
+      }
+      return HttpGetResponse(response);
+    }
+    throw const FormatException('Too many WebDAV artwork redirects');
   }
 }
 

@@ -45,6 +45,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   MediaSort _sort = MediaSort.name;
   bool _descending = false;
   bool _showFilters = false;
+  final List<({String id, String name})> _folderStack = [];
 
   @override
   void initState() {
@@ -107,6 +108,44 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
+  void _enterFolder(MediaItem folder) {
+    _searchDebounce?.cancel();
+    setState(() {
+      if (_searchTerm.isNotEmpty) {
+        _searchTerm = '';
+        _searchController.clear();
+      }
+      _folderStack.add((id: folder.id, name: folder.name));
+    });
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  void _navigateToBreadcrumb(int index) {
+    setState(() {
+      if (index < 0) {
+        _folderStack.clear();
+      } else if (index + 1 < _folderStack.length) {
+        _folderStack.removeRange(index + 1, _folderStack.length);
+      }
+    });
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  void _openItem(BuildContext context, MediaItem item, String? posterUrl) {
+    if (item.isFolder) {
+      _enterFolder(item);
+      return;
+    }
+    context.go(
+      '/library/${item.id}',
+      extra: DetailRouteExtra(item: item, posterUrl: posterUrl),
+    );
+  }
+
   void _clearFilters() => _updateView(() {
     _selectedGenre = null;
     _isPlayed = null;
@@ -140,6 +179,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         _selectedYear = null;
         _sort = MediaSort.name;
         _descending = false;
+        _folderStack.clear();
       });
       _searchController.clear();
       if (_scrollController.hasClients) _scrollController.jumpTo(0);
@@ -198,8 +238,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final data = ref.watch(libraryViewsProvider);
     final views = data.hasError || data.isReloading ? null : data.value?.views;
     final hasViews = views != null && views.isNotEmpty;
+    final directoryBrowsing = server.type.supportsDirectoryBrowsing;
     final activeViewId = hasViews
-        ? (views.any((view) => view.id == _selectedViewId)
+        ? (directoryBrowsing && _folderStack.isNotEmpty
+              ? _folderStack.last.id
+              : views.any((view) => view.id == _selectedViewId)
               ? _selectedViewId!
               : views.first.id)
         : null;
@@ -280,6 +323,13 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 ),
               ),
             ?viewSwitcher,
+            if (directoryBrowsing && _searchTerm.isEmpty) ...[
+              _FolderBreadcrumbs(
+                stack: _folderStack,
+                onSelect: _navigateToBreadcrumb,
+              ),
+              const SizedBox(height: 8),
+            ],
             if (searchVisible) ...[
               const SizedBox(height: 12),
               FTextField(
@@ -326,7 +376,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         ),
       ),
     );
-    return withMobileHeader(content, toolbar: toolbar);
+    final page = withMobileHeader(content, toolbar: toolbar);
+    if (!directoryBrowsing || _folderStack.isEmpty) return page;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _folderStack.isNotEmpty) {
+          _navigateToBreadcrumb(_folderStack.length - 2);
+        }
+      },
+      child: page,
+    );
   }
 
   bool _onScroll(ScrollNotification notification) {
@@ -338,7 +398,10 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     if (data.isReloading || library == null || library.views.isEmpty) {
       return false;
     }
-    final viewId = library.views.any((view) => view.id == _selectedViewId)
+    final viewId = library.client.server.type.supportsDirectoryBrowsing &&
+            _folderStack.isNotEmpty
+        ? _folderStack.last.id
+        : library.views.any((view) => view.id == _selectedViewId)
         ? _selectedViewId!
         : library.views.first.id;
     unawaited(
@@ -355,7 +418,14 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     String? viewId,
   ) {
     if (_searchTerm.isNotEmpty) {
-      return [_SearchGrid(client: library.client, term: _searchTerm)];
+      return [
+        _SearchGrid(
+          client: library.client,
+          term: _searchTerm,
+          directoryMode: library.client.server.type.supportsDirectoryBrowsing,
+          onTap: (item, posterUrl) => _openItem(context, item, posterUrl),
+        ),
+      ];
     }
     if (library.views.isEmpty || viewId == null) {
       return [const _LibraryEmptyState()];
@@ -363,10 +433,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     return [
       _PagedGrid(
         query: _query(library, viewId),
-        onTap: (item, posterUrl) => context.go(
-          '/library/${item.id}',
-          extra: DetailRouteExtra(item: item, posterUrl: posterUrl),
-        ),
+        directoryMode: library.client.server.type.supportsDirectoryBrowsing,
+        onTap: (item, posterUrl) => _openItem(context, item, posterUrl),
       ),
     ];
   }
@@ -471,10 +539,15 @@ class _LibraryViewSwitcher extends StatelessWidget {
 typedef _OpenLibraryItem = void Function(MediaItem item, String? posterUrl);
 
 class _PagedGrid extends ConsumerWidget {
-  const _PagedGrid({required this.query, required this.onTap});
+  const _PagedGrid({
+    required this.query,
+    required this.onTap,
+    this.directoryMode = false,
+  });
 
   final LibraryQuery query;
   final _OpenLibraryItem onTap;
+  final bool directoryMode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -482,7 +555,11 @@ class _PagedGrid extends ConsumerWidget {
     return SliverMainAxisGroup(
       slivers: state.when(
         data: (value) => [
-          _LibraryGrid(items: value.items, onTap: onTap),
+          ..._buildLibraryItemsSlivers(
+            items: value.items,
+            directoryMode: directoryMode,
+            onTap: onTap,
+          ),
           SliverToBoxAdapter(
             child: _PageFooter(query: query, state: value),
           ),
@@ -502,10 +579,17 @@ class _PagedGrid extends ConsumerWidget {
 }
 
 class _SearchGrid extends ConsumerWidget {
-  const _SearchGrid({required this.client, required this.term});
+  const _SearchGrid({
+    required this.client,
+    required this.term,
+    required this.onTap,
+    this.directoryMode = false,
+  });
 
   final MediaServerClient client;
   final String term;
+  final _OpenLibraryItem onTap;
+  final bool directoryMode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -516,11 +600,11 @@ class _SearchGrid extends ConsumerWidget {
     return ref
         .watch(results)
         .when(
-          data: (items) => _LibraryGrid(
-            items: items,
-            onTap: (item, posterUrl) => context.go(
-              '/library/${item.id}',
-              extra: DetailRouteExtra(item: item, posterUrl: posterUrl),
+          data: (items) => SliverMainAxisGroup(
+            slivers: _buildLibraryItemsSlivers(
+              items: items,
+              directoryMode: directoryMode,
+              onTap: onTap,
             ),
           ),
           loading: () => const SliverToBoxAdapter(child: LoadingNotice()),
@@ -528,6 +612,70 @@ class _SearchGrid extends ConsumerWidget {
             child: ErrorNotice(error, onRetry: () => ref.invalidate(results)),
           ),
         );
+  }
+}
+
+class _FolderBreadcrumbs extends StatelessWidget {
+  const _FolderBreadcrumbs({required this.stack, required this.onSelect});
+
+  final List<({String id, String name})> stack;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final colors = context.theme.colors;
+    return SizedBox(
+      key: const ValueKey('webdav-breadcrumbs'),
+      height: 36,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (stack.isNotEmpty) ...[
+              FButton.icon(
+                key: const ValueKey('webdav-up'),
+                variant: .ghost,
+                size: .sm,
+                semanticsLabel: l.webdavParentFolder,
+                onPress: () => onSelect(stack.length - 2),
+                child: const Icon(FLucideIcons.arrowUp, size: 16),
+              ),
+              const SizedBox(width: 4),
+            ],
+            FButton(
+              key: const ValueKey('webdav-crumb-root'),
+              variant: stack.isEmpty ? .secondary : .ghost,
+              size: .sm,
+              mainAxisSize: MainAxisSize.min,
+              builder: responsiveButtonContent,
+              onPress: stack.isEmpty ? null : () => onSelect(-1),
+              child: Text(l.webdavRootFolder),
+            ),
+            for (var i = 0; i < stack.length; i++) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Icon(
+                  FLucideIcons.chevronRight,
+                  size: 14,
+                  color: colors.mutedForeground,
+                ),
+              ),
+              FButton(
+                key: ValueKey('webdav-crumb-$i'),
+                variant: i == stack.length - 1 ? .secondary : .ghost,
+                size: .sm,
+                mainAxisSize: MainAxisSize.min,
+                builder: responsiveButtonContent,
+                onPress: i == stack.length - 1 ? null : () => onSelect(i),
+                child: Text(stack[i].name),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -632,6 +780,133 @@ String? _libraryMetadata(BuildContext context, MediaItem item) {
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
+List<Widget> _buildLibraryItemsSlivers({
+  required List<MediaItem> items,
+  required bool directoryMode,
+  required _OpenLibraryItem onTap,
+}) {
+  if (!directoryMode) {
+    return [_LibraryGrid(items: items, onTap: onTap)];
+  }
+  if (items.isEmpty) {
+    return const [_LibraryEmptyState()];
+  }
+  final hasMedia = items.any((item) => !item.isFolder);
+  if (!hasMedia) {
+    return [_DirectoryList(items: items, onTap: onTap)];
+  }
+  return [_LibraryGrid(items: items, onTap: onTap)];
+}
+
+class _DirectoryList extends StatelessWidget {
+  const _DirectoryList({required this.items, required this.onTap});
+
+  final List<MediaItem> items;
+  final _OpenLibraryItem onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final seen = <String>{};
+    final items = [
+      for (final item in this.items)
+        if (seen.add(item.id)) item,
+    ];
+    return SliverList(
+      key: const ValueKey('webdav-directory-list'),
+      delegate: SliverChildBuilderDelegate((context, index) {
+        final item = items[index];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _DirectoryRow(
+            key: ValueKey('webdav-row-${item.id}'),
+            item: item,
+            onTap: () => onTap(item, null),
+          ),
+        );
+      }, childCount: items.length),
+    );
+  }
+}
+
+class _DirectoryRow extends StatefulWidget {
+  const _DirectoryRow({required this.item, required this.onTap, super.key});
+
+  final MediaItem item;
+  final VoidCallback onTap;
+
+  @override
+  State<_DirectoryRow> createState() => _DirectoryRowState();
+}
+
+class _DirectoryRowState extends State<_DirectoryRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final theme = context.theme;
+    final colors = theme.colors;
+
+    return Semantics(
+      button: true,
+      label: item.name,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? colors.hover(colors.secondary.withValues(alpha: 0.65))
+                  : colors.secondary.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    FLucideIcons.folder,
+                    size: 20,
+                    color: colors.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.sm.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  FLucideIcons.chevronRight,
+                  size: 18,
+                  color: colors.mutedForeground,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _LibraryPreview extends StatelessWidget {
   const _LibraryPreview({required this.item, required this.onTap, super.key});
 
@@ -639,17 +914,78 @@ class _LibraryPreview extends StatelessWidget {
   final _OpenLibraryItem onTap;
 
   @override
-  Widget build(BuildContext context) => MediaPreviewCard(
-    item: item,
-    title: item.displayTitle,
-    subtitle: _libraryMetadata(context, item),
-    heroTag: posterHeroTag(item.id),
-    aspectRatio: 2 / 3,
-    overview: '',
-    tiltOnHover: true,
-    showRating: true,
-    onTap: () => onTap(item, item.poster?.url()),
-  );
+  Widget build(BuildContext context) {
+    if (item.isFolder) {
+      return _FolderCard(item: item, onTap: () => onTap(item, null));
+    }
+    return MediaPreviewCard(
+      item: item,
+      title: item.isEpisode ? item.name : item.displayTitle,
+      subtitle: item.isEpisode
+          ? (item.episodeCode ?? item.seriesName)
+          : _libraryMetadata(context, item),
+      heroTag: posterHeroTag(item.id),
+      aspectRatio: 2 / 3,
+      overview: '',
+      tiltOnHover: true,
+      showRating: true,
+      onTap: () => onTap(item, item.poster?.url()),
+    );
+  }
+}
+
+class _FolderCard extends StatelessWidget {
+  const _FolderCard({required this.item, required this.onTap});
+
+  final MediaItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    return Semantics(
+      button: true,
+      label: item.name,
+      child: GestureDetector(
+        onTap: onTap,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AspectRatio(
+                aspectRatio: 2 / 3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.secondary.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      FLucideIcons.folder,
+                      size: 48,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                item.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.sm.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _PageFooter extends ConsumerWidget {
