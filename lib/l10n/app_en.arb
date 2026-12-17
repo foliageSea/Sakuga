@@ -406,5 +406,18 @@
   "playerStyleSplitIsland": "Split island",
   "moreControls": "More controls",
   "seekBackward": "Seek backward",
-  "seekForward": "Seek forward"
+  "seekForward": "Seek forward",
+  "playerStats": "Playback stats",
+  "playerStatsPlayMethod": "Play method",
+  "playerStatsDirectPlay": "Direct Play",
+  "playerStatsDirectStream": "Direct Stream",
+  "playerStatsTranscode": "Transcode",
+  "playerStatsVideo": "Video",
+  "playerStatsAudio": "Audio",
+  "playerStatsDecoder": "Decoder",
+  "playerStatsSoftwareDecode": "Software",
+  "playerStatsDroppedFrames": "Dropped",
+  "playerStatsNetwork": "Buffer",
+  "playerStatsShaders": "Shaders",
+  "playerStatsShadersNone": "Off"
 }

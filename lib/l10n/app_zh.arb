@@ -402,5 +402,18 @@
   "playerStyleSplitIsland": "灵动分岛",
   "moreControls": "更多选项",
   "seekBackward": "快退",
-  "seekForward": "快进"
+  "seekForward": "快进",
+  "playerStats": "播放信息",
+  "playerStatsPlayMethod": "播放方式",
+  "playerStatsDirectPlay": "原画直放",
+  "playerStatsDirectStream": "直接流",
+  "playerStatsTranscode": "服务端转码",
+  "playerStatsVideo": "视频",
+  "playerStatsAudio": "音频",
+  "playerStatsDecoder": "解码",
+  "playerStatsSoftwareDecode": "软解",
+  "playerStatsDroppedFrames": "掉帧",
+  "playerStatsNetwork": "缓冲",
+  "playerStatsShaders": "着色器链",
+  "playerStatsShadersNone": "关闭"
 }

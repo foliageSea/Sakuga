@@ -2419,6 +2419,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Seek forward'**
   String get seekForward;
+
+  /// No description provided for @playerStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback stats'**
+  String get playerStats;
+
+  /// No description provided for @playerStatsPlayMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Play method'**
+  String get playerStatsPlayMethod;
+
+  /// No description provided for @playerStatsDirectPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play'**
+  String get playerStatsDirectPlay;
+
+  /// No description provided for @playerStatsDirectStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Stream'**
+  String get playerStatsDirectStream;
+
+  /// No description provided for @playerStatsTranscode.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcode'**
+  String get playerStatsTranscode;
+
+  /// No description provided for @playerStatsVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get playerStatsVideo;
+
+  /// No description provided for @playerStatsAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get playerStatsAudio;
+
+  /// No description provided for @playerStatsDecoder.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoder'**
+  String get playerStatsDecoder;
+
+  /// No description provided for @playerStatsSoftwareDecode.
+  ///
+  /// In en, this message translates to:
+  /// **'Software'**
+  String get playerStatsSoftwareDecode;
+
+  /// No description provided for @playerStatsDroppedFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped'**
+  String get playerStatsDroppedFrames;
+
+  /// No description provided for @playerStatsNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer'**
+  String get playerStatsNetwork;
+
+  /// No description provided for @playerStatsShaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Shaders'**
+  String get playerStatsShaders;
+
+  /// No description provided for @playerStatsShadersNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get playerStatsShadersNone;
 }
 
 class _AppLocalizationsDelegate

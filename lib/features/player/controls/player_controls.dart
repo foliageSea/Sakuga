@@ -40,6 +40,7 @@ class PlayerControls extends ConsumerStatefulWidget {
     required this.onSelectEpisode,
     this.trackActions = const [],
     this.onScreenshot,
+    this.onToggleStats,
     this.topLeftOverlay,
     this.gesturesEnabled = true,
     this.playbackEnabled = true,
@@ -59,6 +60,7 @@ class PlayerControls extends ConsumerStatefulWidget {
   final Future<void> Function(MediaItem) onSelectEpisode;
   final List<Widget> trackActions;
   final Future<void> Function()? onScreenshot;
+  final VoidCallback? onToggleStats;
   final Widget? topLeftOverlay;
   final bool gesturesEnabled;
   final bool playbackEnabled;
@@ -322,6 +324,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
             includeRepeats: false,
           ): () =>
               unawaited(screenshot()),
+        const SingleActivator(
+          LogicalKeyboardKey.keyI,
+          includeRepeats: false,
+        ): ?widget.onToggleStats,
         const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
             _changeVolume(widget.controller.volume + 5),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () =>

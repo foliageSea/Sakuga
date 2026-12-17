@@ -123,6 +123,30 @@ class WebVideoController extends PlayerControlsController {
       ? video.videoWidth / video.videoHeight
       : null;
 
+  /// Returns current video frame metrics from the `<video>` element.
+  ({int? width, int? height, int? droppedFrames, int? totalFrames})
+  readVideoMetrics() {
+    final width = video.videoWidth > 0 ? video.videoWidth : null;
+    final height = video.videoHeight > 0 ? video.videoHeight : null;
+    int? dropped;
+    int? total;
+    try {
+      if (video.hasProperty('getVideoPlaybackQuality'.toJS).toDart) {
+        final quality = video.getVideoPlaybackQuality();
+        dropped = quality.droppedVideoFrames;
+        total = quality.totalVideoFrames;
+      }
+    } catch (_) {
+      // Some browser environments omit VideoPlaybackQuality.
+    }
+    return (
+      width: width,
+      height: height,
+      droppedFrames: dropped,
+      totalFrames: total,
+    );
+  }
+
   void _updateFullscreen() {
     fullscreenState.value =
         web.document.fullscreenElement != null || _iosFullscreen;

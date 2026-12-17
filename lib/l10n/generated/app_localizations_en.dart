@@ -1256,4 +1256,43 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seekForward => 'Seek forward';
+
+  @override
+  String get playerStats => 'Playback stats';
+
+  @override
+  String get playerStatsPlayMethod => 'Play method';
+
+  @override
+  String get playerStatsDirectPlay => 'Direct Play';
+
+  @override
+  String get playerStatsDirectStream => 'Direct Stream';
+
+  @override
+  String get playerStatsTranscode => 'Transcode';
+
+  @override
+  String get playerStatsVideo => 'Video';
+
+  @override
+  String get playerStatsAudio => 'Audio';
+
+  @override
+  String get playerStatsDecoder => 'Decoder';
+
+  @override
+  String get playerStatsSoftwareDecode => 'Software';
+
+  @override
+  String get playerStatsDroppedFrames => 'Dropped';
+
+  @override
+  String get playerStatsNetwork => 'Buffer';
+
+  @override
+  String get playerStatsShaders => 'Shaders';
+
+  @override
+  String get playerStatsShadersNone => 'Off';
 }

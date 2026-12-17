@@ -1204,4 +1204,43 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get seekForward => '快进';
+
+  @override
+  String get playerStats => '播放信息';
+
+  @override
+  String get playerStatsPlayMethod => '播放方式';
+
+  @override
+  String get playerStatsDirectPlay => '原画直放';
+
+  @override
+  String get playerStatsDirectStream => '直接流';
+
+  @override
+  String get playerStatsTranscode => '服务端转码';
+
+  @override
+  String get playerStatsVideo => '视频';
+
+  @override
+  String get playerStatsAudio => '音频';
+
+  @override
+  String get playerStatsDecoder => '解码';
+
+  @override
+  String get playerStatsSoftwareDecode => '软解';
+
+  @override
+  String get playerStatsDroppedFrames => '掉帧';
+
+  @override
+  String get playerStatsNetwork => '缓冲';
+
+  @override
+  String get playerStatsShaders => '着色器链';
+
+  @override
+  String get playerStatsShadersNone => '关闭';
 }
