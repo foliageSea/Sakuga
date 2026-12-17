@@ -1256,4 +1256,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seekForward => 'Seek forward';
+
+  @override
+  String get playerStats => 'Playback stats';
+
+  @override
+  String get playerStatsPlayMethod => 'Play method';
+
+  @override
+  String get playerStatsDirectPlay => 'Direct Play';
+
+  @override
+  String get playerStatsDirectStream => 'Direct Stream';
+
+  @override
+  String get playerStatsTranscode => 'Transcode';
+
+  @override
+  String get playerStatsVideo => 'Video';
+
+  @override
+  String get playerStatsAudio => 'Audio';
+
+  @override
+  String get playerStatsDecoder => 'Decoder';
+
+  @override
+  String get playerStatsSoftwareDecode => 'Software';
+
+  @override
+  String get playerStatsDroppedFrames => 'Dropped';
+
+  @override
+  String get playerStatsNetwork => 'Buffer';
+
+  @override
+  String get playerStatsShaders => 'Shaders';
+
+  @override
+  String get playerStatsShadersNone => 'Off';
+
+  @override
+  String get chapters => 'Chapters';
+
+  @override
+  String chapterNumber(int number) {
+    return 'Chapter $number';
+  }
+
+  @override
+  String get playbackSpeed => 'Playback speed';
+
+  @override
+  String get playbackSpeedNormal => 'Normal';
+
+  @override
+  String get longPressSpeed => 'Long-press speed';
+
+  @override
+  String get videoDisplayMode => 'Aspect ratio & zoom';
+
+  @override
+  String get videoDisplayFit => 'Fit';
+
+  @override
+  String get videoDisplayFitSubtitle => 'Original aspect ratio';
+
+  @override
+  String get videoDisplayCover => 'Fill (crop)';
+
+  @override
+  String get videoDisplayCoverSubtitle => 'Zoom to fill screen';
+
+  @override
+  String get videoDisplayStretch => 'Stretch';
+
+  @override
+  String get videoDisplayStretchSubtitle => 'Stretch to fill screen';
+
+  @override
+  String get videoDisplayRatio16x9 => '16:9';
+
+  @override
+  String get videoDisplayRatio4x3 => '4:3';
+
+  @override
+  String get videoDisplayRatio21x9 => '21:9';
 }

@@ -801,7 +801,8 @@ abstract class MediaBrowserClient implements MediaServerClient {
         'fields':
             'Overview,Genres,People,Studios,ProviderIds,CommunityRating,'
             'OfficialRating,RunTimeTicks,PremiereDate,BackdropImageTags,'
-            'Taglines,PrimaryImageAspectRatio,ImageTags,UserData',
+            'Taglines,PrimaryImageAspectRatio,ImageTags,UserData,Chapters'
+            '${emby ? '' : ',Trickplay'}',
         'enableImageTypes': _itemImageTypes,
       },
     );

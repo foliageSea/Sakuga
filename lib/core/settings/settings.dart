@@ -17,6 +17,9 @@ enum PlayerControlStyle { classic, floatingGlass, cinema, studio, splitIsland }
 /// matches the previous media_kit default.
 const playbackBufferPresetsMiB = <int>[32, 128, 256];
 
+/// Temporary speed presets for mobile long-press boost.
+const longPressSpeedPresets = <double>[2, 3];
+
 class AppSettings {
   const AppSettings({
     this.themeMode = ThemeMode.system,
@@ -35,6 +38,7 @@ class AppSettings {
     this.seekBackwardSeconds = 5,
     this.seekForwardSeconds = 5,
     this.playbackBufferMiB = 32,
+    this.longPressSpeed = 2,
   }) : assert(radiusScale >= 0 && radiusScale <= 2),
        assert(fontScale >= 0.8 && fontScale <= 1.2),
        assert(subtitleFontSize >= 16 && subtitleFontSize <= 64),
@@ -42,7 +46,8 @@ class AppSettings {
        assert(subtitleVerticalPosition >= 0 && subtitleVerticalPosition <= 1),
        assert(subtitleShadowStrength >= 0 && subtitleShadowStrength <= 1),
        assert(seekBackwardSeconds >= 1 && seekBackwardSeconds <= 600),
-       assert(seekForwardSeconds >= 1 && seekForwardSeconds <= 600);
+       assert(seekForwardSeconds >= 1 && seekForwardSeconds <= 600),
+       assert(longPressSpeed == 2 || longPressSpeed == 3);
   final ThemeMode themeMode;
   final String language;
   final bool compactSidebar;
@@ -61,6 +66,10 @@ class AppSettings {
 
   /// Forward demuxer buffer limit, one of [playbackBufferPresetsMiB].
   final int playbackBufferMiB;
+
+  /// Default temporary playback speed for mobile long-press, one of
+  /// [longPressSpeedPresets].
+  final double longPressSpeed;
   Locale? get locale => language == 'system' ? null : Locale(language);
   AppSettings copyWith({
     ThemeMode? themeMode,
@@ -79,6 +88,7 @@ class AppSettings {
     int? seekBackwardSeconds,
     int? seekForwardSeconds,
     int? playbackBufferMiB,
+    double? longPressSpeed,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
@@ -99,6 +109,7 @@ class AppSettings {
     seekBackwardSeconds: seekBackwardSeconds ?? this.seekBackwardSeconds,
     seekForwardSeconds: seekForwardSeconds ?? this.seekForwardSeconds,
     playbackBufferMiB: playbackBufferMiB ?? this.playbackBufferMiB,
+    longPressSpeed: longPressSpeed ?? this.longPressSpeed,
   );
   Map<String, Object> toJson() => {
     'theme': themeMode.name,
@@ -117,6 +128,7 @@ class AppSettings {
     'seekBackwardSeconds': seekBackwardSeconds,
     'seekForwardSeconds': seekForwardSeconds,
     'playbackBufferMiB': playbackBufferMiB,
+    'longPressSpeed': longPressSpeed,
   };
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
     themeMode: ThemeMode.values.firstWhere(
@@ -181,6 +193,11 @@ class AppSettings {
     playbackBufferMiB: switch (json['playbackBufferMiB']) {
       int value when playbackBufferPresetsMiB.contains(value) => value,
       _ => playbackBufferPresetsMiB.first,
+    },
+    longPressSpeed: switch (json['longPressSpeed']) {
+      num value when longPressSpeedPresets.contains(value.toDouble()) =>
+        value.toDouble(),
+      _ => longPressSpeedPresets.first,
     },
   );
 }

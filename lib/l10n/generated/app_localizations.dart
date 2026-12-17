@@ -2419,6 +2419,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Seek forward'**
   String get seekForward;
+
+  /// No description provided for @playerStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback stats'**
+  String get playerStats;
+
+  /// No description provided for @playerStatsPlayMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Play method'**
+  String get playerStatsPlayMethod;
+
+  /// No description provided for @playerStatsDirectPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Play'**
+  String get playerStatsDirectPlay;
+
+  /// No description provided for @playerStatsDirectStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Stream'**
+  String get playerStatsDirectStream;
+
+  /// No description provided for @playerStatsTranscode.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcode'**
+  String get playerStatsTranscode;
+
+  /// No description provided for @playerStatsVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get playerStatsVideo;
+
+  /// No description provided for @playerStatsAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get playerStatsAudio;
+
+  /// No description provided for @playerStatsDecoder.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoder'**
+  String get playerStatsDecoder;
+
+  /// No description provided for @playerStatsSoftwareDecode.
+  ///
+  /// In en, this message translates to:
+  /// **'Software'**
+  String get playerStatsSoftwareDecode;
+
+  /// No description provided for @playerStatsDroppedFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped'**
+  String get playerStatsDroppedFrames;
+
+  /// No description provided for @playerStatsNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer'**
+  String get playerStatsNetwork;
+
+  /// No description provided for @playerStatsShaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Shaders'**
+  String get playerStatsShaders;
+
+  /// No description provided for @playerStatsShadersNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get playerStatsShadersNone;
+
+  /// No description provided for @chapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapters'**
+  String get chapters;
+
+  /// No description provided for @chapterNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter {number}'**
+  String chapterNumber(int number);
+
+  /// No description provided for @playbackSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get playbackSpeed;
+
+  /// No description provided for @playbackSpeedNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get playbackSpeedNormal;
+
+  /// No description provided for @longPressSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-press speed'**
+  String get longPressSpeed;
+
+  /// No description provided for @videoDisplayMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Aspect ratio & zoom'**
+  String get videoDisplayMode;
+
+  /// No description provided for @videoDisplayFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit'**
+  String get videoDisplayFit;
+
+  /// No description provided for @videoDisplayFitSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Original aspect ratio'**
+  String get videoDisplayFitSubtitle;
+
+  /// No description provided for @videoDisplayCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill (crop)'**
+  String get videoDisplayCover;
+
+  /// No description provided for @videoDisplayCoverSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom to fill screen'**
+  String get videoDisplayCoverSubtitle;
+
+  /// No description provided for @videoDisplayStretch.
+  ///
+  /// In en, this message translates to:
+  /// **'Stretch'**
+  String get videoDisplayStretch;
+
+  /// No description provided for @videoDisplayStretchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stretch to fill screen'**
+  String get videoDisplayStretchSubtitle;
+
+  /// No description provided for @videoDisplayRatio16x9.
+  ///
+  /// In en, this message translates to:
+  /// **'16:9'**
+  String get videoDisplayRatio16x9;
+
+  /// No description provided for @videoDisplayRatio4x3.
+  ///
+  /// In en, this message translates to:
+  /// **'4:3'**
+  String get videoDisplayRatio4x3;
+
+  /// No description provided for @videoDisplayRatio21x9.
+  ///
+  /// In en, this message translates to:
+  /// **'21:9'**
+  String get videoDisplayRatio21x9;
 }
 
 class _AppLocalizationsDelegate

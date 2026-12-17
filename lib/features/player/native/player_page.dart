@@ -26,6 +26,7 @@ import 'player_gpu_usage.dart';
 import '../playback_progress_repository.dart';
 import '../controls/player_controls.dart';
 import '../controls/player_controls_controller.dart';
+import '../controls/player_display_mode.dart';
 import 'player_exit.dart';
 import 'player_errors.dart';
 import '../subtitles/player_subtitles.dart';
@@ -33,8 +34,10 @@ import '../subtitles/player_subtitle_rendering.dart';
 import '../subtitles/player_subtitle_selection_controller.dart';
 import '../controls/player_track_format.dart';
 import '../controls/player_quality.dart';
+import '../controls/player_stats.dart';
 import 'player_buffer.dart';
 import '../../../core/settings/settings.dart';
+import 'player_native_stats.dart';
 import 'player_screenshot.dart';
 import '../controls/player_style.dart';
 import 'player_super_resolution.dart';
@@ -80,6 +83,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   late final SubtitleRenderingController _subtitleRendering;
   late final SubtitleSelectionController _subtitleSelection;
   late final SuperResolutionController _superResolution;
+  late final NativePlayerStatsReader _statsReader;
   late final PlaybackErrorGate _errorGate;
   late final VideoController _controller;
   late final MediaKitControlsController _controlsController;
@@ -92,6 +96,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   PlayerAssets? _assets;
   MediaServerClient? _client;
   PlaybackSession? _playbackSession;
+  PlayMethod? _playMethod;
+  bool _showStats = false;
   String? _serverId;
   String? _userId;
   String? _progressItemId;
@@ -119,6 +125,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   /// effect for later episodes opened in this player.
   PlaybackQuality? _quality;
   bool _switchingQuality = false;
+  PlayerVideoDisplayMode _displayMode = PlayerVideoDisplayMode.fit;
   int _lastLocalSaveTicks = -1;
   int _lastReportedTicks = -1;
   Timer? _progressTimer;
@@ -151,6 +158,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     _superResolution = SuperResolutionController(
       applyShader: _applySuperResolution,
     )..addListener(_onSuperResolutionChanged);
+    _statsReader = NativePlayerStatsReader(
+      getProperty: (name) => _nativePlayer.getProperty(name),
+    );
     _errorGate = PlaybackErrorGate(
       isStopped: () async {
         final native = _nativePlayer;
@@ -347,6 +357,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final subtitleSelectionReady = _subtitleSelection.reset();
     _subtitleMediaReadyGeneration = -1;
     _subtitleRendering.reset();
+    _statsReader.reset();
     _errorGate.reset();
     if (mounted) {
       setState(() {
@@ -380,6 +391,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       if (!mounted || generation != _openGeneration) return;
 
       if (_devMediaUrl.isNotEmpty) {
+        _playMethod = PlayMethod.directPlay;
         await _player.open(Media(_devMediaUrl), play: true);
         if (!mounted || generation != _openGeneration) return;
         _subtitleMediaReadyGeneration = generation;
@@ -418,6 +430,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       if (!mounted || generation != _openGeneration) return;
       _client = library.client;
       _playbackSession = source.session;
+      _playMethod = source.playMethod;
       _serverId = library.client.server.id;
       _userId = library.userId;
       _progressItemId = itemId;
@@ -943,6 +956,25 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     super.dispose();
   }
 
+  void _setDisplayMode(VideoState state, PlayerVideoDisplayMode mode) {
+    if (_displayMode == mode) return;
+    final current = state.videoViewParametersNotifier.value;
+    // VideoViewParameters.copyWith cannot clear aspectRatio back to null, so
+    // construct a fresh instance whenever the display mode changes.
+    state.videoViewParametersNotifier.value = VideoViewParameters(
+      width: current.width,
+      height: current.height,
+      fit: mode.boxFit,
+      fill: current.fill,
+      alignment: current.alignment,
+      aspectRatio: mode.aspectRatio,
+      filterQuality: current.filterQuality,
+      controls: current.controls,
+      subtitleViewConfiguration: current.subtitleViewConfiguration,
+    );
+    setState(() => _displayMode = mode);
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = _item;
@@ -974,6 +1006,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                         defaultTargetPlatform == TargetPlatform.windows
                         ? null
                         : copyScreenshot,
+                    onToggleStats: _toggleStats,
                     controller: _controlsController,
                     gesturesEnabled: !_loading && !_exiting && _error == null,
                     playbackEnabled:
@@ -992,10 +1025,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     itemId: _currentItemId,
                     switching: _switchingEpisode,
                     onSelectEpisode: _selectEpisode,
-                    topLeftOverlay:
-                        _superResolution.mode == SuperResolutionMode.off
-                        ? null
-                        : const PlayerGpuUsage(),
+                    topLeftOverlay: _buildTopLeftOverlay(),
+                    chapters: item?.chapters ?? const [],
+                    trickplay: item?.trickplay,
+                    displayMode: _displayMode,
+                    onDisplayModeChanged: (mode) =>
+                        _setDisplayMode(state, mode),
                   ),
                 ),
               ),
@@ -1099,9 +1134,66 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           ),
         PlayerSubtitleStyleButton(style: controlStyle),
         PlayerShortcutsButton(style: controlStyle),
+        PlayerStatsButton(
+          active: _showStats,
+          style: controlStyle,
+          onPressed: _toggleStats,
+        ),
       ],
     );
   }
+
+  void _toggleStats() {
+    if (!mounted || _exiting) return;
+    setState(() => _showStats = !_showStats);
+  }
+
+  Widget? _buildTopLeftOverlay() {
+    final showGpu = _superResolution.mode != SuperResolutionMode.off;
+    if (!showGpu && !_showStats) return null;
+    final stats = _showStats
+        ? PlayerStatsOverlay(readStats: _readPlaybackStats)
+        : null;
+    if (!showGpu) return stats;
+    if (stats == null) return const PlayerGpuUsage();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [const PlayerGpuUsage(), stats],
+    );
+  }
+
+  Future<PlayerStatsSnapshot> _readPlaybackStats() {
+    final bufferAhead = _player.state.buffer - _player.state.position;
+    final mode = _superResolution.mode;
+    return _statsReader.read(
+      playMethod: _playMethod,
+      superResolutionMode: mode,
+      playing: _playing,
+      bufferAhead: bufferAhead > Duration.zero ? bufferAhead : Duration.zero,
+      shaderSummary: mode == SuperResolutionMode.off
+          ? null
+          : _superResolutionModeLabel(context, mode),
+    );
+  }
+
+  static String _superResolutionModeLabel(
+    BuildContext context,
+    SuperResolutionMode mode,
+  ) => switch (mode) {
+    SuperResolutionMode.off => context.l10n.superResolutionOff,
+    SuperResolutionMode.efficiency => context.l10n.superResolutionEfficiency,
+    SuperResolutionMode.quality => context.l10n.superResolutionQuality,
+    SuperResolutionMode.artCnnEfficiency =>
+      context.l10n.superResolutionArtCnnEfficiency,
+    SuperResolutionMode.artCnnQuality =>
+      context.l10n.superResolutionArtCnnQuality,
+    SuperResolutionMode.fsrcnnxEfficiency =>
+      context.l10n.superResolutionFsrcnnxEfficiency,
+    SuperResolutionMode.fsrcnnxQuality =>
+      context.l10n.superResolutionFsrcnnxQuality,
+  };
 
   List<Widget> _buildTrackActions() {
     final generation = _openGeneration;

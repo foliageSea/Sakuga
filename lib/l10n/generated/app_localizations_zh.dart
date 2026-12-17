@@ -1204,4 +1204,90 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get seekForward => '快进';
+
+  @override
+  String get playerStats => '播放信息';
+
+  @override
+  String get playerStatsPlayMethod => '播放方式';
+
+  @override
+  String get playerStatsDirectPlay => '原画直放';
+
+  @override
+  String get playerStatsDirectStream => '直接流';
+
+  @override
+  String get playerStatsTranscode => '服务端转码';
+
+  @override
+  String get playerStatsVideo => '视频';
+
+  @override
+  String get playerStatsAudio => '音频';
+
+  @override
+  String get playerStatsDecoder => '解码';
+
+  @override
+  String get playerStatsSoftwareDecode => '软解';
+
+  @override
+  String get playerStatsDroppedFrames => '掉帧';
+
+  @override
+  String get playerStatsNetwork => '缓冲';
+
+  @override
+  String get playerStatsShaders => '着色器链';
+
+  @override
+  String get playerStatsShadersNone => '关闭';
+
+  @override
+  String get chapters => '章节';
+
+  @override
+  String chapterNumber(int number) {
+    return '第 $number 章';
+  }
+
+  @override
+  String get playbackSpeed => '播放倍速';
+
+  @override
+  String get playbackSpeedNormal => '正常';
+
+  @override
+  String get longPressSpeed => '长按倍速';
+
+  @override
+  String get videoDisplayMode => '画面比例与缩放';
+
+  @override
+  String get videoDisplayFit => '适应画面';
+
+  @override
+  String get videoDisplayFitSubtitle => '保持原始比例';
+
+  @override
+  String get videoDisplayCover => '裁切填充';
+
+  @override
+  String get videoDisplayCoverSubtitle => '等比缩放铺满屏幕';
+
+  @override
+  String get videoDisplayStretch => '拉伸铺满';
+
+  @override
+  String get videoDisplayStretchSubtitle => '强制拉伸至全屏';
+
+  @override
+  String get videoDisplayRatio16x9 => '16:9';
+
+  @override
+  String get videoDisplayRatio4x3 => '4:3';
+
+  @override
+  String get videoDisplayRatio21x9 => '21:9';
 }

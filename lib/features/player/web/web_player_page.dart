@@ -21,7 +21,9 @@ import '../../home/home_providers.dart';
 import '../../library/library_providers.dart';
 import '../controls/player_button_style.dart';
 import '../controls/player_controls.dart';
+import '../controls/player_display_mode.dart';
 import '../controls/player_quality.dart';
+import '../controls/player_stats.dart';
 import '../controls/player_style.dart';
 import '../player_route.dart';
 import '../subtitles/player_subtitle_selection.dart';
@@ -98,6 +100,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   WebUpscalerBackend _upscalerBackend = WebUpscalerBackend.none;
   WebSuperResolutionMode _superResolutionMode = WebSuperResolutionMode.off;
   bool _switchingSuperResolution = false;
+  bool _showStats = false;
+  PlayerVideoDisplayMode _displayMode = PlayerVideoDisplayMode.fit;
 
   @override
   void initState() {
@@ -832,7 +836,66 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
           ),
         PlayerSubtitleStyleButton(style: controlStyle),
         PlayerShortcutsButton(style: controlStyle),
+        PlayerStatsButton(
+          active: _showStats,
+          style: controlStyle,
+          onPressed: _toggleStats,
+        ),
       ],
+    );
+  }
+
+  void _toggleStats() {
+    if (!mounted || _exiting) return;
+    setState(() => _showStats = !_showStats);
+  }
+
+  Future<PlayerStatsSnapshot> _readWebStats() async {
+    final active = _active;
+    final session = active?.source.session;
+    final format = session is GatewayPlaybackSession
+        ? (session.format == 'hls' ? 'HLS' : 'HTTP')
+        : null;
+    final metrics = _controller.readVideoMetrics();
+    final dropped = metrics.droppedFrames;
+    final total = metrics.totalFrames;
+    final double? dropRate = dropped != null && total != null && total > 0
+        ? (dropped / total) * 100
+        : (dropped == 0 ? 0.0 : null);
+    final bufferAhead = _controller.buffer - _controller.position;
+    final mode = _superResolutionMode;
+    final backend = _upscalerBackend;
+    String? shaderSummary;
+    var shaderChain = const <String>[];
+    if (mode != WebSuperResolutionMode.off) {
+      if (backend == WebUpscalerBackend.webgpu) {
+        shaderSummary = mode == WebSuperResolutionMode.efficiency
+            ? context.l10n.superResolutionEfficiency
+            : context.l10n.superResolutionQuality;
+        shaderChain = mode == WebSuperResolutionMode.efficiency
+            ? const ['WebGPU · Anime4K Mode A']
+            : const ['WebGPU · Anime4K Mode A+A'];
+      } else if (backend == WebUpscalerBackend.webgl2) {
+        shaderSummary = mode == WebSuperResolutionMode.efficiency
+            ? context.l10n.superResolutionWebGlEfficiency
+            : context.l10n.superResolutionWebGlQuality;
+        shaderChain = mode == WebSuperResolutionMode.efficiency
+            ? const ['WebGL2 · Adaptive Sharpen']
+            : const ['WebGL2 · Edge Boost'];
+      }
+    }
+    return PlayerStatsSnapshot(
+      playMethod: active?.source.playMethod,
+      streamFormat: format,
+      videoWidth: metrics.width,
+      videoHeight: metrics.height,
+      droppedFrames: dropped,
+      dropRatePercent: dropRate,
+      cacheDurationSeconds: bufferAhead > Duration.zero
+          ? bufferAhead.inMilliseconds / 1000
+          : null,
+      shaderChain: shaderChain,
+      shaderSummary: shaderSummary,
     );
   }
 
@@ -926,6 +989,12 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     return fallback;
   }
 
+  void _setDisplayMode(PlayerVideoDisplayMode mode) {
+    if (_displayMode == mode) return;
+    _controller.setDisplayMode(mode);
+    setState(() => _displayMode = mode);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -949,10 +1018,21 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
           fit: StackFit.expand,
           children: [
             IgnorePointer(
-              child: HtmlElementView.fromTagName(
-                tagName: 'div',
-                onElementCreated: (element) =>
-                    _controller.attach(element as web.HTMLElement),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = _displayMode.viewportSize(constraints.biggest);
+                  return Center(
+                    child: SizedBox(
+                      width: size.width,
+                      height: size.height,
+                      child: HtmlElementView.fromTagName(
+                        tagName: 'div',
+                        onElementCreated: (element) =>
+                            _controller.attach(element as web.HTMLElement),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             if (!_loading && !_failed)
@@ -974,12 +1054,20 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 onScreenshot: _active != null && !_loading && !_failed
                     ? _copyScreenshot
                     : null,
+                onToggleStats: _toggleStats,
+                topLeftOverlay: _showStats
+                    ? PlayerStatsOverlay(readStats: _readWebStats)
+                    : null,
                 keepVisibleWhilePaused: true,
                 header: _header(context),
                 trackActions: _trackActions(context),
                 itemId: _itemId,
                 switching: _switching,
                 onSelectEpisode: _selectEpisode,
+                chapters: _item?.chapters ?? const [],
+                trickplay: _item?.trickplay,
+                displayMode: _displayMode,
+                onDisplayModeChanged: _setDisplayMode,
               ),
             ),
             if (_loading)

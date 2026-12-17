@@ -6,7 +6,9 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../../../core/settings/settings.dart';
+import '../../../data/media_server/media_models.dart';
 import 'player_style.dart';
+import 'player_trickplay_preview.dart';
 
 /// A playback timeline. Pointer previews never commit a seek until release.
 class PlayerSeekBar extends StatefulWidget {
@@ -22,6 +24,10 @@ class PlayerSeekBar extends StatefulWidget {
     required this.onCancel,
     this.style = PlayerControlStyle.classic,
     this.compact = false,
+    this.duration = Duration.zero,
+    this.chapters = const [],
+    this.trickplay,
+    this.trickplayImageBuilder,
     super.key,
   });
 
@@ -36,6 +42,10 @@ class PlayerSeekBar extends StatefulWidget {
   final VoidCallback onCancel;
   final PlayerControlStyle style;
   final bool compact;
+  final Duration duration;
+  final List<MediaChapter> chapters;
+  final MediaTrickplayInfo? trickplay;
+  final TrickplayImageProviderBuilder? trickplayImageBuilder;
 
   @override
   State<PlayerSeekBar> createState() => _PlayerSeekBarState();
@@ -146,6 +156,43 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                 ),
               };
               final showThumb = !spec.hideThumbWhenIdle || active;
+              final durationMs = widget.duration.inMilliseconds;
+              final previewPosition = preview != null && durationMs > 0
+                  ? Duration(milliseconds: (durationMs * preview).round())
+                  : Duration.zero;
+              final previewChapterIndex =
+                  preview != null && durationMs > 0 && widget.chapters.isNotEmpty
+                  ? chapterIndexAt(widget.chapters, previewPosition)
+                  : -1;
+              final previewChapter = previewChapterIndex >= 0
+                  ? widget.chapters[previewChapterIndex]
+                  : null;
+              final chapterNotches = <double>[
+                if (durationMs > 0)
+                  for (final chapter in widget.chapters)
+                    if (chapter.startPosition > Duration.zero &&
+                        chapter.startPosition.inMilliseconds < durationMs)
+                      chapter.startPosition.inMilliseconds / durationMs,
+              ];
+              double? activeChapterStart;
+              double? activeChapterEnd;
+              if (previewChapterIndex >= 0 && durationMs > 0) {
+                activeChapterStart =
+                    (widget.chapters[previewChapterIndex]
+                                .startPosition
+                                .inMilliseconds /
+                            durationMs)
+                        .clamp(0.0, 1.0);
+                activeChapterEnd =
+                    previewChapterIndex + 1 < widget.chapters.length
+                    ? (widget.chapters[previewChapterIndex + 1]
+                                  .startPosition
+                                  .inMilliseconds /
+                              durationMs)
+                          .clamp(activeChapterStart, 1.0)
+                    : 1.0;
+              }
+              final previewWidth = width < 480 ? 136.0 : 160.0;
 
               return MouseRegion(
                 cursor: widget.enabled
@@ -236,6 +283,40 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                               PlayerSeekThumbShape.glowCircle,
                         ),
                       ),
+                      if (activeChapterStart != null &&
+                          activeChapterEnd != null &&
+                          activeChapterEnd > activeChapterStart)
+                        Positioned(
+                          left: inset + track * activeChapterStart,
+                          width: track * (activeChapterEnd - activeChapterStart),
+                          top: trackTop,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              key: const ValueKey(
+                                'player-chapter-active-segment',
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0x3DFFFFFF),
+                                borderRadius: BorderRadius.circular(
+                                  trackRadius,
+                                ),
+                              ),
+                              child: SizedBox(height: trackHeight),
+                            ),
+                          ),
+                        ),
+                      for (var i = 0; i < chapterNotches.length; i++)
+                        Positioned(
+                          left: x(chapterNotches[i]) - 1,
+                          top: trackTop,
+                          child: IgnorePointer(
+                            child: ColoredBox(
+                              key: ValueKey('player-chapter-marker-$i'),
+                              color: const Color(0xCC000000),
+                              child: SizedBox(width: 2, height: trackHeight),
+                            ),
+                          ),
+                        ),
                       if (widget.enabled)
                         Positioned(
                           left: x(value) - thumbWidth / 2,
@@ -256,31 +337,19 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                         Positioned(
                           left: 0,
                           right: 0,
-                          top: _trackCenterY - 44,
-                          height: 30,
+                          bottom: _height - _trackCenterY + 14,
+                          height: 200,
                           child: IgnorePointer(
                             child: CustomSingleChildLayout(
                               delegate: _PreviewLayout(x(preview)),
-                              child: DecoratedBox(
-                                key: const ValueKey('player-seek-preview'),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xE6000000),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  child: Text(
-                                    widget.formatValue(preview),
-                                    textDirection: TextDirection.ltr,
-                                    maxLines: 1,
-                                    style: theme.typography.body.xs.copyWith(
-                                      color: const Color(0xFFFFFFFF),
-                                    ),
-                                  ),
-                                ),
+                              child: PlayerSeekPreviewBubble(
+                                position: previewPosition,
+                                formattedTime: widget.formatValue(preview),
+                                trickplay: widget.trickplay,
+                                chapter: previewChapter,
+                                previewWidth: previewWidth,
+                                imageProviderBuilder:
+                                    widget.trickplayImageBuilder,
                               ),
                             ),
                           ),

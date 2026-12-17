@@ -61,6 +61,124 @@ class MediaPerson {
   final MediaImageResource? image;
 }
 
+class MediaChapter {
+  const MediaChapter({
+    required this.startPosition,
+    required this.name,
+    this.image,
+  });
+
+  final Duration startPosition;
+  final String name;
+  final MediaImageResource? image;
+}
+
+class TrickplayFrame {
+  const TrickplayFrame({
+    required this.tileIndex,
+    required this.tile,
+    required this.col,
+    required this.row,
+    required this.tileWidth,
+    required this.tileHeight,
+    required this.width,
+    required this.height,
+  });
+
+  final int tileIndex;
+  final MediaImageResource tile;
+  final int col;
+  final int row;
+  final int tileWidth;
+  final int tileHeight;
+  final int width;
+  final int height;
+}
+
+class MediaTrickplayInfo {
+  const MediaTrickplayInfo({
+    required this.width,
+    required this.height,
+    required this.tileWidth,
+    required this.tileHeight,
+    required this.thumbnailCount,
+    required this.interval,
+    required this.tiles,
+  });
+
+  final int width;
+  final int height;
+  final int tileWidth;
+  final int tileHeight;
+  final int thumbnailCount;
+  final Duration interval;
+  final List<MediaImageResource> tiles;
+
+  int get thumbnailsPerTile => tileWidth * tileHeight;
+
+  double get aspectRatio => width > 0 && height > 0 ? width / height : 16 / 9;
+
+  bool get isValid =>
+      width > 0 &&
+      height > 0 &&
+      tileWidth > 0 &&
+      tileHeight > 0 &&
+      thumbnailCount > 0 &&
+      interval > Duration.zero &&
+      tiles.isNotEmpty;
+
+  TrickplayFrame? frameAt(Duration position) {
+    if (!isValid) return null;
+    final perTile = thumbnailsPerTile;
+    final rawIndex = position <= Duration.zero
+        ? 0
+        : position.inMilliseconds ~/ interval.inMilliseconds;
+    final index = rawIndex.clamp(0, thumbnailCount - 1);
+    final tileIndex = index ~/ perTile;
+    if (tileIndex < 0 || tileIndex >= tiles.length) return null;
+    final offsetInTile = index % perTile;
+    return TrickplayFrame(
+      tileIndex: tileIndex,
+      tile: tiles[tileIndex],
+      col: offsetInTile % tileWidth,
+      row: offsetInTile ~/ tileWidth,
+      tileWidth: tileWidth,
+      tileHeight: tileHeight,
+      width: width,
+      height: height,
+    );
+  }
+
+  List<MediaImageResource> adjacentTiles(int tileIndex) => [
+    if (tileIndex - 1 >= 0 && tileIndex - 1 < tiles.length)
+      tiles[tileIndex - 1],
+    if (tileIndex + 1 >= 0 && tileIndex + 1 < tiles.length)
+      tiles[tileIndex + 1],
+  ];
+}
+
+/// Returns the index of the active chapter for [position], or -1 if none starts
+/// at or before [position]. Assumes [chapters] are sorted by [MediaChapter.startPosition].
+int chapterIndexAt(List<MediaChapter> chapters, Duration position) {
+  if (chapters.isEmpty) return -1;
+  var result = -1;
+  for (var i = 0; i < chapters.length; i++) {
+    if (chapters[i].startPosition <= position) {
+      result = i;
+    } else {
+      break;
+    }
+  }
+  return result;
+}
+
+/// Returns the active chapter for [position], or null if none starts at or
+/// before [position].
+MediaChapter? chapterAt(List<MediaChapter> chapters, Duration position) {
+  final index = chapterIndexAt(chapters, position);
+  return index >= 0 ? chapters[index] : null;
+}
+
 class MediaItem {
   const MediaItem({
     required this.id,
@@ -90,6 +208,8 @@ class MediaItem {
     this.runtime,
     this.childCount,
     this.recursiveItemCount,
+    this.chapters = const [],
+    this.trickplay,
   });
 
   final String id;
@@ -119,6 +239,8 @@ class MediaItem {
   final Duration? runtime;
   final int? childCount;
   final int? recursiveItemCount;
+  final List<MediaChapter> chapters;
+  final MediaTrickplayInfo? trickplay;
 
   bool get isSeries => type == MediaType.series;
   bool get isEpisode => type == MediaType.episode;
@@ -169,6 +291,8 @@ class MediaItem {
       runtime: runtime,
       childCount: childCount,
       recursiveItemCount: recursiveItemCount,
+      chapters: chapters,
+      trickplay: trickplay,
     );
   }
 

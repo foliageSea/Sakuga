@@ -14,14 +14,18 @@ import '../../../shared/widgets.dart';
 import '../../detail/detail_providers.dart';
 import '../../library/library_providers.dart';
 import 'player_button_style.dart';
+import 'player_chapter_menu.dart';
+import 'player_display_mode.dart';
 import 'player_episode_drawer.dart';
 import 'player_gestures.dart';
 import '../subtitles/player_subtitles.dart';
 import 'player_controls_controller.dart';
+import 'player_playback_speed.dart';
 import 'player_seek_bar.dart';
 import 'player_slider.dart';
 import 'player_shortcuts.dart';
 import 'player_style.dart';
+import 'player_trickplay_preview.dart';
 
 MediaItem? nextPlayerEpisode(List<MediaItem> episodes, String? itemId) {
   final index = episodes.indexWhere((episode) => episode.id == itemId);
@@ -40,12 +44,18 @@ class PlayerControls extends ConsumerStatefulWidget {
     required this.onSelectEpisode,
     this.trackActions = const [],
     this.onScreenshot,
+    this.onToggleStats,
     this.topLeftOverlay,
     this.gesturesEnabled = true,
     this.playbackEnabled = true,
     this.keepVisibleWhilePaused = false,
     this.fullscreenAvailable = true,
     this.subtitleStyleAvailable = true,
+    this.chapters = const [],
+    this.trickplay,
+    this.trickplayImageBuilder,
+    this.displayMode = PlayerVideoDisplayMode.fit,
+    this.onDisplayModeChanged,
     super.key,
   });
 
@@ -59,12 +69,18 @@ class PlayerControls extends ConsumerStatefulWidget {
   final Future<void> Function(MediaItem) onSelectEpisode;
   final List<Widget> trackActions;
   final Future<void> Function()? onScreenshot;
+  final VoidCallback? onToggleStats;
   final Widget? topLeftOverlay;
   final bool gesturesEnabled;
   final bool playbackEnabled;
   final bool keepVisibleWhilePaused;
   final bool fullscreenAvailable;
   final bool subtitleStyleAvailable;
+  final List<MediaChapter> chapters;
+  final MediaTrickplayInfo? trickplay;
+  final TrickplayImageProviderBuilder? trickplayImageBuilder;
+  final PlayerVideoDisplayMode displayMode;
+  final ValueChanged<PlayerVideoDisplayMode>? onDisplayModeChanged;
 
   @override
   ConsumerState<PlayerControls> createState() => _PlayerControlsState();
@@ -284,6 +300,20 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
   Future<void> _changeVolume(double value) =>
       _perform(() => widget.controller.setVolume(value.clamp(0, 100)));
 
+  Future<void> _changeRate(double rate) =>
+      _perform(() => widget.controller.setRate(rate));
+
+  Future<void> _changeLongPressSpeed(double rate) async {
+    _reveal();
+    try {
+      await ref
+          .read(settingsProvider.notifier)
+          .update((settings) => settings.copyWith(longPressSpeed: rate));
+    } catch (error) {
+      if (mounted) notifyUser(context, failureMessage(context, error));
+    }
+  }
+
   @override
   void dispose() {
     widget.controller.removeListener(_onPlaybackChanged);
@@ -309,9 +339,32 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
     );
     return CallbackShortcuts(
       bindings: {
-        if (widget.playbackEnabled)
+        if (widget.playbackEnabled) ...{
           const SingleActivator(LogicalKeyboardKey.space): () =>
               _perform(widget.controller.playOrPause),
+          const SingleActivator(LogicalKeyboardKey.bracketLeft): () =>
+              unawaited(
+                _changeRate(
+                  stepPlaybackSpeed(widget.controller.rate, faster: false),
+                ),
+              ),
+          const SingleActivator(LogicalKeyboardKey.bracketRight): () =>
+              unawaited(
+                _changeRate(
+                  stepPlaybackSpeed(widget.controller.rate, faster: true),
+                ),
+              ),
+          const SingleActivator(LogicalKeyboardKey.backslash): () =>
+              unawaited(_changeRate(1.0)),
+          if (widget.onDisplayModeChanged case final onDisplayModeChanged?)
+            const SingleActivator(
+              LogicalKeyboardKey.keyA,
+              includeRepeats: false,
+            ): () {
+              _reveal();
+              onDisplayModeChanged(widget.displayMode.next);
+            },
+        },
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             _seekBy(-settings.seekBackwardSeconds),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
@@ -322,6 +375,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
             includeRepeats: false,
           ): () =>
               unawaited(screenshot()),
+        const SingleActivator(
+          LogicalKeyboardKey.keyI,
+          includeRepeats: false,
+        ): ?widget.onToggleStats,
         const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
             _changeVolume(widget.controller.volume + 5),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
@@ -357,6 +414,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                   builder: (context, switching, _) => PlayerGestureSurface(
                     controller: widget.controller,
                     enabled: widget.gesturesEnabled && !switching,
+                    longPressSpeed: settings.longPressSpeed,
                     onToggleFullscreen: widget.onToggleFullscreen,
                     onInteractionChanged: (active) {
                       _interacting = active;
@@ -668,6 +726,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
         bufferedValue: duration > 0
             ? controller.buffer.inMilliseconds / duration
             : 0,
+        duration: controller.duration,
+        chapters: widget.chapters,
+        trickplay: widget.trickplay,
+        trickplayImageBuilder: widget.trickplayImageBuilder,
         semanticsLabel: l.playbackPosition,
         formatValue: (value) => formatPlayerTime(_positionFor(value)),
         onStart: (value) => _previewSeek(revision, value),
@@ -744,12 +806,59 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
           )
         : null;
 
+    Widget? chaptersButton() => widget.chapters.isEmpty
+        ? null
+        : PlayerChapterButton(
+            chapters: widget.chapters,
+            position: position,
+            enabled: _canSeek,
+            style: style,
+            onSelectChapter: _commitSeek,
+          );
+
+    Widget speedButton() => PlayerSpeedMenu(
+      rate: controller.rate,
+      enabled: widget.playbackEnabled,
+      style: style,
+      longPressSpeed: ref.watch(
+        settingsProvider.select((s) => s.longPressSpeed),
+      ),
+      onLongPressSpeedChanged: _changeLongPressSpeed,
+      onChanged: _changeRate,
+    );
+
+    Widget? displayModeButton() => switch (widget.onDisplayModeChanged) {
+      final onChanged? => PlayerDisplayModeMenu(
+        mode: widget.displayMode,
+        enabled: widget.playbackEnabled,
+        style: style,
+        onChanged: (mode) {
+          _reveal();
+          onChanged(mode);
+        },
+      ),
+      null => null,
+    };
+
     List<Widget> trailingTools() => [
+      ?chaptersButton(),
       episodeButton(menu: true),
+      speedButton(),
+      ?displayModeButton(),
       ...widget.trackActions,
       ?screenshotButton(),
       ?fullscreenButton(),
     ];
+
+    Widget trailingToolsBar(List<Widget> children) => Expanded(
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(mainAxisSize: MainAxisSize.min, children: children),
+        ),
+      ),
+    );
 
     switch (style) {
       case PlayerControlStyle.classic:
@@ -784,8 +893,8 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                         const SizedBox(width: 16),
                         Text(time, style: timeStyle),
                       ],
-                      const Spacer(),
-                      ...trailingTools(),
+                      const SizedBox(width: 8),
+                      trailingToolsBar(trailingTools()),
                     ],
                   ),
                 ],
@@ -898,15 +1007,20 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                       muteButton(),
                       if (!narrow) volumeSlider(width: 76),
                       episodeButton(),
-                      const Spacer(),
-                      episodeButton(menu: true),
-                      ...widget.trackActions,
-                      _CinemaMoreMenu(
-                        style: style,
-                        subtitleStyleAvailable: widget.subtitleStyleAvailable,
-                        onScreenshot: widget.onScreenshot,
-                      ),
-                      ?fullscreenButton(),
+                      const SizedBox(width: 8),
+                      trailingToolsBar([
+                        ?chaptersButton(),
+                        episodeButton(menu: true),
+                        speedButton(),
+                        ?displayModeButton(),
+                        ...widget.trackActions,
+                        _CinemaMoreMenu(
+                          style: style,
+                          subtitleStyleAvailable: widget.subtitleStyleAvailable,
+                          onScreenshot: widget.onScreenshot,
+                        ),
+                        ?fullscreenButton(),
+                      ]),
                     ],
                   ),
                 ],
@@ -945,8 +1059,8 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                             playPauseButton(),
                             episodeButton(),
                             muteButton(),
-                            const Spacer(),
-                            ...trailingTools(),
+                            const SizedBox(width: 8),
+                            trailingToolsBar(trailingTools()),
                           ],
                         ),
                       ],

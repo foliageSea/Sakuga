@@ -406,5 +406,40 @@
   "playerStyleSplitIsland": "Split island",
   "moreControls": "More controls",
   "seekBackward": "Seek backward",
-  "seekForward": "Seek forward"
+  "seekForward": "Seek forward",
+  "playerStats": "Playback stats",
+  "playerStatsPlayMethod": "Play method",
+  "playerStatsDirectPlay": "Direct Play",
+  "playerStatsDirectStream": "Direct Stream",
+  "playerStatsTranscode": "Transcode",
+  "playerStatsVideo": "Video",
+  "playerStatsAudio": "Audio",
+  "playerStatsDecoder": "Decoder",
+  "playerStatsSoftwareDecode": "Software",
+  "playerStatsDroppedFrames": "Dropped",
+  "playerStatsNetwork": "Buffer",
+  "playerStatsShaders": "Shaders",
+  "playerStatsShadersNone": "Off",
+  "chapters": "Chapters",
+  "chapterNumber": "Chapter {number}",
+  "@chapterNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "playbackSpeed": "Playback speed",
+  "playbackSpeedNormal": "Normal",
+  "longPressSpeed": "Long-press speed",
+  "videoDisplayMode": "Aspect ratio & zoom",
+  "videoDisplayFit": "Fit",
+  "videoDisplayFitSubtitle": "Original aspect ratio",
+  "videoDisplayCover": "Fill (crop)",
+  "videoDisplayCoverSubtitle": "Zoom to fill screen",
+  "videoDisplayStretch": "Stretch",
+  "videoDisplayStretchSubtitle": "Stretch to fill screen",
+  "videoDisplayRatio16x9": "16:9",
+  "videoDisplayRatio4x3": "4:3",
+  "videoDisplayRatio21x9": "21:9"
 }
