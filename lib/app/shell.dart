@@ -11,6 +11,9 @@ import '../core/settings/settings.dart';
 import '../core/window/desktop_window.dart';
 import '../data/media_server/media_server_factory.dart';
 import '../features/detail/detail_page.dart';
+import '../features/downloads/download_manager.dart';
+import '../features/downloads/download_platform.dart';
+import '../features/downloads/offline_progress_sync.dart';
 import '../features/home/home_providers.dart';
 import '../features/library/library_providers.dart';
 import '../features/library/library_server_picker.dart';
@@ -63,12 +66,28 @@ class AppShell extends ConsumerWidget {
         : null;
     final overArtworkTheme = ref.watch(appThemesProvider).dark;
     final l = context.l10n;
-    final labels = [l.home, l.library, l.settings];
-    const icons = [
+    final showDownloads = isOfflineDownloadsSupported;
+    final activeDownloadCount =
+        showDownloads ? ref.watch(activeDownloadCountProvider) : 0;
+    if (showDownloads) {
+      // Keep offline progress sync alive while the shell is mounted.
+      ref.watch(offlineProgressSyncProvider);
+    }
+    final isOffline = showDownloads &&
+        ref.watch(downloadNetworkTypeProvider) == DownloadNetworkType.none;
+    final labels = [
+      l.home,
+      l.library,
+      if (showDownloads) l.downloads,
+      l.settings,
+    ];
+    final icons = [
       FLucideIcons.house,
       FLucideIcons.film,
+      if (showDownloads) FLucideIcons.download,
       FLucideIcons.settings2,
     ];
+    final downloadsBranchIndex = showDownloads ? 2 : -1;
     return ListenableBuilder(
       listenable: window,
       builder: (context, _) => LayoutBuilder(
@@ -99,7 +118,18 @@ class AppShell extends ConsumerWidget {
                   selectedLabelColor: colors.primary,
                   tabs: [
                     for (var i = 0; i < labels.length; i++)
-                      GlassTab(icon: Icon(icons[i]), label: labels[i]),
+                      GlassTab(
+                        icon: i == downloadsBranchIndex &&
+                                activeDownloadCount > 0
+                            ? _TabBadgeIcon(
+                                icon: icons[i],
+                                count: activeDownloadCount,
+                                color: colors.primary,
+                                foreground: colors.primaryForeground,
+                              )
+                            : Icon(icons[i]),
+                        label: labels[i],
+                      ),
                   ],
                 )
               : null;
@@ -396,12 +426,30 @@ class AppShell extends ConsumerWidget {
                                             icon: compact
                                                 ? Expanded(
                                                     child: Center(
-                                                      child: Icon(
-                                                        icons[i],
-                                                        semanticLabel:
-                                                            labels[i],
-                                                      ),
+                                                      child: i == downloadsBranchIndex &&
+                                                              activeDownloadCount > 0
+                                                          ? _TabBadgeIcon(
+                                                              icon: icons[i],
+                                                              count: activeDownloadCount,
+                                                              color: colors.primary,
+                                                              foreground:
+                                                                  colors.primaryForeground,
+                                                            )
+                                                          : Icon(
+                                                              icons[i],
+                                                              semanticLabel:
+                                                                  labels[i],
+                                                            ),
                                                     ),
+                                                  )
+                                                : i == downloadsBranchIndex &&
+                                                      activeDownloadCount > 0
+                                                ? _TabBadgeIcon(
+                                                    icon: icons[i],
+                                                    count: activeDownloadCount,
+                                                    color: colors.primary,
+                                                    foreground:
+                                                        colors.primaryForeground,
                                                   )
                                                 : Icon(icons[i]),
                                             label: compact
@@ -503,7 +551,27 @@ class AppShell extends ConsumerWidget {
                                                 library: true,
                                               )
                                             : null,
-                                        child: shell,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            shell,
+                                            if (isOffline &&
+                                                downloadsBranchIndex >= 0 &&
+                                                shell.currentIndex !=
+                                                    downloadsBranchIndex)
+                                              Positioned(
+                                                top: overlayHeader ? 56 : 8,
+                                                left: 16,
+                                                right: 16,
+                                                child: _OfflineStatusBanner(
+                                                  onGoDownloads: () =>
+                                                      shell.goBranch(
+                                                        downloadsBranchIndex,
+                                                      ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1075,6 +1143,94 @@ class _MacWindowButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TabBadgeIcon extends StatelessWidget {
+  const _TabBadgeIcon({
+    required this.icon,
+    required this.count,
+    required this.color,
+    required this.foreground,
+  });
+
+  final IconData icon;
+  final int count;
+  final Color color;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Icon(icon),
+      Positioned(
+        top: -4,
+        right: -8,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            count > 99 ? '99+' : '$count',
+            style: TextStyle(
+              color: foreground,
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _OfflineStatusBanner extends StatelessWidget {
+  const _OfflineStatusBanner({required this.onGoDownloads});
+
+  final VoidCallback onGoDownloads;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = context.theme;
+    final colors = theme.colors;
+    return Container(
+      key: const ValueKey('offline-status-banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.card.withValues(alpha: 0.94),
+        borderRadius: theme.style.borderRadius.md,
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(FLucideIcons.wifiOff, size: 15, color: colors.mutedForeground),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              l.downloadOfflineBanner,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.typography.body.xs,
+            ),
+          ),
+          const SizedBox(width: 8),
+          FButton(
+            size: .sm,
+            variant: .outline,
+            mainAxisSize: MainAxisSize.min,
+            onPress: onGoDownloads,
+            child: Text(l.downloadGoToDownloads),
+          ),
+        ],
       ),
     );
   }

@@ -1342,4 +1342,200 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get videoDisplayRatio21x9 => '21:9';
+
+  @override
+  String get downloadAction => 'Download';
+
+  @override
+  String get downloadCached => 'Downloaded';
+
+  @override
+  String get downloadBatch => 'Batch download';
+
+  @override
+  String get downloadSeason => 'Download season';
+
+  @override
+  String get downloadEpisodesTitle => 'Download episodes';
+
+  @override
+  String get downloadSelectAll => 'Select season';
+
+  @override
+  String get downloadSelectUnwatched => 'Select unwatched';
+
+  @override
+  String get downloadClearSelection => 'Clear';
+
+  @override
+  String get downloadQualityLabel => 'Quality & stream';
+
+  @override
+  String get downloadQualityOriginal => 'Original direct';
+
+  @override
+  String get downloadQualityOriginalDesc =>
+      'Keep all original audio & subtitle tracks';
+
+  @override
+  String downloadQualityTranscodeDesc(String bitrate) {
+    return 'Progressive MP4 transcode · $bitrate';
+  }
+
+  @override
+  String get downloadServerOriginalOnly =>
+      'This server supports original direct caching only';
+
+  @override
+  String downloadEstimatedSummary(int count, String size) {
+    return '$count selected · ~$size';
+  }
+
+  @override
+  String downloadStorageAvailable(String size) {
+    return '$size free';
+  }
+
+  @override
+  String get downloadStorageInsufficient => 'Not enough free storage';
+
+  @override
+  String downloadStartCount(int count) {
+    return 'Download ($count)';
+  }
+
+  @override
+  String downloadQueuedToast(String quality) {
+    return 'Added to downloads · $quality';
+  }
+
+  @override
+  String get downloadTabCompleted => 'Downloaded';
+
+  @override
+  String get downloadTabQueue => 'Queue';
+
+  @override
+  String downloadUsedSpace(String size) {
+    return 'Used $size';
+  }
+
+  @override
+  String get downloadPauseAll => 'Pause all';
+
+  @override
+  String get downloadResumeAll => 'Resume all';
+
+  @override
+  String get downloadStatusQueued => 'Queued';
+
+  @override
+  String get downloadStatusPreparing => 'Preparing server transcode…';
+
+  @override
+  String get downloadStatusPaused => 'Paused';
+
+  @override
+  String get downloadStatusWaitingWifi => 'Waiting for Wi-Fi';
+
+  @override
+  String get downloadStatusFailed => 'Failed';
+
+  @override
+  String get downloadUseCellularTitle => 'On cellular network';
+
+  @override
+  String downloadUseCellularBody(String size) {
+    return 'This download will use about $size of mobile data. Continue?';
+  }
+
+  @override
+  String get downloadWaitForWifi => 'Wait for Wi-Fi';
+
+  @override
+  String get downloadUseCellularOnce => 'Download over cellular once';
+
+  @override
+  String get downloadManage => 'Manage';
+
+  @override
+  String get downloadDone => 'Done';
+
+  @override
+  String downloadDeleteSelected(String size) {
+    return 'Delete selected ($size)';
+  }
+
+  @override
+  String get downloadDeleteConfirmTitle => 'Delete downloads?';
+
+  @override
+  String downloadDeleteConfirmBody(int count, String size) {
+    return 'Delete $count downloaded items and free $size?';
+  }
+
+  @override
+  String get downloadDeleteWatched => 'Clean watched episodes';
+
+  @override
+  String get downloadClearAll => 'Clear all downloads';
+
+  @override
+  String get downloadClearAllConfirm =>
+      'Remove all offline downloads? This cannot be undone.';
+
+  @override
+  String get downloadOfflineBadge => 'Offline';
+
+  @override
+  String get downloadOfflineBanner =>
+      'Offline · Only downloaded items can be played';
+
+  @override
+  String get downloadGoToDownloads => 'Downloads';
+
+  @override
+  String downloadSyncPendingBanner(int count) {
+    return '$count offline progress updates pending sync';
+  }
+
+  @override
+  String get downloadSyncRetry => 'Sync now';
+
+  @override
+  String get downloadNextNotCached => 'Next episode is not downloaded.';
+
+  @override
+  String get downloadSettingsTitle => 'Offline Downloads';
+
+  @override
+  String get downloadDefaultQuality => 'Default quality';
+
+  @override
+  String get downloadWifiOnly => 'Wi-Fi only';
+
+  @override
+  String get downloadWifiOnlyHelp =>
+      'Automatically pause downloads on cellular networks';
+
+  @override
+  String get downloadMaxConcurrent => 'Concurrent downloads';
+
+  @override
+  String get downloadAutoClean => 'Auto-clean after watching';
+
+  @override
+  String get downloadAutoCleanOff => 'Off';
+
+  @override
+  String get downloadAutoCleanAfterWatched => 'Delete when watched';
+
+  @override
+  String get downloadAutoCleanKeepLatest3 =>
+      'Keep latest 3 episodes per series';
+
+  @override
+  String downloadCachedCount(int count) {
+    return '$count downloaded';
+  }
 }

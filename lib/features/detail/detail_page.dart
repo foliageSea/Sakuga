@@ -16,7 +16,12 @@ import '../../shared/localization.dart';
 import '../../shared/media_preview_card.dart';
 import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
+import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import '../downloads/download_config_sheet.dart';
+import '../downloads/download_manager.dart';
+import '../downloads/download_models.dart';
+import '../downloads/download_platform.dart';
 import '../library/library_providers.dart';
 import '../player/player_route.dart';
 import 'detail_providers.dart';
@@ -632,6 +637,7 @@ class _Hero extends StatelessWidget {
         : item.type == MediaType.movie
         ? FButton(
             key: const ValueKey('detail-play'),
+            builder: responsiveButtonContent,
             size: .lg,
             prefix: const Icon(FLucideIcons.play),
             onPress: pending
@@ -642,6 +648,8 @@ class _Hero extends StatelessWidget {
                       (item.playbackPosition ?? Duration.zero) > Duration.zero
                   ? context.l10n.continueWatching
                   : context.l10n.playPlayback,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           )
         : null;
@@ -712,7 +720,34 @@ class _Hero extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           MediaMetaRow(item: item, center: true),
-          if (playButton != null) ...[const SizedBox(height: 18), playButton],
+          if (playButton != null) ...[
+            const SizedBox(height: 18),
+            if (isOfflineDownloadsSupported && !pending && userId != null)
+              Row(
+                children: [
+                  Expanded(child: playButton),
+                  const SizedBox(width: 8),
+                  if (item.type == MediaType.movie)
+                    _MovieDownloadButton(
+                      server: client.server,
+                      userId: userId!,
+                      item: item,
+                    )
+                  else if (seriesDetail)
+                    _SeriesDownloadButton(
+                      server: client.server,
+                      userId: userId!,
+                      seriesId: item.isSeries
+                          ? item.id
+                          : seriesId ?? item.seriesId ?? fallbackItem?.seriesId,
+                      seasonId: item.isSeries ? seasonId : item.id,
+                      title: detailItemTitle(context, item),
+                    ),
+                ],
+              )
+            else
+              playButton,
+          ],
           if (overview.isNotEmpty) ...[
             const SizedBox(height: 14),
             _Overview(text: overview, maxLines: 2),
@@ -776,6 +811,37 @@ class _Hero extends StatelessWidget {
                             _Overview(text: overview, maxLines: 3, wide: true),
                           ],
                         ];
+                        final actionRow = playButton == null
+                            ? null
+                            : isOfflineDownloadsSupported &&
+                                  !pending &&
+                                  userId != null
+                            ? Row(
+                                children: [
+                                  Expanded(child: playButton),
+                                  const SizedBox(width: 8),
+                                  if (item.type == MediaType.movie)
+                                    _MovieDownloadButton(
+                                      server: client.server,
+                                      userId: userId!,
+                                      item: item,
+                                    )
+                                  else if (seriesDetail)
+                                    _SeriesDownloadButton(
+                                      server: client.server,
+                                      userId: userId!,
+                                      seriesId: item.isSeries
+                                          ? item.id
+                                          : seriesId ??
+                                              item.seriesId ??
+                                              fallbackItem?.seriesId,
+                                      seasonId:
+                                          item.isSeries ? seasonId : item.id,
+                                      title: detailItemTitle(context, item),
+                                    ),
+                                ],
+                              )
+                            : playButton;
                         if (constraints.maxWidth < 720) {
                           return Column(
                             mainAxisSize: MainAxisSize.min,
@@ -789,7 +855,7 @@ class _Hero extends StatelessWidget {
                                 constraints: const BoxConstraints(
                                   maxWidth: 360,
                                 ),
-                                child: playButton,
+                                child: actionRow,
                               ),
                             ],
                           );
@@ -808,7 +874,7 @@ class _Hero extends StatelessWidget {
                                     child: title,
                                   ),
                                   const SizedBox(height: 20),
-                                  ?playButton,
+                                  ?actionRow,
                                 ],
                               ),
                             ),
@@ -1580,6 +1646,7 @@ class _EpisodesState extends ConsumerState<_Episodes> {
               color: theme.colors.mutedForeground,
             ),
           );
+    final server = ref.watch(activeServerProvider);
     final header = Padding(
       padding: EdgeInsets.only(top: mobile ? 28 : 24, bottom: 12),
       child: Row(
@@ -1592,6 +1659,24 @@ class _EpisodesState extends ConsumerState<_Episodes> {
               children: [_SectionTitle(l.episodes), ?count],
             ),
           ),
+          if (isOfflineDownloadsSupported && hasEpisodes && server != null)
+            FButton(
+              key: const ValueKey('detail-episodes-batch-download'),
+              variant: .ghost,
+              size: .sm,
+              mainAxisSize: MainAxisSize.min,
+              prefix: const Icon(FLucideIcons.download, size: 15),
+              onPress: () => showDownloadConfigSheet(
+                context: context,
+                server: server,
+                userId: widget.userId,
+                title: values.first.seriesName ?? l.episodes,
+                items: values,
+                seriesId: widget.seriesId,
+                seasonId: widget.seasonId,
+              ),
+              child: Text(l.downloadBatch),
+            ),
           if (!mobile && hasEpisodes) ...[
             FButton.icon(
               key: const ValueKey('detail-episodes-prev'),
@@ -1640,6 +1725,10 @@ class _EpisodesState extends ConsumerState<_Episodes> {
                     child: _EpisodeCard(
                       item: episode,
                       next: episode.id == nextId,
+                      server: server,
+                      userId: widget.userId,
+                      seriesId: widget.seriesId,
+                      seasonId: widget.seasonId,
                     ),
                   ),
                 ],
@@ -1665,10 +1754,21 @@ class _EpisodesState extends ConsumerState<_Episodes> {
 }
 
 class _EpisodeCard extends StatelessWidget {
-  const _EpisodeCard({required this.item, this.next = false});
+  const _EpisodeCard({
+    required this.item,
+    this.next = false,
+    this.server,
+    this.userId,
+    this.seriesId,
+    this.seasonId,
+  });
 
   final MediaItem item;
   final bool next;
+  final ServerProfile? server;
+  final String? userId;
+  final String? seriesId;
+  final String? seasonId;
 
   @override
   Widget build(BuildContext context) {
@@ -1681,12 +1781,156 @@ class _EpisodeCard extends StatelessWidget {
           : context.l10n.episodeTitle(number, item.name),
       playOnTap: true,
       highlighted: next,
+      posterAction: isOfflineDownloadsSupported &&
+              server != null &&
+              userId != null
+          ? EpisodeDownloadBadge(
+              server: server!,
+              userId: userId!,
+              item: item,
+              seriesId: seriesId,
+              seasonId: seasonId,
+            )
+          : null,
       titleKey: ValueKey('detail-episode-title-${item.id}'),
       overviewKey: ValueKey('detail-episode-overview-${item.id}'),
       durationKey: ValueKey('detail-episode-duration-${item.id}'),
       playedKey: ValueKey('detail-episode-played-${item.id}'),
       highlightKey: ValueKey('detail-episode-next-${item.id}'),
       onTap: () => context.push(playerLocation(item.id)),
+    );
+  }
+}
+
+class _MovieDownloadButton extends ConsumerWidget {
+  const _MovieDownloadButton({
+    required this.server,
+    required this.userId,
+    required this.item,
+  });
+
+  final ServerProfile server;
+  final String userId;
+  final MediaItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final record = ref.watch(
+      downloadManagerProvider.select(
+        (s) => s.findByItemId(
+          item.id,
+          serverId: server.id,
+          userId: userId,
+        ),
+      ),
+    );
+    final status = record?.status;
+    final icon = switch (status) {
+      DownloadStatus.completed => const Icon(FLucideIcons.circleCheck),
+      DownloadStatus.downloading ||
+      DownloadStatus.preparing ||
+      DownloadStatus.queued => const SizedBox(
+        width: 16,
+        height: 16,
+        child: FCircularProgress(),
+      ),
+      DownloadStatus.failed => const Icon(FLucideIcons.circleAlert),
+      _ => const Icon(FLucideIcons.download),
+    };
+    return FButton.icon(
+      key: const ValueKey('detail-movie-download'),
+      variant: .outline,
+      style: detailOutlineButtonStyle(context),
+      size: .lg,
+      semanticsLabel: status == DownloadStatus.completed
+          ? l.downloadCached
+          : l.downloadAction,
+      onPress: () {
+        if (record == null || status == DownloadStatus.failed) {
+          showDownloadConfigSheet(
+            context: context,
+            server: server,
+            userId: userId,
+            title: item.name,
+            items: [item],
+          );
+        } else if (status == DownloadStatus.completed) {
+          context.go('/downloads');
+        } else if (status != null && status.isActive) {
+          ref.read(downloadManagerProvider.notifier).pauseTask(record.id);
+        } else {
+          ref.read(downloadManagerProvider.notifier).resumeTask(record.id);
+        }
+      },
+      child: icon,
+    );
+  }
+}
+
+class _SeriesDownloadButton extends ConsumerStatefulWidget {
+  const _SeriesDownloadButton({
+    required this.server,
+    required this.userId,
+    required this.seriesId,
+    required this.seasonId,
+    required this.title,
+  });
+
+  final ServerProfile server;
+  final String userId;
+  final String? seriesId;
+  final String? seasonId;
+  final String title;
+
+  @override
+  ConsumerState<_SeriesDownloadButton> createState() =>
+      _SeriesDownloadButtonState();
+}
+
+class _SeriesDownloadButtonState extends ConsumerState<_SeriesDownloadButton> {
+  bool _loading = false;
+
+  Future<void> _openSheet() async {
+    final seriesId = widget.seriesId;
+    if (_loading || seriesId == null) return;
+    setState(() => _loading = true);
+    try {
+      final query = (
+        userId: widget.userId,
+        seriesId: seriesId,
+        seasonId: widget.seasonId,
+      );
+      final episodes = await ref.read(seriesEpisodesProvider(query).future);
+      if (!mounted || episodes.isEmpty) return;
+      await showDownloadConfigSheet(
+        context: context,
+        server: widget.server,
+        userId: widget.userId,
+        title: widget.title,
+        items: episodes,
+        seriesId: seriesId,
+        seasonId: widget.seasonId,
+      );
+    } catch (_) {
+      // Ignore transient load error; episodes section displays error state.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FButton.icon(
+      key: const ValueKey('detail-series-download'),
+      variant: .outline,
+      style: detailOutlineButtonStyle(context),
+      size: .lg,
+      semanticsLabel: context.l10n.downloadSeason,
+      onPress: _loading ? null : _openSheet,
+      child: _loading
+          ? const SizedBox(width: 16, height: 16, child: FCircularProgress())
+          : const Icon(FLucideIcons.download),
     );
   }
 }

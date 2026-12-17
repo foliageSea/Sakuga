@@ -18,6 +18,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var originalScreenBrightness: Float? = null
     private var systemVolume: SystemVolume? = null
+    private var downloadBridge: DownloadPlatformBridge? = null
     private val imageGallery by lazy { ImageGallery(applicationContext) }
     private var pendingGallerySave: Pair<ByteArray, MethodChannel.Result>? = null
 
@@ -59,6 +60,8 @@ class MainActivity : FlutterActivity() {
         imageGallery.close()
         systemVolume?.close()
         systemVolume = null
+        downloadBridge?.close()
+        downloadBridge = null
         super.onDestroy()
     }
 
@@ -69,6 +72,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         systemVolume?.close()
         systemVolume = null
+        downloadBridge?.close()
+        downloadBridge = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -77,6 +82,8 @@ class MainActivity : FlutterActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         systemVolume?.close()
         systemVolume = SystemVolume(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        downloadBridge?.close()
+        downloadBridge = DownloadPlatformBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.foliage.sakuga/image_gallery",

@@ -2587,6 +2587,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'21:9'**
   String get videoDisplayRatio21x9;
+
+  /// No description provided for @downloadAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get downloadAction;
+
+  /// No description provided for @downloadCached.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get downloadCached;
+
+  /// No description provided for @downloadBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch download'**
+  String get downloadBatch;
+
+  /// No description provided for @downloadSeason.
+  ///
+  /// In en, this message translates to:
+  /// **'Download season'**
+  String get downloadSeason;
+
+  /// No description provided for @downloadEpisodesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download episodes'**
+  String get downloadEpisodesTitle;
+
+  /// No description provided for @downloadSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select season'**
+  String get downloadSelectAll;
+
+  /// No description provided for @downloadSelectUnwatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Select unwatched'**
+  String get downloadSelectUnwatched;
+
+  /// No description provided for @downloadClearSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get downloadClearSelection;
+
+  /// No description provided for @downloadQualityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality & stream'**
+  String get downloadQualityLabel;
+
+  /// No description provided for @downloadQualityOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original direct'**
+  String get downloadQualityOriginal;
+
+  /// No description provided for @downloadQualityOriginalDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep all original audio & subtitle tracks'**
+  String get downloadQualityOriginalDesc;
+
+  /// No description provided for @downloadQualityTranscodeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Progressive MP4 transcode · {bitrate}'**
+  String downloadQualityTranscodeDesc(String bitrate);
+
+  /// No description provided for @downloadServerOriginalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This server supports original direct caching only'**
+  String get downloadServerOriginalOnly;
+
+  /// No description provided for @downloadEstimatedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected · ~{size}'**
+  String downloadEstimatedSummary(int count, String size);
+
+  /// No description provided for @downloadStorageAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} free'**
+  String downloadStorageAvailable(String size);
+
+  /// No description provided for @downloadStorageInsufficient.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough free storage'**
+  String get downloadStorageInsufficient;
+
+  /// No description provided for @downloadStartCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Download ({count})'**
+  String downloadStartCount(int count);
+
+  /// No description provided for @downloadQueuedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to downloads · {quality}'**
+  String downloadQueuedToast(String quality);
+
+  /// No description provided for @downloadTabCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get downloadTabCompleted;
+
+  /// No description provided for @downloadTabQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get downloadTabQueue;
+
+  /// No description provided for @downloadUsedSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Used {size}'**
+  String downloadUsedSpace(String size);
+
+  /// No description provided for @downloadPauseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause all'**
+  String get downloadPauseAll;
+
+  /// No description provided for @downloadResumeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume all'**
+  String get downloadResumeAll;
+
+  /// No description provided for @downloadStatusQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get downloadStatusQueued;
+
+  /// No description provided for @downloadStatusPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing server transcode…'**
+  String get downloadStatusPreparing;
+
+  /// No description provided for @downloadStatusPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get downloadStatusPaused;
+
+  /// No description provided for @downloadStatusWaitingWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for Wi-Fi'**
+  String get downloadStatusWaitingWifi;
+
+  /// No description provided for @downloadStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get downloadStatusFailed;
+
+  /// No description provided for @downloadUseCellularTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'On cellular network'**
+  String get downloadUseCellularTitle;
+
+  /// No description provided for @downloadUseCellularBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This download will use about {size} of mobile data. Continue?'**
+  String downloadUseCellularBody(String size);
+
+  /// No description provided for @downloadWaitForWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for Wi-Fi'**
+  String get downloadWaitForWifi;
+
+  /// No description provided for @downloadUseCellularOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Download over cellular once'**
+  String get downloadUseCellularOnce;
+
+  /// No description provided for @downloadManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get downloadManage;
+
+  /// No description provided for @downloadDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get downloadDone;
+
+  /// No description provided for @downloadDeleteSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected ({size})'**
+  String downloadDeleteSelected(String size);
+
+  /// No description provided for @downloadDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete downloads?'**
+  String get downloadDeleteConfirmTitle;
+
+  /// No description provided for @downloadDeleteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {count} downloaded items and free {size}?'**
+  String downloadDeleteConfirmBody(int count, String size);
+
+  /// No description provided for @downloadDeleteWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean watched episodes'**
+  String get downloadDeleteWatched;
+
+  /// No description provided for @downloadClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all downloads'**
+  String get downloadClearAll;
+
+  /// No description provided for @downloadClearAllConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all offline downloads? This cannot be undone.'**
+  String get downloadClearAllConfirm;
+
+  /// No description provided for @downloadOfflineBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get downloadOfflineBadge;
+
+  /// No description provided for @downloadOfflineBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · Only downloaded items can be played'**
+  String get downloadOfflineBanner;
+
+  /// No description provided for @downloadGoToDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get downloadGoToDownloads;
+
+  /// No description provided for @downloadSyncPendingBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} offline progress updates pending sync'**
+  String downloadSyncPendingBanner(int count);
+
+  /// No description provided for @downloadSyncRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get downloadSyncRetry;
+
+  /// No description provided for @downloadNextNotCached.
+  ///
+  /// In en, this message translates to:
+  /// **'Next episode is not downloaded.'**
+  String get downloadNextNotCached;
+
+  /// No description provided for @downloadSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline Downloads'**
+  String get downloadSettingsTitle;
+
+  /// No description provided for @downloadDefaultQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Default quality'**
+  String get downloadDefaultQuality;
+
+  /// No description provided for @downloadWifiOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi only'**
+  String get downloadWifiOnly;
+
+  /// No description provided for @downloadWifiOnlyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically pause downloads on cellular networks'**
+  String get downloadWifiOnlyHelp;
+
+  /// No description provided for @downloadMaxConcurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Concurrent downloads'**
+  String get downloadMaxConcurrent;
+
+  /// No description provided for @downloadAutoClean.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-clean after watching'**
+  String get downloadAutoClean;
+
+  /// No description provided for @downloadAutoCleanOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get downloadAutoCleanOff;
+
+  /// No description provided for @downloadAutoCleanAfterWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete when watched'**
+  String get downloadAutoCleanAfterWatched;
+
+  /// No description provided for @downloadAutoCleanKeepLatest3.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep latest 3 episodes per series'**
+  String get downloadAutoCleanKeepLatest3;
+
+  /// No description provided for @downloadCachedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} downloaded'**
+  String downloadCachedCount(int count);
 }
 
 class _AppLocalizationsDelegate
