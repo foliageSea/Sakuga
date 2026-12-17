@@ -39,6 +39,10 @@ class AppSettings {
     this.seekForwardSeconds = 5,
     this.playbackBufferMiB = 32,
     this.longPressSpeed = 2,
+    this.downloadQuality = '720p',
+    this.downloadWifiOnly = true,
+    this.downloadMaxConcurrent = 2,
+    this.downloadAutoClean = 'off',
   }) : assert(radiusScale >= 0 && radiusScale <= 2),
        assert(fontScale >= 0.8 && fontScale <= 1.2),
        assert(subtitleFontSize >= 16 && subtitleFontSize <= 64),
@@ -47,7 +51,8 @@ class AppSettings {
        assert(subtitleShadowStrength >= 0 && subtitleShadowStrength <= 1),
        assert(seekBackwardSeconds >= 1 && seekBackwardSeconds <= 600),
        assert(seekForwardSeconds >= 1 && seekForwardSeconds <= 600),
-       assert(longPressSpeed == 2 || longPressSpeed == 3);
+       assert(longPressSpeed == 2 || longPressSpeed == 3),
+       assert(downloadMaxConcurrent >= 1 && downloadMaxConcurrent <= 3);
   final ThemeMode themeMode;
   final String language;
   final bool compactSidebar;
@@ -70,6 +75,10 @@ class AppSettings {
   /// Default temporary playback speed for mobile long-press, one of
   /// [longPressSpeedPresets].
   final double longPressSpeed;
+  final String downloadQuality;
+  final bool downloadWifiOnly;
+  final int downloadMaxConcurrent;
+  final String downloadAutoClean;
   Locale? get locale => language == 'system' ? null : Locale(language);
   AppSettings copyWith({
     ThemeMode? themeMode,
@@ -89,6 +98,10 @@ class AppSettings {
     int? seekForwardSeconds,
     int? playbackBufferMiB,
     double? longPressSpeed,
+    String? downloadQuality,
+    bool? downloadWifiOnly,
+    int? downloadMaxConcurrent,
+    String? downloadAutoClean,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
@@ -110,6 +123,10 @@ class AppSettings {
     seekForwardSeconds: seekForwardSeconds ?? this.seekForwardSeconds,
     playbackBufferMiB: playbackBufferMiB ?? this.playbackBufferMiB,
     longPressSpeed: longPressSpeed ?? this.longPressSpeed,
+    downloadQuality: downloadQuality ?? this.downloadQuality,
+    downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
+    downloadMaxConcurrent: downloadMaxConcurrent ?? this.downloadMaxConcurrent,
+    downloadAutoClean: downloadAutoClean ?? this.downloadAutoClean,
   );
   Map<String, Object> toJson() => {
     'theme': themeMode.name,
@@ -129,6 +146,10 @@ class AppSettings {
     'seekForwardSeconds': seekForwardSeconds,
     'playbackBufferMiB': playbackBufferMiB,
     'longPressSpeed': longPressSpeed,
+    'downloadQuality': downloadQuality,
+    'downloadWifiOnly': downloadWifiOnly,
+    'downloadMaxConcurrent': downloadMaxConcurrent,
+    'downloadAutoClean': downloadAutoClean,
   };
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
     themeMode: ThemeMode.values.firstWhere(
@@ -199,6 +220,21 @@ class AppSettings {
         value.toDouble(),
       _ => longPressSpeedPresets.first,
     },
+    downloadQuality:
+        ['original', '1080p', '720p', '480p'].contains(json['downloadQuality'])
+        ? json['downloadQuality'] as String
+        : '720p',
+    downloadWifiOnly: json['downloadWifiOnly'] != false,
+    downloadMaxConcurrent: switch (json['downloadMaxConcurrent']) {
+      int value when value >= 1 && value <= 3 => value,
+      _ => 2,
+    },
+    downloadAutoClean:
+        ['off', 'afterWatched', 'keepLatest3'].contains(
+          json['downloadAutoClean'],
+        )
+        ? json['downloadAutoClean'] as String
+        : 'off',
   );
 }
 

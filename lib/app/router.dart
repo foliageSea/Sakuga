@@ -6,6 +6,8 @@ import 'package:forui/forui.dart';
 
 import '../data/gateway/gateway_auth.dart';
 import '../features/detail/detail_page.dart';
+import '../features/downloads/download_platform.dart';
+import '../features/downloads/downloads_page.dart';
 import '../features/home/home_page.dart';
 import '../features/library/library_page.dart';
 import '../features/player/player_entry.dart';
@@ -41,6 +43,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         navigatorContainerBuilder: animatedBranchContainer,
         builder: (context, state, shell) => AppShell(
           shell: shell,
+          backLocation: state.fullPath == '/downloads/series/:seriesId'
+              ? '/downloads'
+              : null,
           isHomeRoute: state.fullPath == '/home',
           isLibraryRootRoute: state.fullPath == '/library',
           detailBackgroundSpec: _detailBackgroundSpec(state),
@@ -80,6 +85,25 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
+          if (isOfflineDownloadsSupported)
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/downloads',
+                  builder: (_, _) => const DownloadsPage(),
+                  routes: [
+                    GoRoute(
+                      path: 'series/:seriesId',
+                      builder: (_, state) => OfflineSeriesDetailPage(
+                        seriesId: Uri.decodeComponent(
+                          state.pathParameters['seriesId'] ?? '',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           StatefulShellBranch(
             routes: [
               GoRoute(

@@ -5,7 +5,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
 
-typedef SavedPlaybackProgress = ({int positionTicks, DateTime? lastPlayedAt});
+typedef SavedPlaybackProgress = ({
+  int positionTicks,
+  DateTime? lastPlayedAt,
+});
+
+class PendingProgressSyncEntry {
+  const PendingProgressSyncEntry({
+    required this.serverId,
+    required this.userId,
+    required this.itemId,
+    required this.positionTicks,
+    required this.played,
+    required this.updatedAt,
+  });
+
+  final String serverId;
+  final String userId;
+  final String itemId;
+  final int positionTicks;
+  final bool played;
+  final DateTime updatedAt;
+}
 
 abstract interface class PlaybackProgressRepository {
   Future<int?> load({
@@ -29,9 +50,20 @@ abstract interface class PlaybackProgressRepository {
     required String userId,
     required String itemId,
     required int positionTicks,
+    bool played = false,
+    bool pendingSync = false,
   });
 
   Future<void> clearIfMatches({
+    required String serverId,
+    required String userId,
+    required String itemId,
+    required int positionTicks,
+  });
+
+  Future<List<PendingProgressSyncEntry>> loadPendingSync();
+
+  Future<void> markSyncedIfMatches({
     required String serverId,
     required String userId,
     required String itemId,
@@ -87,10 +119,21 @@ class PreferencesPlaybackProgressRepository
     required String userId,
     required String itemId,
     required int positionTicks,
-  }) => preferences.setString(
-    _key(serverId, userId, itemId),
-    '$positionTicks:${DateTime.now().microsecondsSinceEpoch}',
-  );
+    bool played = false,
+    bool pendingSync = false,
+  }) async {
+    final micros = DateTime.now().microsecondsSinceEpoch;
+    await preferences.setString(
+      _key(serverId, userId, itemId),
+      '$positionTicks:$micros',
+    );
+    if (pendingSync) {
+      await preferences.setString(
+        _syncKey(serverId, userId, itemId),
+        '$positionTicks:$micros:${played ? 1 : 0}',
+      );
+    }
+  }
 
   @override
   Future<void> clearIfMatches({
@@ -103,6 +146,61 @@ class PreferencesPlaybackProgressRepository
     final values = await preferences.getAll(allowList: {key});
     if (_decode(values[key])?.positionTicks == positionTicks) {
       await preferences.remove(key);
+    }
+    await markSyncedIfMatches(
+      serverId: serverId,
+      userId: userId,
+      itemId: itemId,
+      positionTicks: positionTicks,
+    );
+  }
+
+  @override
+  Future<List<PendingProgressSyncEntry>> loadPendingSync() async {
+    final values = await preferences.getAll();
+    final results = <PendingProgressSyncEntry>[];
+    for (final entry in values.entries) {
+      if (!entry.key.startsWith(_syncPrefix)) continue;
+      final rest = entry.key.substring(_syncPrefix.length);
+      final keyParts = rest.split('.');
+      if (keyParts.length != 3) continue;
+      final raw = entry.value;
+      if (raw is! String) continue;
+      final valParts = raw.split(':');
+      if (valParts.length < 3) continue;
+      final ticks = int.tryParse(valParts[0]);
+      final micros = int.tryParse(valParts[1]);
+      final played = valParts[2] == '1';
+      if (ticks == null || micros == null) continue;
+      results.add(
+        PendingProgressSyncEntry(
+          serverId: Uri.decodeComponent(keyParts[0]),
+          userId: Uri.decodeComponent(keyParts[1]),
+          itemId: Uri.decodeComponent(keyParts[2]),
+          positionTicks: ticks,
+          played: played,
+          updatedAt: DateTime.fromMicrosecondsSinceEpoch(micros, isUtc: true),
+        ),
+      );
+    }
+    return results;
+  }
+
+  @override
+  Future<void> markSyncedIfMatches({
+    required String serverId,
+    required String userId,
+    required String itemId,
+    required int positionTicks,
+  }) async {
+    final key = _syncKey(serverId, userId, itemId);
+    final values = await preferences.getAll(allowList: {key});
+    final raw = values[key];
+    if (raw is String) {
+      final ticks = int.tryParse(raw.split(':').first);
+      if (ticks == positionTicks) {
+        await preferences.remove(key);
+      }
     }
   }
 
@@ -129,6 +227,14 @@ class PreferencesPlaybackProgressRepository
       'sakuga.playback.v1.'
       '${Uri.encodeComponent(serverId)}.'
       '${Uri.encodeComponent(userId)}.';
+
+  static const _syncPrefix = 'sakuga.playback.sync.v1.';
+
+  static String _syncKey(String serverId, String userId, String itemId) =>
+      '$_syncPrefix'
+      '${Uri.encodeComponent(serverId)}.'
+      '${Uri.encodeComponent(userId)}.'
+      '${Uri.encodeComponent(itemId)}';
 }
 
 /// Web progress is authoritative at the gateway, independent of browser storage.
@@ -160,10 +266,23 @@ class _GatewayPlaybackProgressRepository implements PlaybackProgressRepository {
     required String userId,
     required String itemId,
     required int positionTicks,
+    bool played = false,
+    bool pendingSync = false,
   }) async {}
 
   @override
   Future<void> clearIfMatches({
+    required String serverId,
+    required String userId,
+    required String itemId,
+    required int positionTicks,
+  }) async {}
+
+  @override
+  Future<List<PendingProgressSyncEntry>> loadPendingSync() async => const [];
+
+  @override
+  Future<void> markSyncedIfMatches({
     required String serverId,
     required String userId,
     required String itemId,

@@ -17,6 +17,10 @@ import '../../../shared/localization.dart';
 import '../../../shared/responsive_button.dart';
 import '../../../shared/widgets.dart';
 import '../../detail/detail_providers.dart';
+import '../../downloads/download_manager.dart';
+import '../../downloads/download_models.dart';
+import '../../downloads/download_platform.dart';
+import '../../downloads/offline_progress_sync.dart';
 import '../../home/home_providers.dart';
 import '../../library/library_providers.dart';
 import 'player_assets.dart';
@@ -97,6 +101,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   MediaServerClient? _client;
   PlaybackSession? _playbackSession;
   PlayMethod? _playMethod;
+  bool _offlinePlayback = false;
+  DownloadRecord? _offlineRecord;
   bool _showStats = false;
   String? _serverId;
   String? _userId;
@@ -403,6 +409,94 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       if (itemId == null || itemId.isEmpty) {
         throw const FormatException('Missing media item');
       }
+
+      // Offline-first: play the local cached file directly when available.
+      if (isOfflineDownloadsSupported) {
+        final activeServer = ref.read(activeServerProvider);
+        final cached = ref.read(downloadManagerProvider).findCompleted(
+          itemId,
+          serverId: activeServer?.id,
+          userId: activeServer?.userId,
+        );
+        if (cached != null) {
+          final storage = ref.read(downloadStorageProvider);
+          final localMediaPath = await storage.resolveMediaPath(cached);
+          if (!mounted || generation != _openGeneration) return;
+          if (localMediaPath != null) {
+            final localSubs = <SubtitleSource>[];
+            for (final sub in cached.subtitles) {
+              final subPath = await storage.resolveSubtitlePath(cached, sub);
+              if (subPath != null) {
+                localSubs.add(
+                  SubtitleSource(
+                    url: Uri.file(subPath).toString(),
+                    title: sub.title,
+                    language: sub.language,
+                    index: sub.index,
+                    embedded: false,
+                  ),
+                );
+              }
+            }
+            if (!mounted || generation != _openGeneration) return;
+            final localTicks = await _loadLocalProgress(
+              serverId: cached.serverId,
+              userId: cached.userId,
+              itemId: itemId,
+            );
+            if (!mounted || generation != _openGeneration) return;
+            final startPosition = resumeAt ??
+                (localTicks != null
+                    ? Duration(microseconds: localTicks ~/ 10)
+                    : Duration.zero);
+            _offlinePlayback = true;
+            _offlineRecord = cached;
+            _client = null;
+            _playbackSession = null;
+            _playMethod = PlayMethod.directPlay;
+            _serverId = cached.serverId;
+            _userId = cached.userId;
+            _progressItemId = itemId;
+            _seriesId = cached.seriesId ?? cached.snapshot.seriesId;
+            _runtimeTicks = cached.snapshot.runtimeTicks;
+            _position = startPosition;
+            _initialPosition = startPosition;
+            _positionOffset = Duration.zero;
+            _pendingStartPosition =
+                startPosition > Duration.zero ? startPosition : null;
+            _fallbackStartSeekIssued = false;
+            _fileLoadedAt = null;
+            _completed = false;
+            _pendingSubtitles = localSubs;
+            _externalSubtitleLabel = context.l10n.externalSubtitle;
+            _subtitlesAttached = false;
+            _receivedPlayerPosition = false;
+            await _player.open(
+              Media(
+                Uri.file(localMediaPath).toString(),
+                start: _pendingStartPosition,
+              ),
+              play: true,
+            );
+            if (!mounted || generation != _openGeneration) return;
+            _subtitleMediaReadyGeneration = generation;
+            await _activateSubtitleSelection();
+            if (!mounted || generation != _openGeneration) return;
+            if (_player.state.duration > Duration.zero) {
+              _fileLoadedAt ??= DateTime.now();
+              await _onMediaLoaded(_player.state.duration, generation);
+            }
+            if (!mounted || generation != _openGeneration) return;
+            _syncSubtitleRendering();
+            tracked = true;
+            await _startTracking();
+            return;
+          }
+        }
+      }
+
+      _offlinePlayback = false;
+      _offlineRecord = null;
       final library = await ref.read(libraryViewsProvider.future);
       if (!mounted || generation != _openGeneration) return;
       final item = await library.client.item(library.userId, itemId);
@@ -568,6 +662,56 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final serverId = _serverId;
     final userId = _userId;
     final itemId = _progressItemId;
+    if (_offlinePlayback) {
+      if (!_tracking || serverId == null || userId == null || itemId == null) {
+        return Future.value();
+      }
+      final rawTicks = _positionTicks;
+      final runtime = _runtimeTicks ?? _durationToTicks(_player.state.duration);
+      final finished =
+          !failed &&
+          (_completed || (runtime > 0 && rawTicks >= (runtime * 0.98).round()));
+      final persistedTicks = finished ? 0 : rawTicks;
+      final localSave = _serializeLocal(() async {
+        if (failed && !_receivedPlayerPosition) return;
+        try {
+          await _progressRepository.save(
+            serverId: serverId,
+            userId: userId,
+            itemId: itemId,
+            positionTicks: persistedTicks,
+            played: finished,
+            pendingSync: true,
+          );
+          if (mounted) {
+            unawaited(
+              ref.read(offlineProgressSyncProvider.notifier).refreshPending(),
+            );
+          }
+        } catch (error, stackTrace) {
+          debugPrint(
+            'PLAYER_OFFLINE_PROGRESS_WRITE_ERROR ${_errorForLog(error)}\n$stackTrace',
+          );
+        }
+      });
+      if (!stopped) return localSave;
+      return _serializeSync(() async {
+        await localSave;
+        if (!mounted) return;
+        if (finished) {
+          unawaited(
+            ref.read(downloadManagerProvider.notifier).onItemWatched(
+              serverId: serverId,
+              userId: userId,
+              itemId: itemId,
+            ),
+          );
+        }
+        unawaited(
+          ref.read(offlineProgressSyncProvider.notifier).syncPending(),
+        );
+      });
+    }
     if (!_tracking ||
         client == null ||
         session == null ||
@@ -1106,13 +1250,43 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       ),
       title: item == null
           ? null
-          : Text(
-              _title(item),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.theme.typography.body.md.copyWith(
-                color: const Color(0xFFFFFFFF),
-              ),
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    _title(item),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.theme.typography.body.md.copyWith(
+                      color: const Color(0xFFFFFFFF),
+                    ),
+                  ),
+                ),
+                if (_offlinePlayback) ...[
+                  const SizedBox(width: 8),
+                  DecoratedBox(
+                    key: const ValueKey('player-offline-badge'),
+                    decoration: BoxDecoration(
+                      color: const Color(0x55FFFFFF),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        context.l10n.downloadOfflineBadge,
+                        style: context.theme.typography.body.xs.copyWith(
+                          color: const Color(0xFFFFFFFF),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
       actions: [
         PlayerSuperResolutionMenu(
@@ -1120,7 +1294,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           enabled: !_exiting && !_superResolution.switching,
           onChanged: _setSuperResolution,
         ),
-        if (_devMediaUrl.isEmpty &&
+        if (!_offlinePlayback &&
+            _devMediaUrl.isEmpty &&
             (ref.watch(activeServerProvider)?.type.supportsPlaybackQuality ??
                 true))
           ValueListenableBuilder<bool>(
@@ -1225,6 +1400,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   /// The item the route asked for, once the library session is available.
   MediaItem? get _item {
+    if (_offlinePlayback && _offlineRecord != null) {
+      return _offlineRecord!.snapshot.toMediaItem();
+    }
     final currentItemId = _currentItemId.value;
     if (currentItemId == null || currentItemId.isEmpty) return null;
     final userId = ref.watch(libraryViewsProvider).value?.userId;

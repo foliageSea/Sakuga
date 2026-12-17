@@ -10,6 +10,8 @@ import '../../../shared/localization.dart';
 import '../../../shared/media_widgets.dart';
 import '../../../shared/widgets.dart';
 import '../../detail/detail_providers.dart';
+import '../../downloads/download_manager.dart';
+import '../../downloads/download_platform.dart';
 
 Future<void> showPlayerEpisodeDrawer(
   BuildContext context, {
@@ -74,31 +76,62 @@ Future<void> showPlayerEpisodeDrawer(
                         seasonId: null as String?,
                       );
                       final episodes = ref.watch(seriesEpisodesProvider(query));
+                      final dlState = isOfflineDownloadsSupported
+                          ? ref.watch(downloadManagerProvider)
+                          : null;
+                      final offlineIds = dlState == null
+                          ? const <String>{}
+                          : {
+                              for (final r in dlState.completedRecords)
+                                r.itemId,
+                            };
+                      Widget buildList(List<MediaItem> values) => values.isEmpty
+                          ? Center(child: Text(context.l10n.noItems))
+                          : ValueListenableBuilder(
+                              valueListenable: itemId,
+                              builder: (context, currentId, _) =>
+                                  ValueListenableBuilder(
+                                    valueListenable: switching,
+                                    builder: (context, busy, _) =>
+                                        _EpisodeList(
+                                          key: ValueKey(currentId),
+                                          episodes: values,
+                                          currentId: currentId,
+                                          busy: busy,
+                                          cachedIds: offlineIds,
+                                        ),
+                                  ),
+                            );
                       return episodes.when(
                         loading: () => const Center(child: FCircularProgress()),
-                        error: (error, _) => SingleChildScrollView(
-                          child: ErrorNotice(
-                            error,
-                            onRetry: () =>
-                                ref.invalidate(seriesEpisodesProvider(query)),
-                          ),
-                        ),
-                        data: (values) => values.isEmpty
-                            ? Center(child: Text(context.l10n.noItems))
-                            : ValueListenableBuilder(
-                                valueListenable: itemId,
-                                builder: (context, currentId, _) =>
-                                    ValueListenableBuilder(
-                                      valueListenable: switching,
-                                      builder: (context, busy, _) =>
-                                          _EpisodeList(
-                                            key: ValueKey(currentId),
-                                            episodes: values,
-                                            currentId: currentId,
-                                            busy: busy,
-                                          ),
-                                    ),
-                              ),
+                        error: (error, _) {
+                          final localFallback = dlState == null
+                              ? const <MediaItem>[]
+                              : (dlState.completedRecords
+                                  .where(
+                                    (r) =>
+                                        (r.seriesId ?? r.snapshot.seriesId) ==
+                                        seriesId,
+                                  )
+                                  .toList()
+                                ..sort(
+                                  (a, b) => (a.snapshot.indexNumber ?? 0)
+                                      .compareTo(b.snapshot.indexNumber ?? 0),
+                                ))
+                                  .map((r) => r.snapshot.toMediaItem())
+                                  .toList();
+                          if (localFallback.isNotEmpty) {
+                            return buildList(localFallback);
+                          }
+                          return SingleChildScrollView(
+                            child: ErrorNotice(
+                              error,
+                              onRetry: () =>
+                                  ref.invalidate(seriesEpisodesProvider(query)),
+                            ),
+                          );
+                        },
+                        data: buildList,
                       );
                     },
                   ),
@@ -123,12 +156,14 @@ class _EpisodeList extends StatefulWidget {
     required this.episodes,
     required this.currentId,
     required this.busy,
+    this.cachedIds = const {},
     super.key,
   });
 
   final List<MediaItem> episodes;
   final String? currentId;
   final bool busy;
+  final Set<String> cachedIds;
 
   @override
   State<_EpisodeList> createState() => _EpisodeListState();
@@ -251,6 +286,12 @@ class _EpisodeListState extends State<_EpisodeList> {
                           FLucideIcons.play,
                           size: 16,
                           color: theme.colors.primary,
+                        )
+                      : widget.cachedIds.contains(episode.id)
+                      ? Icon(
+                          FLucideIcons.circleCheck,
+                          size: 15,
+                          color: theme.colors.mutedForeground,
                         )
                       : null,
                   onPress: widget.busy

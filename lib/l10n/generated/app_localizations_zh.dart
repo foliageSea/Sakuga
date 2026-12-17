@@ -1290,4 +1290,194 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoDisplayRatio21x9 => '21:9';
+
+  @override
+  String get downloadAction => '下载';
+
+  @override
+  String get downloadCached => '已缓存';
+
+  @override
+  String get downloadBatch => '批量下载';
+
+  @override
+  String get downloadSeason => '缓存本季';
+
+  @override
+  String get downloadEpisodesTitle => '缓存分集';
+
+  @override
+  String get downloadSelectAll => '全选本季';
+
+  @override
+  String get downloadSelectUnwatched => '全选未看';
+
+  @override
+  String get downloadClearSelection => '清空选择';
+
+  @override
+  String get downloadQualityLabel => '画质与流类型';
+
+  @override
+  String get downloadQualityOriginal => '原画直链';
+
+  @override
+  String get downloadQualityOriginalDesc => '保留全部原盘音轨与字幕';
+
+  @override
+  String downloadQualityTranscodeDesc(String bitrate) {
+    return '渐进式 MP4 转码流 · $bitrate';
+  }
+
+  @override
+  String get downloadServerOriginalOnly => '当前服务器仅支持原画直链缓存';
+
+  @override
+  String downloadEstimatedSummary(int count, String size) {
+    return '已选 $count 项 · 预估 $size';
+  }
+
+  @override
+  String downloadStorageAvailable(String size) {
+    return '设备可用 $size';
+  }
+
+  @override
+  String get downloadStorageInsufficient => '设备剩余空间不足';
+
+  @override
+  String downloadStartCount(int count) {
+    return '开始下载 ($count)';
+  }
+
+  @override
+  String downloadQueuedToast(String quality) {
+    return '已加入下载队列 · $quality';
+  }
+
+  @override
+  String get downloadTabCompleted => '已下载';
+
+  @override
+  String get downloadTabQueue => '下载中';
+
+  @override
+  String downloadUsedSpace(String size) {
+    return '已用 $size';
+  }
+
+  @override
+  String get downloadPauseAll => '全部暂停';
+
+  @override
+  String get downloadResumeAll => '全部继续';
+
+  @override
+  String get downloadStatusQueued => '等待中';
+
+  @override
+  String get downloadStatusPreparing => '服务器转码准备中…';
+
+  @override
+  String get downloadStatusPaused => '已暂停';
+
+  @override
+  String get downloadStatusWaitingWifi => '等待 Wi-Fi';
+
+  @override
+  String get downloadStatusFailed => '下载失败';
+
+  @override
+  String get downloadUseCellularTitle => '当前使用移动网络';
+
+  @override
+  String downloadUseCellularBody(String size) {
+    return '预计消耗约 $size 流量，是否继续下载？';
+  }
+
+  @override
+  String get downloadWaitForWifi => '等待 Wi-Fi 自动开始';
+
+  @override
+  String get downloadUseCellularOnce => '仅本次使用流量下载';
+
+  @override
+  String get downloadManage => '管理';
+
+  @override
+  String get downloadDone => '完成';
+
+  @override
+  String downloadDeleteSelected(String size) {
+    return '删除所选 ($size)';
+  }
+
+  @override
+  String get downloadDeleteConfirmTitle => '删除已下载内容？';
+
+  @override
+  String downloadDeleteConfirmBody(int count, String size) {
+    return '确定删除选中的 $count 项离线缓存并释放 $size 空间吗？';
+  }
+
+  @override
+  String get downloadDeleteWatched => '清理已看分集';
+
+  @override
+  String get downloadClearAll => '清空全部下载';
+
+  @override
+  String get downloadClearAllConfirm => '确定清空全部离线下载文件吗？此操作无法撤销。';
+
+  @override
+  String get downloadOfflineBadge => '离线';
+
+  @override
+  String get downloadOfflineBanner => '当前离线 · 仅可播放已缓存内容';
+
+  @override
+  String get downloadGoToDownloads => '前往下载';
+
+  @override
+  String downloadSyncPendingBanner(int count) {
+    return '$count 条离线观看进度待同步';
+  }
+
+  @override
+  String get downloadSyncRetry => '立即同步';
+
+  @override
+  String get downloadNextNotCached => '下一集未缓存，请联网后观看或返回下载列表。';
+
+  @override
+  String get downloadSettingsTitle => '离线下载';
+
+  @override
+  String get downloadDefaultQuality => '默认下载画质';
+
+  @override
+  String get downloadWifiOnly => '仅在 Wi-Fi 下下载';
+
+  @override
+  String get downloadWifiOnlyHelp => '切换至移动网络时自动暂停任务，避免消耗流量';
+
+  @override
+  String get downloadMaxConcurrent => '同时下载任务数';
+
+  @override
+  String get downloadAutoClean => '观看后自动清理';
+
+  @override
+  String get downloadAutoCleanOff => '关闭';
+
+  @override
+  String get downloadAutoCleanAfterWatched => '标为已看后删除';
+
+  @override
+  String get downloadAutoCleanKeepLatest3 => '每部剧仅保留最近 3 集';
+
+  @override
+  String downloadCachedCount(int count) {
+    return '已缓存 $count 集';
+  }
 }

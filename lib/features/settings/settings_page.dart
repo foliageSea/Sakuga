@@ -18,6 +18,10 @@ import '../../shared/language_options.dart';
 import '../../shared/localization.dart';
 import '../../shared/poster_hover_frame.dart';
 import '../../shared/widgets.dart';
+import '../downloads/download_config_sheet.dart';
+import '../downloads/download_manager.dart';
+import '../downloads/download_models.dart';
+import '../downloads/download_platform.dart';
 import '../player/native/player_buffer.dart';
 import '../player/controls/player_playback_speed.dart';
 import '../player/controls/player_shortcuts.dart';
@@ -297,6 +301,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ],
               ),
             );
+            final downloads = isOfflineDownloadsSupported
+                ? _downloadsSettings(context, settings, padding)
+                : null;
             if (wide) {
               return Row(
                 spacing: 16,
@@ -306,7 +313,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     child: Column(
                       spacing: 12,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [language, avatars],
+                      children: [language, avatars, ?downloads],
                     ),
                   ),
                   Expanded(child: playback),
@@ -316,10 +323,200 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             return Column(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [language, avatars, playback],
+              children: [language, avatars, ?downloads, playback],
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _downloadsSettings(
+    BuildContext context,
+    AppSettings settings,
+    double padding,
+  ) {
+    final l = context.l10n;
+    final usedBytes = ref.watch(
+      downloadManagerProvider.select((s) => s.totalUsedBytes),
+    );
+    String autoCleanLabel(String mode) => switch (mode) {
+      'afterWatched' => l.downloadAutoCleanAfterWatched,
+      'keepLatest3' => l.downloadAutoCleanKeepLatest3,
+      _ => l.downloadAutoCleanOff,
+    };
+    return Surface(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l.downloadSettingsTitle,
+            style: context.theme.typography.body.md.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FSelect<String>.rich(
+            key: const ValueKey('download-default-quality-select'),
+            label: Text(l.downloadDefaultQuality),
+            enabled: !_saving,
+            format: (id) =>
+                downloadQualityLabel(context, DownloadQuality.fromId(id)),
+            control: .lifted(
+              value: settings.downloadQuality,
+              onChange: (value) {
+                if (value != null && value != settings.downloadQuality) {
+                  _update((s) => s.copyWith(downloadQuality: value));
+                }
+              },
+            ),
+            children: [
+              for (final q in DownloadQuality.values)
+                FSelectItem(
+                  key: ValueKey('download-quality-${q.id}'),
+                  title: Text(downloadQualityLabel(context, q)),
+                  value: q.id,
+                ),
+            ],
+          ),
+          if (isMobileDownloadPlatform) ...[
+            const Divider(height: 24),
+            FSwitch(
+              key: const ValueKey('download-wifi-only-switch'),
+              label: Text(l.downloadWifiOnly),
+              description: Text(l.downloadWifiOnlyHelp),
+              enabled: !_saving,
+              value: settings.downloadWifiOnly,
+              onChange: (value) =>
+                  _update((s) => s.copyWith(downloadWifiOnly: value)),
+            ),
+          ],
+          const Divider(height: 24),
+          FSelect<int>.rich(
+            key: const ValueKey('download-max-concurrent-select'),
+            label: Text(l.downloadMaxConcurrent),
+            enabled: !_saving,
+            format: (v) => '$v',
+            control: .lifted(
+              value: settings.downloadMaxConcurrent,
+              onChange: (value) {
+                if (value != null && value != settings.downloadMaxConcurrent) {
+                  _update((s) => s.copyWith(downloadMaxConcurrent: value));
+                }
+              },
+            ),
+            children: [
+              for (final n in const [1, 2, 3])
+                FSelectItem(
+                  key: ValueKey('download-concurrent-$n'),
+                  title: Text('$n'),
+                  value: n,
+                ),
+            ],
+          ),
+          const Divider(height: 24),
+          FSelect<String>.rich(
+            key: const ValueKey('download-auto-clean-select'),
+            label: Text(l.downloadAutoClean),
+            enabled: !_saving,
+            format: autoCleanLabel,
+            control: .lifted(
+              value: settings.downloadAutoClean,
+              onChange: (value) {
+                if (value != null && value != settings.downloadAutoClean) {
+                  _update((s) => s.copyWith(downloadAutoClean: value));
+                }
+              },
+            ),
+            children: [
+              for (final mode in const ['off', 'afterWatched', 'keepLatest3'])
+                FSelectItem(
+                  key: ValueKey('download-autoclean-$mode'),
+                  title: Text(autoCleanLabel(mode)),
+                  value: mode,
+                ),
+            ],
+          ),
+          const Divider(height: 24),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l.downloadUsedSpace(formatByteSize(usedBytes)),
+                style: context.theme.typography.body.sm.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                ),
+              ),
+              FButton(
+                key: const ValueKey('download-clear-all-button'),
+                builder: responsiveButtonContent,
+                size: .sm,
+                variant: .destructive,
+                mainAxisSize: MainAxisSize.min,
+                onPress: usedBytes == 0
+                    ? null
+                    : () async {
+                        final confirmed = await showFDialog<bool>(
+                          context: context,
+                          useRootNavigator: true,
+                          useSafeArea: true,
+                          builder: (context, style, animation) => FDialog(
+                            constraints: const BoxConstraints(maxWidth: 400),
+                            animation: animation,
+                            builder: (context, style) => Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    l.downloadClearAll,
+                                    style: context.theme.typography.body.lg
+                                        .copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(l.downloadClearAllConfirm),
+                                  const SizedBox(height: 20),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      FButton(
+                                        variant: .ghost,
+                                        mainAxisSize: MainAxisSize.min,
+                                        onPress: () =>
+                                            Navigator.of(context).pop(false),
+                                        child: Text(l.cancel),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      FButton(
+                                        variant: .destructive,
+                                        mainAxisSize: MainAxisSize.min,
+                                        onPress: () =>
+                                            Navigator.of(context).pop(true),
+                                        child: Text(l.delete),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                        if (confirmed == true) {
+                          await ref
+                              .read(downloadManagerProvider.notifier)
+                              .clearAll();
+                        }
+                      },
+                child: Text(l.downloadClearAll),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
