@@ -55,6 +55,7 @@ void main() {
     Future<void> Function()? onFullscreen,
     ValueChanged<bool>? onInteraction,
     bool enabled = true,
+    double longPressSpeed = 2,
   }) async {
     final theme = createAppTheme(
       const AppSettings(),
@@ -76,6 +77,7 @@ void main() {
         home: PlayerGestureSurface(
           controller: controller,
           enabled: enabled,
+          longPressSpeed: longPressSpeed,
           onTap: (_) => onTap?.call(),
           onToggleFullscreen: onFullscreen ?? () async {},
           onInteractionChanged: onInteraction ?? (_) {},
@@ -379,5 +381,59 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets(
+      '$platform hold boosts to 2x, slides right to 3x, back to 2x, and restores on release',
+      (tester) async {
+        final controller = _Controller()..rate = 1.25;
+        await pumpSurface(tester, controller);
+        final hold = await tester.startGesture(const Offset(400, 300));
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
+        expect(controller.rate, 2);
+        expect(find.text('2×'), findsOneWidget);
+
+        await hold.moveBy(const Offset(60, 0));
+        await tester.pump();
+        expect(controller.rate, 3);
+        expect(find.text('3×'), findsOneWidget);
+
+        await hold.moveBy(const Offset(-60, 0));
+        await tester.pump();
+        expect(controller.rate, 2);
+        expect(find.text('2×'), findsOneWidget);
+
+        await hold.up();
+        await tester.pump();
+        expect(controller.rate, 1.25);
+        expect(find.byKey(const ValueKey('player-gesture-hud')), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+  }
+
+  testWidgets(
+    'Android hold starts at configured 3x and slides left to 2x',
+    (tester) async {
+      final controller = _Controller()..rate = 1.0;
+      await pumpSurface(tester, controller, longPressSpeed: 3);
+      final hold = await tester.startGesture(const Offset(400, 300));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(controller.rate, 3);
+      expect(find.text('3×'), findsOneWidget);
+
+      await hold.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect(controller.rate, 2);
+      expect(find.text('2×'), findsOneWidget);
+
+      await hold.up();
+      await tester.pump();
+      expect(controller.rate, 1.0);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 }

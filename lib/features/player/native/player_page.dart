@@ -26,6 +26,7 @@ import 'player_gpu_usage.dart';
 import '../playback_progress_repository.dart';
 import '../controls/player_controls.dart';
 import '../controls/player_controls_controller.dart';
+import '../controls/player_display_mode.dart';
 import 'player_exit.dart';
 import 'player_errors.dart';
 import '../subtitles/player_subtitles.dart';
@@ -124,6 +125,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   /// effect for later episodes opened in this player.
   PlaybackQuality? _quality;
   bool _switchingQuality = false;
+  PlayerVideoDisplayMode _displayMode = PlayerVideoDisplayMode.fit;
   int _lastLocalSaveTicks = -1;
   int _lastReportedTicks = -1;
   Timer? _progressTimer;
@@ -954,6 +956,25 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     super.dispose();
   }
 
+  void _setDisplayMode(VideoState state, PlayerVideoDisplayMode mode) {
+    if (_displayMode == mode) return;
+    final current = state.videoViewParametersNotifier.value;
+    // VideoViewParameters.copyWith cannot clear aspectRatio back to null, so
+    // construct a fresh instance whenever the display mode changes.
+    state.videoViewParametersNotifier.value = VideoViewParameters(
+      width: current.width,
+      height: current.height,
+      fit: mode.boxFit,
+      fill: current.fill,
+      alignment: current.alignment,
+      aspectRatio: mode.aspectRatio,
+      filterQuality: current.filterQuality,
+      controls: current.controls,
+      subtitleViewConfiguration: current.subtitleViewConfiguration,
+    );
+    setState(() => _displayMode = mode);
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = _item;
@@ -1007,6 +1028,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     topLeftOverlay: _buildTopLeftOverlay(),
                     chapters: item?.chapters ?? const [],
                     trickplay: item?.trickplay,
+                    displayMode: _displayMode,
+                    onDisplayModeChanged: (mode) =>
+                        _setDisplayMode(state, mode),
                   ),
                 ),
               ),

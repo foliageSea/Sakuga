@@ -2509,6 +2509,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Chapter {number}'**
   String chapterNumber(int number);
+
+  /// No description provided for @playbackSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get playbackSpeed;
+
+  /// No description provided for @playbackSpeedNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get playbackSpeedNormal;
+
+  /// No description provided for @longPressSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-press speed'**
+  String get longPressSpeed;
+
+  /// No description provided for @videoDisplayMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Aspect ratio & zoom'**
+  String get videoDisplayMode;
+
+  /// No description provided for @videoDisplayFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit'**
+  String get videoDisplayFit;
+
+  /// No description provided for @videoDisplayFitSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Original aspect ratio'**
+  String get videoDisplayFitSubtitle;
+
+  /// No description provided for @videoDisplayCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill (crop)'**
+  String get videoDisplayCover;
+
+  /// No description provided for @videoDisplayCoverSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom to fill screen'**
+  String get videoDisplayCoverSubtitle;
+
+  /// No description provided for @videoDisplayStretch.
+  ///
+  /// In en, this message translates to:
+  /// **'Stretch'**
+  String get videoDisplayStretch;
+
+  /// No description provided for @videoDisplayStretchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stretch to fill screen'**
+  String get videoDisplayStretchSubtitle;
+
+  /// No description provided for @videoDisplayRatio16x9.
+  ///
+  /// In en, this message translates to:
+  /// **'16:9'**
+  String get videoDisplayRatio16x9;
+
+  /// No description provided for @videoDisplayRatio4x3.
+  ///
+  /// In en, this message translates to:
+  /// **'4:3'**
+  String get videoDisplayRatio4x3;
+
+  /// No description provided for @videoDisplayRatio21x9.
+  ///
+  /// In en, this message translates to:
+  /// **'21:9'**
+  String get videoDisplayRatio21x9;
 }
 
 class _AppLocalizationsDelegate

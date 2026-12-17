@@ -1,6 +1,7 @@
 import '../../shared/responsive_button.dart';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,7 @@ import '../../shared/localization.dart';
 import '../../shared/poster_hover_frame.dart';
 import '../../shared/widgets.dart';
 import '../player/native/player_buffer.dart';
+import '../player/controls/player_playback_speed.dart';
 import '../player/controls/player_shortcuts.dart';
 import 'player_style_choices.dart';
 import 'runtime_environment_section.dart';
@@ -257,6 +259,35 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             key: ValueKey('playback-buffer-$mib'),
                             title: Text(playbackBufferLabel(l, mib)),
                             value: mib,
+                          ),
+                      ],
+                    ),
+                    const Divider(height: 32),
+                  ],
+                  if (defaultTargetPlatform == TargetPlatform.android ||
+                      defaultTargetPlatform == TargetPlatform.iOS) ...[
+                    FSelect<double>.rich(
+                      key: const ValueKey('long-press-speed-select'),
+                      label: Text(l.longPressSpeed),
+                      enabled: !_saving,
+                      format: formatPlaybackRate,
+                      control: .lifted(
+                        value: settings.longPressSpeed,
+                        onChange: (value) {
+                          if (value != null &&
+                              value != settings.longPressSpeed) {
+                            _update((s) => s.copyWith(longPressSpeed: value));
+                          }
+                        },
+                      ),
+                      children: [
+                        for (final preset in longPressSpeedPresets)
+                          FSelectItem(
+                            key: ValueKey(
+                              'long-press-speed-${preset.round()}',
+                            ),
+                            title: Text(formatPlaybackRate(preset)),
+                            value: preset,
                           ),
                       ],
                     ),

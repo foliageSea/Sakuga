@@ -9,6 +9,7 @@ import '../../../core/platform/window_brightness.dart';
 import '../../../shared/localization.dart';
 import '../../../shared/widgets.dart';
 import 'player_controls_controller.dart';
+import 'player_playback_speed.dart';
 
 enum _Adjustment { seek, brightness, volume }
 
@@ -19,14 +20,18 @@ class PlayerGestureSurface extends StatefulWidget {
     required this.onToggleFullscreen,
     required this.onInteractionChanged,
     this.enabled = true,
+    this.longPressSpeed = 2,
     super.key,
-  });
+  }) : assert(longPressSpeed == 2 || longPressSpeed == 3);
 
   final PlayerControlsController controller;
   final ValueChanged<PointerDeviceKind> onTap;
   final Future<void> Function() onToggleFullscreen;
   final ValueChanged<bool> onInteractionChanged;
   final bool enabled;
+
+  /// Default temporary playback speed on mobile long-press (`2` or `3`).
+  final double longPressSpeed;
 
   @override
   State<PlayerGestureSurface> createState() => _PlayerGestureSurfaceState();
@@ -50,10 +55,19 @@ class _PlayerGestureSurfaceState extends State<PlayerGestureSurface>
 
   PlayerControlsController? _boostController;
   double? _originalRate;
+  double _initialBoostRate = 2;
+  double _boostRate = 2;
   Future<void> _rateWrites = Future.value();
+
+  static const _boostSwitchThreshold = 48.0;
+  static const _boostReturnThreshold = 16.0;
 
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  bool get _mobile =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
@@ -86,12 +100,38 @@ class _PlayerGestureSurfaceState extends State<PlayerGestureSurface>
     _hudTimer?.cancel();
     _boostController = widget.controller;
     _originalRate = widget.controller.rate;
+    _initialBoostRate = widget.longPressSpeed;
+    _boostRate = _initialBoostRate;
     setState(() {
       _adjustment = null;
       _showHud = true;
     });
     widget.onInteractionChanged(true);
-    _writeRate(_boostController!, 2);
+    _writeRate(_boostController!, _boostRate);
+  }
+
+  void _boostMove(LongPressMoveUpdateDetails details) {
+    if (!widget.enabled || _originalRate == null || _boostController == null) {
+      return;
+    }
+    final dx = details.offsetFromOrigin.dx;
+    var nextRate = _boostRate;
+    if (_initialBoostRate <= 2) {
+      if (dx >= _boostSwitchThreshold) {
+        nextRate = 3;
+      } else if (dx <= _boostReturnThreshold) {
+        nextRate = 2;
+      }
+    } else {
+      if (dx <= -_boostSwitchThreshold) {
+        nextRate = 2;
+      } else if (dx >= -_boostReturnThreshold) {
+        nextRate = 3;
+      }
+    }
+    if (nextRate == _boostRate) return;
+    setState(() => _boostRate = nextRate);
+    _writeRate(_boostController!, _boostRate);
   }
 
   void _restoreRate() {
@@ -299,9 +339,10 @@ class _PlayerGestureSurfaceState extends State<PlayerGestureSurface>
           PointerDeviceKind.touch,
           PointerDeviceKind.stylus,
         },
-        onLongPressStart: _android ? _boostStart : null,
-        onLongPressEnd: _android ? (_) => _boostEnd() : null,
-        onLongPressCancel: _android ? _boostEnd : null,
+        onLongPressStart: _mobile ? _boostStart : null,
+        onLongPressMoveUpdate: _mobile ? _boostMove : null,
+        onLongPressEnd: _mobile ? (_) => _boostEnd() : null,
+        onLongPressCancel: _mobile ? _boostEnd : null,
         onHorizontalDragStart: _android ? _seekStart : null,
         onHorizontalDragUpdate: _android ? _seekUpdate : null,
         onHorizontalDragEnd: _android ? _seekEnd : null,
@@ -344,8 +385,24 @@ class _PlayerGestureSurfaceState extends State<PlayerGestureSurface>
                             key: const ValueKey('player-gesture-hud'),
                             style: context.theme.typography.body.sm.copyWith(
                               color: const Color(0xFFFFFFFF),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
+                          if (_originalRate != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              _boostRate <= 2 ? '→ 3×' : '← 2×',
+                              key: const ValueKey('player-boost-hint'),
+                              style: context.theme.typography.body.xs.copyWith(
+                                color: const Color(0x99FFFFFF),
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -359,7 +416,7 @@ class _PlayerGestureSurfaceState extends State<PlayerGestureSurface>
   );
 
   String _hudText(BuildContext context) {
-    if (_originalRate != null) return '2×';
+    if (_originalRate != null) return formatPlaybackRate(_boostRate);
     if (_adjustment == _Adjustment.seek) {
       final delta = (_targetPosition - _startPosition).inSeconds;
       return '${_time(_targetPosition)} / ${_time(widget.controller.duration)}'

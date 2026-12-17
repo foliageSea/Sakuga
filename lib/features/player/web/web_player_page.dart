@@ -21,6 +21,7 @@ import '../../home/home_providers.dart';
 import '../../library/library_providers.dart';
 import '../controls/player_button_style.dart';
 import '../controls/player_controls.dart';
+import '../controls/player_display_mode.dart';
 import '../controls/player_quality.dart';
 import '../controls/player_stats.dart';
 import '../controls/player_style.dart';
@@ -100,6 +101,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   WebSuperResolutionMode _superResolutionMode = WebSuperResolutionMode.off;
   bool _switchingSuperResolution = false;
   bool _showStats = false;
+  PlayerVideoDisplayMode _displayMode = PlayerVideoDisplayMode.fit;
 
   @override
   void initState() {
@@ -987,6 +989,12 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     return fallback;
   }
 
+  void _setDisplayMode(PlayerVideoDisplayMode mode) {
+    if (_displayMode == mode) return;
+    _controller.setDisplayMode(mode);
+    setState(() => _displayMode = mode);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -1010,10 +1018,21 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
           fit: StackFit.expand,
           children: [
             IgnorePointer(
-              child: HtmlElementView.fromTagName(
-                tagName: 'div',
-                onElementCreated: (element) =>
-                    _controller.attach(element as web.HTMLElement),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = _displayMode.viewportSize(constraints.biggest);
+                  return Center(
+                    child: SizedBox(
+                      width: size.width,
+                      height: size.height,
+                      child: HtmlElementView.fromTagName(
+                        tagName: 'div',
+                        onElementCreated: (element) =>
+                            _controller.attach(element as web.HTMLElement),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             if (!_loading && !_failed)
@@ -1047,6 +1066,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 onSelectEpisode: _selectEpisode,
                 chapters: _item?.chapters ?? const [],
                 trickplay: _item?.trickplay,
+                displayMode: _displayMode,
+                onDisplayModeChanged: _setDisplayMode,
               ),
             ),
             if (_loading)

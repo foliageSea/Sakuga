@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../data/media_server/playback_models.dart';
 import '../controls/player_controls_controller.dart';
+import '../controls/player_display_mode.dart';
 import 'web_super_resolution.dart';
 
 @JS('Hls')
@@ -49,7 +50,7 @@ class WebVideoController extends PlayerControlsController {
       ..width = '100%'
       ..height = '100%'
       ..backgroundColor = 'black'
-      ..objectFit = 'contain'
+      ..objectFit = _objectFit
       ..pointerEvents = 'none';
     for (final event in [
       'play',
@@ -108,6 +109,8 @@ class WebVideoController extends PlayerControlsController {
   bool _startingSeek = false;
   bool hasPlayed = false;
   bool _playRequested = false;
+  String _objectFit = 'contain';
+  double _preferredRate = 1.0;
 
   /// Whether this source was asked to play, including before it could decode.
   bool get playRequested => _playRequested;
@@ -170,6 +173,14 @@ class WebVideoController extends PlayerControlsController {
     _syncUpscalerVisibility();
   }
 
+  void setDisplayMode(PlayerVideoDisplayMode mode) {
+    final nextFit = mode.cssObjectFit;
+    if (_objectFit == nextFit) return;
+    _objectFit = nextFit;
+    video.style.objectFit = nextFit;
+    _upscalerCanvas?.style.objectFit = nextFit;
+  }
+
   WebSuperResolutionMode get superResolutionMode => _superResolutionMode;
   WebUpscalerBackend get superResolutionBackend => _superResolutionBackend;
 
@@ -200,7 +211,7 @@ class WebVideoController extends PlayerControlsController {
       ..width = '100%'
       ..height = '100%'
       ..backgroundColor = 'black'
-      ..objectFit = 'contain'
+      ..objectFit = _objectFit
       ..pointerEvents = 'none'
       ..display = 'none';
     _host?.appendChild(canvas);
@@ -383,6 +394,10 @@ class WebVideoController extends PlayerControlsController {
     }
     if (_opened) {
       switch (event) {
+        case 'loadedmetadata':
+          if ((video.playbackRate - _preferredRate).abs() > 0.001) {
+            video.playbackRate = _preferredRate;
+          }
         case 'playing':
           hasPlayed = true;
           _buffering = false;
@@ -483,6 +498,9 @@ class WebVideoController extends PlayerControlsController {
         engine.attachMedia(video);
       } else {
         errorCode = 4;
+      }
+      if ((video.playbackRate - _preferredRate).abs() > 0.001) {
+        video.playbackRate = _preferredRate;
       }
     } catch (_) {
       unload();
@@ -646,7 +664,10 @@ class WebVideoController extends PlayerControlsController {
   }
 
   @override
-  Future<void> setRate(double rate) async => video.playbackRate = rate;
+  Future<void> setRate(double rate) async {
+    _preferredRate = rate;
+    video.playbackRate = rate;
+  }
 
   Future<void> toggleFullscreen() async {
     if (fullscreen) {
