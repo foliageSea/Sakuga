@@ -1243,4 +1243,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playerStatsShadersNone => '关闭';
+
+  @override
+  String get chapters => '章节';
+
+  @override
+  String chapterNumber(int number) {
+    return '第 $number 章';
+  }
 }

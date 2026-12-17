@@ -415,5 +415,7 @@
   "playerStatsDroppedFrames": "掉帧",
   "playerStatsNetwork": "缓冲",
   "playerStatsShaders": "着色器链",
-  "playerStatsShadersNone": "关闭"
+  "playerStatsShadersNone": "关闭",
+  "chapters": "章节",
+  "chapterNumber": "第 {number} 章"
 }

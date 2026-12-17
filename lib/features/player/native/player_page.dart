@@ -1005,6 +1005,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     switching: _switchingEpisode,
                     onSelectEpisode: _selectEpisode,
                     topLeftOverlay: _buildTopLeftOverlay(),
+                    chapters: item?.chapters ?? const [],
+                    trickplay: item?.trickplay,
                   ),
                 ),
               ),

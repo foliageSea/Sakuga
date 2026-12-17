@@ -1045,6 +1045,8 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 itemId: _itemId,
                 switching: _switching,
                 onSelectEpisode: _selectEpisode,
+                chapters: _item?.chapters ?? const [],
+                trickplay: _item?.trickplay,
               ),
             ),
             if (_loading)

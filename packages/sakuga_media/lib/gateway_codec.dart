@@ -64,6 +64,10 @@ abstract final class GatewayCodec {
       largeArtworkUrl: bannerArtworkUrl,
     ),
     'logo': _encodeImage(value.logo, artworkUrl),
+    'chapters': value.chapters
+        .map((chapter) => _encodeChapter(chapter, artworkUrl))
+        .toList(),
+    'trickplay': _encodeTrickplay(value.trickplay, artworkUrl),
   };
 
   static MediaItem decodeItem(Map<String, dynamic> json) => MediaItem(
@@ -96,6 +100,10 @@ abstract final class GatewayCodec {
     seriesPoster: _decodeImage(json['seriesPoster']),
     backdrop: _decodeImage(json['backdrop']),
     logo: _decodeImage(json['logo']),
+    chapters: json['chapters'] == null
+        ? const []
+        : _list(json['chapters'], _decodeChapter),
+    trickplay: _decodeTrickplay(json['trickplay']),
   );
 
   static Map<String, Object?> encodePage(
@@ -135,6 +143,62 @@ abstract final class GatewayCodec {
     type: json['type'] as String,
     image: _decodeImage(json['image']),
   );
+
+  static Map<String, Object?> _encodeChapter(
+    MediaChapter value,
+    String? Function(MediaImageResource) artworkUrl,
+  ) => {
+    'startPositionMs': value.startPosition.inMilliseconds,
+    'name': value.name,
+    'image': _encodeImage(value.image, artworkUrl),
+  };
+
+  static MediaChapter _decodeChapter(Map<String, dynamic> json) => MediaChapter(
+    startPosition: Duration(milliseconds: json['startPositionMs'] as int),
+    name: json['name'] as String,
+    image: _decodeImage(json['image']),
+  );
+
+  static Map<String, Object?>? _encodeTrickplay(
+    MediaTrickplayInfo? value,
+    String? Function(MediaImageResource) artworkUrl,
+  ) {
+    if (value == null || !value.isValid) return null;
+    final tiles = <Map<String, String>>[];
+    for (final tile in value.tiles) {
+      final encoded = _encodeImage(tile, artworkUrl);
+      if (encoded == null) return null;
+      tiles.add(encoded);
+    }
+    return {
+      'width': value.width,
+      'height': value.height,
+      'tileWidth': value.tileWidth,
+      'tileHeight': value.tileHeight,
+      'thumbnailCount': value.thumbnailCount,
+      'intervalMs': value.interval.inMilliseconds,
+      'tiles': tiles,
+    };
+  }
+
+  static MediaTrickplayInfo? _decodeTrickplay(Object? value) {
+    if (value == null) return null;
+    final json = value as Map<String, dynamic>;
+    final tiles = (json['tiles'] as List)
+        .map(_decodeImage)
+        .whereType<MediaImageResource>()
+        .toList();
+    final info = MediaTrickplayInfo(
+      width: json['width'] as int,
+      height: json['height'] as int,
+      tileWidth: json['tileWidth'] as int,
+      tileHeight: json['tileHeight'] as int,
+      thumbnailCount: json['thumbnailCount'] as int,
+      interval: Duration(milliseconds: json['intervalMs'] as int),
+      tiles: tiles,
+    );
+    return info.isValid ? info : null;
+  }
 
   static Map<String, String>? _encodeImage(
     MediaImageResource? artwork,

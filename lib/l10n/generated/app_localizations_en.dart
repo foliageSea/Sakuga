@@ -1295,4 +1295,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerStatsShadersNone => 'Off';
+
+  @override
+  String get chapters => 'Chapters';
+
+  @override
+  String chapterNumber(int number) {
+    return 'Chapter $number';
+  }
 }

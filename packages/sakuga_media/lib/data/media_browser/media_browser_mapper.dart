@@ -110,7 +110,131 @@ class MediaBrowserMapper {
       runtime: _duration(json['RunTimeTicks']),
       childCount: (json['ChildCount'] as num?)?.toInt(),
       recursiveItemCount: (json['RecursiveItemCount'] as num?)?.toInt(),
+      chapters: _chapters(id, json['Chapters']),
+      trickplay: _trickplay(id, json['Trickplay']),
     );
+  }
+
+  List<MediaChapter> _chapters(String itemId, Object? raw) {
+    if (raw is! List || raw.isEmpty) return const [];
+    final parsed = <MediaChapter>[];
+    for (var i = 0; i < raw.length; i++) {
+      final entry = raw[i];
+      if (entry is! Map<String, dynamic>) continue;
+      final ticks = entry['StartPositionTicks'];
+      if (ticks is! num || ticks < 0) continue;
+      final name = (entry['Name'] as String? ?? '').trim();
+      parsed.add(
+        MediaChapter(
+          startPosition: mediaBrowserDuration(ticks.toInt()),
+          name: name,
+          image: _image(itemId, entry['ImageTag'], kind: 'Chapter/$i'),
+        ),
+      );
+    }
+    parsed.sort((a, b) => a.startPosition.compareTo(b.startPosition));
+    return parsed;
+  }
+
+  MediaTrickplayInfo? _trickplay(String itemId, Object? raw) {
+    if (itemId.isEmpty || raw is! Map || raw.isEmpty) return null;
+    // Jellyfin 10.9+ returns { mediaSourceId: { width: { Width, Height, ... } } }.
+    // Also accept a flat { width: { Width, Height, ... } } map defensively.
+    String? mediaSourceId;
+    Map<dynamic, dynamic>? resolutions;
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is! Map || value.isEmpty) continue;
+      if (value.containsKey('Width') && value.containsKey('ThumbnailCount')) {
+        resolutions = raw;
+        break;
+      }
+      final nested = value.values.whereType<Map>();
+      if (nested.any(
+        (item) =>
+            item.containsKey('Width') && item.containsKey('ThumbnailCount'),
+      )) {
+        mediaSourceId = entry.key?.toString();
+        resolutions = value;
+        break;
+      }
+    }
+    if (resolutions == null) return null;
+
+    Map<dynamic, dynamic>? chosen;
+    int? chosenWidth;
+    for (final entry in resolutions.entries) {
+      final info = entry.value;
+      if (info is! Map) continue;
+      final width = (info['Width'] as num?)?.toInt();
+      final height = (info['Height'] as num?)?.toInt();
+      final tileWidth = (info['TileWidth'] as num?)?.toInt();
+      final tileHeight = (info['TileHeight'] as num?)?.toInt();
+      final count = (info['ThumbnailCount'] as num?)?.toInt();
+      final intervalMs = (info['Interval'] as num?)?.toInt();
+      if (width == null ||
+          width <= 0 ||
+          height == null ||
+          height <= 0 ||
+          tileWidth == null ||
+          tileWidth <= 0 ||
+          tileHeight == null ||
+          tileHeight <= 0 ||
+          count == null ||
+          count <= 0 ||
+          intervalMs == null ||
+          intervalMs <= 0) {
+        continue;
+      }
+      if (chosen == null ||
+          _preferTrickplayWidth(width, chosenWidth!)) {
+        chosen = info;
+        chosenWidth = width;
+      }
+    }
+    if (chosen == null || chosenWidth == null) return null;
+
+    final height = (chosen['Height'] as num).toInt();
+    final tileWidth = (chosen['TileWidth'] as num).toInt();
+    final tileHeight = (chosen['TileHeight'] as num).toInt();
+    final count = (chosen['ThumbnailCount'] as num).toInt();
+    final intervalMs = (chosen['Interval'] as num).toInt();
+    final perTile = tileWidth * tileHeight;
+    final tileCount = ((count + perTile - 1) ~/ perTile).clamp(0, 256);
+    if (tileCount <= 0) return null;
+
+    final root = baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final encodedId = Uri.encodeComponent(itemId);
+    final query = mediaSourceId != null && mediaSourceId.isNotEmpty
+        ? '?mediaSourceId=${Uri.encodeQueryComponent(mediaSourceId)}'
+        : '';
+    final tiles = [
+      for (var index = 0; index < tileCount; index++)
+        MediaImageResource(
+          urlTemplate:
+              '$root/Videos/$encodedId/Trickplay/$chosenWidth/$index.jpg$query',
+          cacheKey:
+              '$root/Videos/$encodedId/Trickplay/$chosenWidth/$index.jpg$query',
+          headers: headers,
+        ),
+    ];
+    return MediaTrickplayInfo(
+      width: chosenWidth,
+      height: height,
+      tileWidth: tileWidth,
+      tileHeight: tileHeight,
+      thumbnailCount: count,
+      interval: Duration(milliseconds: intervalMs),
+      tiles: tiles,
+    );
+  }
+
+  static bool _preferTrickplayWidth(int candidate, int current) {
+    const target = 320;
+    final candidateDist = (candidate - target).abs();
+    final currentDist = (current - target).abs();
+    if (candidateDist != currentDist) return candidateDist < currentDist;
+    return candidate > current;
   }
 
   Duration? _duration(Object? value) =>

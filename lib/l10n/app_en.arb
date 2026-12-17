@@ -419,5 +419,14 @@
   "playerStatsDroppedFrames": "Dropped",
   "playerStatsNetwork": "Buffer",
   "playerStatsShaders": "Shaders",
-  "playerStatsShadersNone": "Off"
+  "playerStatsShadersNone": "Off",
+  "chapters": "Chapters",
+  "chapterNumber": "Chapter {number}",
+  "@chapterNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  }
 }

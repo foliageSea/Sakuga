@@ -14,6 +14,7 @@ import '../../../shared/widgets.dart';
 import '../../detail/detail_providers.dart';
 import '../../library/library_providers.dart';
 import 'player_button_style.dart';
+import 'player_chapter_menu.dart';
 import 'player_episode_drawer.dart';
 import 'player_gestures.dart';
 import '../subtitles/player_subtitles.dart';
@@ -22,6 +23,7 @@ import 'player_seek_bar.dart';
 import 'player_slider.dart';
 import 'player_shortcuts.dart';
 import 'player_style.dart';
+import 'player_trickplay_preview.dart';
 
 MediaItem? nextPlayerEpisode(List<MediaItem> episodes, String? itemId) {
   final index = episodes.indexWhere((episode) => episode.id == itemId);
@@ -47,6 +49,9 @@ class PlayerControls extends ConsumerStatefulWidget {
     this.keepVisibleWhilePaused = false,
     this.fullscreenAvailable = true,
     this.subtitleStyleAvailable = true,
+    this.chapters = const [],
+    this.trickplay,
+    this.trickplayImageBuilder,
     super.key,
   });
 
@@ -67,6 +72,9 @@ class PlayerControls extends ConsumerStatefulWidget {
   final bool keepVisibleWhilePaused;
   final bool fullscreenAvailable;
   final bool subtitleStyleAvailable;
+  final List<MediaChapter> chapters;
+  final MediaTrickplayInfo? trickplay;
+  final TrickplayImageProviderBuilder? trickplayImageBuilder;
 
   @override
   ConsumerState<PlayerControls> createState() => _PlayerControlsState();
@@ -674,6 +682,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
         bufferedValue: duration > 0
             ? controller.buffer.inMilliseconds / duration
             : 0,
+        duration: controller.duration,
+        chapters: widget.chapters,
+        trickplay: widget.trickplay,
+        trickplayImageBuilder: widget.trickplayImageBuilder,
         semanticsLabel: l.playbackPosition,
         formatValue: (value) => formatPlayerTime(_positionFor(value)),
         onStart: (value) => _previewSeek(revision, value),
@@ -750,7 +762,18 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
           )
         : null;
 
+    Widget? chaptersButton() => widget.chapters.isEmpty
+        ? null
+        : PlayerChapterButton(
+            chapters: widget.chapters,
+            position: position,
+            enabled: _canSeek,
+            style: style,
+            onSelectChapter: _commitSeek,
+          );
+
     List<Widget> trailingTools() => [
+      ?chaptersButton(),
       episodeButton(menu: true),
       ...widget.trackActions,
       ?screenshotButton(),
@@ -905,6 +928,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                       if (!narrow) volumeSlider(width: 76),
                       episodeButton(),
                       const Spacer(),
+                      ?chaptersButton(),
                       episodeButton(menu: true),
                       ...widget.trackActions,
                       _CinemaMoreMenu(
