@@ -1364,6 +1364,30 @@ abstract class AppLocalizations {
   /// **'WebGL2 · HQ'**
   String get superResolutionWebGlQualityActive;
 
+  /// No description provided for @superResolutionEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Super resolution enabled'**
+  String get superResolutionEnabled;
+
+  /// No description provided for @superResolutionSwitched.
+  ///
+  /// In en, this message translates to:
+  /// **'Super resolution switched'**
+  String get superResolutionSwitched;
+
+  /// No description provided for @superResolutionDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Super resolution off'**
+  String get superResolutionDisabled;
+
+  /// No description provided for @superResolutionOriginalQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Original quality restored'**
+  String get superResolutionOriginalQuality;
+
   /// No description provided for @superResolutionError.
   ///
   /// In en, this message translates to:

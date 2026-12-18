@@ -641,18 +641,59 @@ void main() {
       const srMenu = ValueKey('web-super-resolution-menu');
       expect(find.byKey(srMenu), findsOneWidget);
 
+      const effectOverlay = ValueKey('super-resolution-effect-overlay');
+      const effectBadge = ValueKey('super-resolution-effect-badge');
+      Finder badgeText(String text) =>
+          find.descendant(of: find.byKey(effectBadge), matching: find.text(text));
+
       await _tap(tester, srMenu);
-      await _tap(tester, const ValueKey('web-super-resolution-efficiency'));
+      await tester.tap(
+        find.byKey(const ValueKey('web-super-resolution-efficiency')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(video.superResolutionModes, [WebSuperResolutionMode.efficiency]);
+      expect(find.byKey(effectOverlay), findsOneWidget);
+      expect(badgeText('Super resolution enabled'), findsOneWidget);
+      expect(badgeText('Anime4K · Efficiency'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byKey(effectOverlay), findsNothing);
       expect(find.text('Anime4K · Eff'), findsOneWidget);
 
       // Runtime fallback from WebGPU to WebGL2 updates labels accordingly.
       video.nextActiveBackend = WebUpscalerBackend.webgl2;
       await _tap(tester, srMenu);
+      await tester.tap(
+        find.byKey(const ValueKey('web-super-resolution-quality')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(badgeText('Super resolution switched'), findsOneWidget);
+      expect(badgeText('WebGL2 · Quality'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('WebGL2 · HQ'), findsOneWidget);
+
+      // Turning super resolution off triggers the disable overlay.
+      await _tap(tester, srMenu);
+      await tester.tap(find.byKey(const ValueKey('web-super-resolution-off')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(badgeText('Super resolution off'), findsOneWidget);
+      expect(badgeText('Original quality restored'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('WebGL2 · HQ'), findsNothing);
+
+      // Re-enable and verify unexpected GPU context loss does not play the
+      // normal disable transition overlay.
+      await _tap(tester, srMenu);
       await _tap(tester, const ValueKey('web-super-resolution-quality'));
+      await tester.pumpAndSettle();
       expect(find.text('WebGL2 · HQ'), findsOneWidget);
 
       video.onSuperResolutionLost?.call();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byKey(effectOverlay), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('WebGL2 · HQ'), findsNothing);
       await tester.pumpWidget(const SizedBox());

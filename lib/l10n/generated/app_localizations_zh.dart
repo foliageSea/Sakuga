@@ -671,6 +671,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get superResolutionWebGlQualityActive => 'WebGL2 · 质量';
 
   @override
+  String get superResolutionEnabled => '超分已开启';
+
+  @override
+  String get superResolutionSwitched => '超分已切换';
+
+  @override
+  String get superResolutionDisabled => '超分已关闭';
+
+  @override
+  String get superResolutionOriginalQuality => '已恢复原始画质';
+
+  @override
   String get superResolutionError => '无法切换视频超分模式。';
 
   @override

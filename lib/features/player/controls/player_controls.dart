@@ -25,6 +25,7 @@ import 'player_seek_bar.dart';
 import 'player_slider.dart';
 import 'player_shortcuts.dart';
 import 'player_style.dart';
+import 'player_super_resolution_effect.dart';
 import 'player_trickplay_preview.dart';
 
 MediaItem? nextPlayerEpisode(List<MediaItem> episodes, String? itemId) {
@@ -46,6 +47,7 @@ class PlayerControls extends ConsumerStatefulWidget {
     this.onScreenshot,
     this.onToggleStats,
     this.topLeftOverlay,
+    this.superResolutionEffect,
     this.gesturesEnabled = true,
     this.playbackEnabled = true,
     this.keepVisibleWhilePaused = false,
@@ -71,6 +73,7 @@ class PlayerControls extends ConsumerStatefulWidget {
   final Future<void> Function()? onScreenshot;
   final VoidCallback? onToggleStats;
   final Widget? topLeftOverlay;
+  final ValueListenable<SuperResolutionTransitionEvent?>? superResolutionEffect;
   final bool gesturesEnabled;
   final bool playbackEnabled;
   final bool keepVisibleWhilePaused;
@@ -530,6 +533,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                 ),
                 if (widget.topLeftOverlay case final overlay?)
                   Positioned(
+                    key: const ValueKey('player-top-left-overlay'),
                     left: 0,
                     top: 0,
                     child: IgnorePointer(
@@ -547,6 +551,11 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                         ),
                       ),
                     ),
+                  ),
+                if (widget.superResolutionEffect case final effect?)
+                  Positioned.fill(
+                    key: const ValueKey('player-super-resolution-effect'),
+                    child: PlayerSuperResolutionOverlay(effect: effect),
                   ),
               ],
             ),

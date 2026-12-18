@@ -709,6 +709,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get superResolutionWebGlQualityActive => 'WebGL2 · HQ';
 
   @override
+  String get superResolutionEnabled => 'Super resolution enabled';
+
+  @override
+  String get superResolutionSwitched => 'Super resolution switched';
+
+  @override
+  String get superResolutionDisabled => 'Super resolution off';
+
+  @override
+  String get superResolutionOriginalQuality => 'Original quality restored';
+
+  @override
   String get superResolutionError => 'Could not change super resolution mode.';
 
   @override

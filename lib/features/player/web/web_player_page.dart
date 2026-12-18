@@ -25,6 +25,7 @@ import '../controls/player_display_mode.dart';
 import '../controls/player_quality.dart';
 import '../controls/player_stats.dart';
 import '../controls/player_style.dart';
+import '../controls/player_super_resolution_effect.dart';
 import '../player_route.dart';
 import '../subtitles/player_subtitle_selection.dart';
 import '../subtitles/player_subtitles.dart';
@@ -100,6 +101,10 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   WebUpscalerBackend _upscalerBackend = WebUpscalerBackend.none;
   WebSuperResolutionMode _superResolutionMode = WebSuperResolutionMode.off;
   bool _switchingSuperResolution = false;
+  final _superResolutionEffect = ValueNotifier<SuperResolutionTransitionEvent?>(
+    null,
+  );
+  int _superResolutionEffectId = 0;
   bool _showStats = false;
   PlayerVideoDisplayMode _displayMode = PlayerVideoDisplayMode.fit;
 
@@ -139,21 +144,59 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     if (_exiting || _switchingSuperResolution || mode == _superResolutionMode) {
       return;
     }
+    final previousMode = _superResolutionMode;
     setState(() => _switchingSuperResolution = true);
     try {
       final activeBackend = await _controller.setSuperResolution(mode);
       if (!mounted || _exiting) return;
+      final resolvedBackend = activeBackend != WebUpscalerBackend.none
+          ? activeBackend
+          : _upscalerBackend;
       setState(() {
         _superResolutionMode = mode;
-        if (activeBackend != WebUpscalerBackend.none) {
-          _upscalerBackend = activeBackend;
-        }
+        _upscalerBackend = resolvedBackend;
       });
+      _emitSuperResolutionEffect(
+        previousMode: previousMode,
+        nextMode: mode,
+        backend: resolvedBackend,
+      );
     } catch (_) {
       if (mounted && !_exiting) _notify(context.l10n.superResolutionError);
     } finally {
       if (mounted) setState(() => _switchingSuperResolution = false);
     }
+  }
+
+  void _emitSuperResolutionEffect({
+    required WebSuperResolutionMode previousMode,
+    required WebSuperResolutionMode nextMode,
+    required WebUpscalerBackend backend,
+  }) {
+    final l = context.l10n;
+    final kind = nextMode == WebSuperResolutionMode.off
+        ? SuperResolutionTransitionKind.disabled
+        : previousMode == WebSuperResolutionMode.off
+        ? SuperResolutionTransitionKind.enabled
+        : SuperResolutionTransitionKind.switched;
+    final title = switch (kind) {
+      SuperResolutionTransitionKind.enabled => l.superResolutionEnabled,
+      SuperResolutionTransitionKind.switched => l.superResolutionSwitched,
+      SuperResolutionTransitionKind.disabled => l.superResolutionDisabled,
+    };
+    final subtitle = kind == SuperResolutionTransitionKind.disabled
+        ? l.superResolutionOriginalQuality
+        : _WebSuperResolutionMenu._label(
+            context,
+            nextMode,
+            isWebGpu: backend == WebUpscalerBackend.webgpu,
+          );
+    _superResolutionEffect.value = SuperResolutionTransitionEvent(
+      id: ++_superResolutionEffectId,
+      kind: kind,
+      title: title,
+      subtitle: subtitle,
+    );
   }
 
   @override
@@ -790,6 +833,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     _controller.removeListener(_onVideoChanged);
     unawaited(_detach());
     _controller.dispose();
+    _superResolutionEffect.dispose();
     _itemId.dispose();
     _switching.dispose();
     super.dispose();
@@ -1058,6 +1102,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                 topLeftOverlay: _showStats
                     ? PlayerStatsOverlay(readStats: _readWebStats)
                     : null,
+                superResolutionEffect: _superResolutionEffect,
                 keepVisibleWhilePaused: true,
                 header: _header(context),
                 trackActions: _trackActions(context),
