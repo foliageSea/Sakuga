@@ -624,7 +624,6 @@ class _FolderBreadcrumbs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final colors = context.theme.colors;
     return SizedBox(
       key: const ValueKey('webdav-breadcrumbs'),
       height: 36,
@@ -644,34 +643,23 @@ class _FolderBreadcrumbs extends StatelessWidget {
               ),
               const SizedBox(width: 4),
             ],
-            FButton(
-              key: const ValueKey('webdav-crumb-root'),
-              variant: stack.isEmpty ? .secondary : .ghost,
-              size: .sm,
-              mainAxisSize: MainAxisSize.min,
-              builder: responsiveButtonContent,
-              onPress: stack.isEmpty ? null : () => onSelect(-1),
-              child: Text(l.webdavRootFolder),
-            ),
-            for (var i = 0; i < stack.length; i++) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Icon(
-                  FLucideIcons.chevronRight,
-                  size: 14,
-                  color: colors.mutedForeground,
+            FBreadcrumb(
+              children: [
+                FBreadcrumbItem(
+                  key: const ValueKey('webdav-crumb-root'),
+                  current: stack.isEmpty,
+                  onPress: stack.isEmpty ? null : () => onSelect(-1),
+                  child: Text(l.webdavRootFolder),
                 ),
-              ),
-              FButton(
-                key: ValueKey('webdav-crumb-$i'),
-                variant: i == stack.length - 1 ? .secondary : .ghost,
-                size: .sm,
-                mainAxisSize: MainAxisSize.min,
-                builder: responsiveButtonContent,
-                onPress: i == stack.length - 1 ? null : () => onSelect(i),
-                child: Text(stack[i].name),
-              ),
-            ],
+                for (var i = 0; i < stack.length; i++)
+                  FBreadcrumbItem(
+                    key: ValueKey('webdav-crumb-$i'),
+                    current: i == stack.length - 1,
+                    onPress: i == stack.length - 1 ? null : () => onSelect(i),
+                    child: Text(stack[i].name),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
