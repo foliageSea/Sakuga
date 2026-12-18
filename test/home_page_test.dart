@@ -877,7 +877,7 @@ void main() {
         expect(artwork.url, 'https://media.test/$image');
       }
       expect(
-        tester.widget<MediaProgressRing>(find.byType(MediaProgressRing)).value,
+        tester.widget<MediaProgressBar>(find.byType(MediaProgressBar)).value,
         0.42,
       );
       await _tapCard(tester, 'Episode with still');

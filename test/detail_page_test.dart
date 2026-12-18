@@ -1360,10 +1360,10 @@ void main() {
       ],
     );
 
-    final ring = tester.widget<MediaProgressRing>(
-      find.byType(MediaProgressRing),
+    final bar = tester.widget<MediaProgressBar>(
+      find.byType(MediaProgressBar),
     );
-    expect(ring.value, closeTo(0.45, 0.001));
+    expect(bar.value, closeTo(0.45, 0.001));
     expect(tester.takeException(), isNull);
   });
 
