@@ -487,4 +487,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
   });
+
+  for (final (width, scale, sideBySide) in [
+    (1173.0, 1.0, true),
+    (390.0, 1.0, false),
+    (1173.0, 2.0, false),
+  ]) {
+    testWidgets('Appearance groups settings into cards at width $width, scale $scale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _openAppearance(tester, appContainer(), width);
+
+      Rect cardRect(String controlKey) => tester.getRect(
+        find
+            .ancestor(
+              of: find.byKey(ValueKey(controlKey)),
+              matching: find.byType(Surface),
+            )
+            .first,
+      );
+      final themeCard = cardRect('theme-mode-system');
+      final radiusCard = cardRect('radius-scale-1.0');
+      final fontCard = cardRect('font-size-preview');
+      final playerStyleCard = cardRect('player-style-choice-classic');
+
+      expect(themeCard.bottom, lessThan(radiusCard.top));
+      expect(radiusCard.bottom, lessThan(fontCard.top));
+      expect(radiusCard.left, closeTo(themeCard.left, 1));
+      expect(radiusCard.width, closeTo(themeCard.width, 1));
+      expect(themeCard.overlaps(playerStyleCard), isFalse);
+      if (sideBySide) {
+        expect(playerStyleCard.top, closeTo(themeCard.top, 1));
+        expect(playerStyleCard.left, greaterThan(themeCard.right));
+      } else {
+        expect(playerStyleCard.left, closeTo(themeCard.left, 1));
+        expect(playerStyleCard.top, greaterThan(themeCard.bottom));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

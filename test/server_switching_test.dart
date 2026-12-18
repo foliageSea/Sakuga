@@ -94,14 +94,46 @@ void main() {
         await settle(tester);
         final a = find.byKey(const ValueKey('switch-server-a'));
         final b = find.byKey(const ValueKey('switch-server-b'));
-        expect(tester.widget<FButton>(a).onPress, isNull);
+        final tileA = find.byKey(const ValueKey('a'));
+        final tileB = find.byKey(const ValueKey('b'));
+        final colors = tester.element(tileA).theme.colors;
+        BoxDecoration tileDecoration(Finder tile) =>
+            tester
+                    .widget<DecoratedBox>(
+                      find
+                          .descendant(
+                            of: tile,
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration;
+        expect(tester.widget<FTappable>(a).onPress, isNull);
+        expect(tileDecoration(tileA).border, Border.all(color: colors.primary));
+        expect(tileDecoration(tileB).border, Border.all(color: colors.border));
+        await tester.tap(b);
+        await settle(tester);
+        expect(find.text('Switch server?'), findsOneWidget);
+        expect(find.text('Switch to Server B?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await settle(tester);
+        expect(repository.saves, 0);
+        expect(container.read(activeServerProvider)?.id, 'a');
+
+        await tester.tap(b);
+        await settle(tester);
+        await tester.tap(find.byKey(const ValueKey('confirm-switch-server')));
+        await tester.pump();
+        await tester.pump();
+        expect(tester.widget<FTappable>(b).onPress, isNull);
         expect(
-          find.descendant(of: a, matching: find.byIcon(FLucideIcons.check)),
+          find.descendant(
+            of: b,
+            matching: find.byType(FCircularProgress),
+          ),
           findsOneWidget,
         );
-        await tester.tap(b);
-        await tester.pump();
-        expect(tester.widget<FButton>(b).onPress, isNull);
         expect(
           tester
               .widget<FButton>(find.byKey(const ValueKey('add-server')))
@@ -117,11 +149,10 @@ void main() {
         expect(find.text('Add an API key for this server.'), findsOneWidget);
         router.go('/settings');
         await settle(tester);
-        expect(
-          find.descendant(of: b, matching: find.byIcon(FLucideIcons.check)),
-          findsOneWidget,
-        );
-        expect(tester.widget<FButton>(a).onPress, isNotNull);
+        expect(tester.widget<FTappable>(b).onPress, isNull);
+        expect(tileDecoration(tileB).border, Border.all(color: colors.primary));
+        expect(tileDecoration(tileA).border, Border.all(color: colors.border));
+        expect(tester.widget<FTappable>(a).onPress, isNotNull);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await settle(tester);
@@ -146,6 +177,8 @@ void main() {
     final b = find.byKey(const ValueKey('switch-server-b'));
     await tester.tap(b);
     await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('confirm-switch-server')));
+    await settle(tester);
     expect(container.read(activeServerProvider)?.id, 'a');
     expect(router.routeInformationProvider.value.uri.path, '/settings');
     expect(
@@ -154,6 +187,8 @@ void main() {
     );
     repository.fail = false;
     await tester.tap(b);
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('confirm-switch-server')));
     await settle(tester);
     expect(container.read(activeServerProvider)?.id, 'b');
     expect(router.routeInformationProvider.value.uri.path, '/library');

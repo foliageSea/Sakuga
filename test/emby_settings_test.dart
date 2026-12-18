@@ -152,7 +152,7 @@ Future<void> _add(WidgetTester tester) async {
 }
 
 Future<void> _edit(WidgetTester tester, String id) =>
-    _tap(tester, 'edit-server-row-$id');
+    _tap(tester, 'edit-server-$id');
 
 void main() {
   for (final width in [320.0, 1100.0]) {
@@ -166,7 +166,7 @@ void main() {
 
       for (final (entry, title) in [
         ('add-server', 'Add server'),
-        ('edit-server-row-${_saved.id}', 'Edit server'),
+        ('edit-server-${_saved.id}', 'Edit server'),
       ]) {
         await _tap(tester, entry);
         final titleRect = tester.getRect(find.text(title).last);
@@ -241,7 +241,7 @@ void main() {
 
       for (final (entry, title) in [
         ('add-server', 'Add server'),
-        ('edit-server-row-${_saved.id}', 'Edit server'),
+        ('edit-server-${_saved.id}', 'Edit server'),
       ]) {
         await _tap(tester, entry);
         final titleBefore = tester.getRect(find.text(title).last);

@@ -15,6 +15,7 @@ import 'package:sakuga/features/detail/detail_providers.dart';
 import 'package:sakuga/features/library/library_providers.dart';
 import 'package:sakuga/features/player/controls/player_controls.dart';
 import 'package:sakuga/features/player/controls/player_controls_controller.dart';
+import 'package:sakuga/features/player/controls/player_super_resolution_effect.dart';
 import 'package:sakuga/features/player/controls/player_episode_drawer.dart';
 import 'package:sakuga/features/player/controls/player_seek_bar.dart';
 import 'package:sakuga/features/player/controls/player_window_drag_region.dart';
@@ -863,6 +864,132 @@ void main() {
         1,
       );
       expect(tester.getTopLeft(hudFinder), const Offset(12, 56));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+    },
+  );
+
+  testWidgets(
+    'superResolutionEffect keeps playing when topLeftOverlay appears and disappears',
+    (tester) async {
+      final controller = _ControlsController()..playing = true;
+      final currentId = ValueNotifier<String?>('ep1');
+      final switching = ValueNotifier(false);
+      final effect = ValueNotifier<SuperResolutionTransitionEvent?>(null);
+      addTearDown(controller.dispose);
+      addTearDown(currentId.dispose);
+      addTearDown(switching.dispose);
+      addTearDown(effect.dispose);
+
+      final container = ProviderContainer();
+
+      final theme = createAppTheme(
+        const AppSettings(),
+        brightness: Brightness.dark,
+        touch: false,
+      );
+
+      var showGpu = false;
+      late StateSetter updateHost;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              ...FLocalizations.localizationsDelegates,
+            ],
+            builder: (context, child) => FTheme(
+              data: theme,
+              child: FToaster(child: child!),
+            ),
+            home: StatefulBuilder(
+              builder: (context, setState) {
+                updateHost = setState;
+                return PlayerControls(
+                  controller: controller,
+                  onToggleFullscreen: () async {},
+                  onExitFullscreen: () async {},
+                  fullscreen: false,
+                  header: const SizedBox(height: 32, child: Text('Episode')),
+                  itemId: currentId,
+                  switching: switching,
+                  onSelectEpisode: (_) async {},
+                  topLeftOverlay: showGpu
+                      ? const SizedBox(
+                          key: ValueKey('test-gpu-hud'),
+                          width: 64,
+                          height: 24,
+                          child: Text('GPU 50%'),
+                        )
+                      : null,
+                  superResolutionEffect: effect,
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Enable (off -> on): topLeftOverlay appears in the same frame as the
+      // enable event; the overlay must NOT be remounted or drop the animation.
+      updateHost(() => showGpu = true);
+      effect.value = const SuperResolutionTransitionEvent(
+        id: 1,
+        kind: SuperResolutionTransitionKind.enabled,
+        title: '超分已开启',
+        subtitle: 'Anime4K · 效率',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-overlay')),
+        findsOneWidget,
+      );
+      expect(find.text('超分已开启'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-overlay')),
+        findsNothing,
+      );
+
+      // Switch (on -> on): topLeftOverlay stays mounted.
+      effect.value = const SuperResolutionTransitionEvent(
+        id: 2,
+        kind: SuperResolutionTransitionKind.switched,
+        title: '超分已切换',
+        subtitle: 'Anime4K · 质量',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('超分已切换'), findsOneWidget);
+      await tester.pumpAndSettle();
+
+      // Disable (on -> off): topLeftOverlay disappears in the same frame as
+      // the disable event; the disable animation must still play.
+      updateHost(() => showGpu = false);
+      effect.value = const SuperResolutionTransitionEvent(
+        id: 3,
+        kind: SuperResolutionTransitionKind.disabled,
+        title: '超分已关闭',
+        subtitle: '已恢复原始画质',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-overlay')),
+        findsOneWidget,
+      );
+      expect(find.text('超分已关闭'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-overlay')),
+        findsNothing,
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();

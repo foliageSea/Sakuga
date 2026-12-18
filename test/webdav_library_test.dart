@@ -120,6 +120,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsOneWidget);
+    expect(find.byType(FBreadcrumb), findsOneWidget);
     expect(find.byKey(const ValueKey('webdav-directory-list')), findsOneWidget);
     expect(find.byKey(const ValueKey('webdav-up')), findsNothing);
     expect(find.text('Anime'), findsOneWidget);
@@ -133,10 +134,20 @@ void main() {
     expect(find.byKey(const ValueKey('webdav-directory-list')), findsNothing);
     expect(find.text('Episode 1'), findsOneWidget);
 
-    // Navigate back up to root.
+    // Navigate back up to root via the Up button.
     await tester.tap(find.byKey(const ValueKey('webdav-up')));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('webdav-up')), findsNothing);
+    expect(find.text('Anime'), findsOneWidget);
+
+    // Enter subfolder again and navigate back via the FBreadcrumb root item.
+    await tester.tap(find.text('Anime'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('webdav-crumb-0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('webdav-crumb-root')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('webdav-up')), findsNothing);
     expect(find.text('Anime'), findsOneWidget);
   });

@@ -65,6 +65,16 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
     if (mounted && saved == true) ref.invalidate(serversProvider);
   });
 
+  Future<void> _switch(ServerProfile server) async {
+    if (_busy) return;
+    final confirmed = await confirmSwitchServer(context, server);
+    if (!mounted || !confirmed) return;
+    await _run(() async {
+      await ref.read(serversProvider.notifier).setActive(server.id);
+      if (mounted) context.go('/library');
+    });
+  }
+
   Future<void> _remove(ServerProfile server) => _run(() async {
     final record = _recordFor(server);
     final l = context.l10n;
@@ -190,14 +200,7 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
                           server: server,
                           active: server.id == items.first.id,
                           switching: false,
-                          onSwitch: _busy
-                              ? null
-                              : () => _run(() async {
-                                  await ref
-                                      .read(serversProvider.notifier)
-                                      .setActive(server.id);
-                                  if (context.mounted) context.go('/library');
-                                }),
+                          onSwitch: _busy ? null : () => _switch(server),
                           onEdit: _busy ? null : () => _editor(server),
                           onDelete: _busy ? null : () => _remove(server),
                         ),

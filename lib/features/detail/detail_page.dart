@@ -1634,7 +1634,6 @@ class _EpisodesState extends ConsumerState<_Episodes> {
       seasonId: widget.seasonId,
     );
     final episodes = ref.watch(seriesEpisodesProvider(query));
-    final ambient = WindowPosterBackgroundScope.isActive(context);
     final mobile = isMobileLayout(context);
     final values = episodes.value;
     final hasEpisodes = values != null && values.isNotEmpty;
@@ -1702,7 +1701,7 @@ class _EpisodesState extends ConsumerState<_Episodes> {
     final Widget body = episodes.when(
       data: (values) {
         if (values.isEmpty) {
-          return EmptyNotice(l.noItems, translucent: ambient);
+          return EmptyNotice(l.noItems);
         }
         final nextId = resolveNextEpisode(values)?.episode.id;
         _revealNext(values, nextId);

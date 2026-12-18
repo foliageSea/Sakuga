@@ -272,6 +272,18 @@ abstract class AppLocalizations {
   /// **'Switch'**
   String get switchServer;
 
+  /// No description provided for @switchServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch server?'**
+  String get switchServerTitle;
+
+  /// No description provided for @switchServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {name}?'**
+  String switchServerBody(String name);
+
   /// No description provided for @librarySwitchServer.
   ///
   /// In en, this message translates to:
@@ -1364,6 +1376,30 @@ abstract class AppLocalizations {
   /// **'WebGL2 · HQ'**
   String get superResolutionWebGlQualityActive;
 
+  /// No description provided for @superResolutionEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Super resolution enabled'**
+  String get superResolutionEnabled;
+
+  /// No description provided for @superResolutionSwitched.
+  ///
+  /// In en, this message translates to:
+  /// **'Super resolution switched'**
+  String get superResolutionSwitched;
+
+  /// No description provided for @superResolutionDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Super resolution off'**
+  String get superResolutionDisabled;
+
+  /// No description provided for @superResolutionOriginalQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Original quality restored'**
+  String get superResolutionOriginalQuality;
+
   /// No description provided for @superResolutionError.
   ///
   /// In en, this message translates to:
@@ -1685,7 +1721,7 @@ abstract class AppLocalizations {
   /// No description provided for @sampleText.
   ///
   /// In en, this message translates to:
-  /// **'Make room for good ideas.'**
+  /// **'Every frame, worth a closer look.'**
   String get sampleText;
 
   /// No description provided for @name.

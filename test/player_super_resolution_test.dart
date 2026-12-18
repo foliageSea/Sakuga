@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
+import 'package:sakuga/features/player/controls/player_super_resolution_effect.dart';
 import 'package:sakuga/features/player/native/player_assets.dart';
 import 'package:sakuga/features/player/native/player_page.dart';
 import 'package:sakuga/features/player/native/player_super_resolution.dart';
@@ -278,6 +279,195 @@ void main() {
       completer.complete();
       expect(await pending, isFalse);
       expect(notifications, countBeforeDispose);
+    });
+  });
+
+  group('PlayerSuperResolutionOverlay', () {
+    Widget buildHarness({
+      required ValueNotifier<SuperResolutionTransitionEvent?> effect,
+      bool disableAnimations = false,
+      AppThemeColor themeColor = AppThemeColor.blue,
+      VoidCallback? onUnderlyingTap,
+    }) {
+      return MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...FLocalizations.localizationsDelegates,
+        ],
+        builder: (context, child) {
+          final themed = FTheme(
+            data: createAppTheme(
+              AppSettings(themeColor: themeColor),
+              brightness: Brightness.dark,
+              touch: false,
+            ),
+            child: child!,
+          );
+          if (!disableAnimations) return themed;
+          return MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: themed,
+          );
+        },
+        home: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: GestureDetector(
+                key: const ValueKey('underlying-target'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onUnderlyingTap,
+                child: const SizedBox(width: 120, height: 60),
+              ),
+            ),
+            Positioned.fill(child: PlayerSuperResolutionOverlay(effect: effect)),
+          ],
+        ),
+      );
+    }
+
+    testWidgets(
+      'plays enabled, switched, and disabled radial animations and cleans up',
+      (tester) async {
+        final effect = ValueNotifier<SuperResolutionTransitionEvent?>(null);
+        addTearDown(effect.dispose);
+
+        await tester.pumpWidget(buildHarness(effect: effect));
+        expect(
+          find.byKey(const ValueKey('super-resolution-effect-overlay')),
+          findsNothing,
+        );
+
+        // Enable
+        effect.value = const SuperResolutionTransitionEvent(
+          id: 1,
+          kind: SuperResolutionTransitionKind.enabled,
+          title: '超分已开启',
+          subtitle: 'Anime4K · 质量',
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          find.byKey(const ValueKey('super-resolution-effect-overlay')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('super-resolution-effect-wave')),
+          findsOneWidget,
+        );
+        expect(find.text('超分已开启'), findsOneWidget);
+        expect(find.text('Anime4K · 质量'), findsOneWidget);
+
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('super-resolution-effect-overlay')),
+          findsNothing,
+        );
+
+        // Switch mode
+        effect.value = const SuperResolutionTransitionEvent(
+          id: 2,
+          kind: SuperResolutionTransitionKind.switched,
+          title: '超分已切换',
+          subtitle: 'ArtCNN · 质量',
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('超分已切换'), findsOneWidget);
+        expect(find.text('ArtCNN · 质量'), findsOneWidget);
+
+        // Rapidly interrupt with disable before switch finishes
+        effect.value = const SuperResolutionTransitionEvent(
+          id: 3,
+          kind: SuperResolutionTransitionKind.disabled,
+          title: '超分已关闭',
+          subtitle: '已恢复原始画质',
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('超分已关闭'), findsOneWidget);
+        expect(find.text('已恢复原始画质'), findsOneWidget);
+
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('super-resolution-effect-overlay')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'does not replay a historical event when remounted (e.g. fullscreen)',
+      (tester) async {
+        final effect = ValueNotifier<SuperResolutionTransitionEvent?>(
+          const SuperResolutionTransitionEvent(
+            id: 42,
+            kind: SuperResolutionTransitionKind.enabled,
+            title: '超分已开启',
+            subtitle: 'Anime4K · 质量',
+          ),
+        );
+        addTearDown(effect.dispose);
+
+        await tester.pumpWidget(buildHarness(effect: effect));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          find.byKey(const ValueKey('super-resolution-effect-overlay')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets('skips wave painter under disableAnimations and stays pass-through', (
+      tester,
+    ) async {
+      var taps = 0;
+      final effect = ValueNotifier<SuperResolutionTransitionEvent?>(null);
+      addTearDown(effect.dispose);
+
+      await tester.pumpWidget(
+        buildHarness(
+          effect: effect,
+          disableAnimations: true,
+          themeColor: AppThemeColor.neutral,
+          onUnderlyingTap: () => taps++,
+        ),
+      );
+
+      effect.value = const SuperResolutionTransitionEvent(
+        id: 1,
+        kind: SuperResolutionTransitionKind.enabled,
+        title: '超分已开启',
+        subtitle: 'Anime4K · 效率',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-overlay')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-wave')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-badge')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('underlying-target')));
+      expect(taps, 1);
+
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('super-resolution-effect-overlay')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

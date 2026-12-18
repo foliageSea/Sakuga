@@ -100,7 +100,7 @@ void main() {
       expect(profile.username, 'alice');
       expect(find.text('fnOS Media · alice'), findsNothing);
 
-      await tap('edit-server-row-${profile.id}');
+      await tap('edit-server-${profile.id}');
       await enter('server-password', 'new-secret');
       await tap('server-save');
       expect(auth.logins.last, (profile.baseUrl, 'alice', 'new-secret'));

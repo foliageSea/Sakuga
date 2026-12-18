@@ -104,6 +104,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get switchServer => 'Switch';
 
   @override
+  String get switchServerTitle => 'Switch server?';
+
+  @override
+  String switchServerBody(String name) {
+    return 'Switch to $name?';
+  }
+
+  @override
   String get librarySwitchServer => 'Switch server';
 
   @override
@@ -709,6 +717,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get superResolutionWebGlQualityActive => 'WebGL2 · HQ';
 
   @override
+  String get superResolutionEnabled => 'Super resolution enabled';
+
+  @override
+  String get superResolutionSwitched => 'Super resolution switched';
+
+  @override
+  String get superResolutionDisabled => 'Super resolution off';
+
+  @override
+  String get superResolutionOriginalQuality => 'Original quality restored';
+
+  @override
   String get superResolutionError => 'Could not change super resolution mode.';
 
   @override
@@ -870,7 +890,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get success => 'Success';
 
   @override
-  String get sampleText => 'Make room for good ideas.';
+  String get sampleText => 'Every frame, worth a closer look.';
 
   @override
   String get name => 'Name';

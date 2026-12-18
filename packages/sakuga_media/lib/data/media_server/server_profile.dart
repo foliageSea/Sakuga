@@ -8,7 +8,9 @@ extension MediaServerCapabilities on MediaServerType {
   bool get supportsLibraryGenreFilter =>
       supportsLibraryOptions || this == MediaServerType.ugreen;
   bool get supportsRecentlyAdded =>
-      supportsPlaybackQuality || this == MediaServerType.ugreen;
+      supportsPlaybackQuality ||
+      this == MediaServerType.ugreen ||
+      this == MediaServerType.webdav;
   bool get syncsPlaybackProgress =>
       this != MediaServerType.ugreen && this != MediaServerType.webdav;
   bool get supportsDirectoryBrowsing => this == MediaServerType.webdav;

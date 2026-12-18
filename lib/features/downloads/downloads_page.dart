@@ -172,9 +172,13 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
       selectedBytes += dlState.records[id]?.totalBytes ?? 0;
     }
 
+    final isEmptyTab =
+        (_tab == 0 && completed.isEmpty) || (_tab == 1 && queued.isEmpty);
+
     return Stack(
       children: [
         PageContent(
+          fill: isEmptyTab,
           children: [
             Row(
               children: [
@@ -268,7 +272,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
             const SizedBox(height: 16),
             if (_tab == 0)
               if (completed.isEmpty)
-                EmptyNotice(l.emptyDownloads)
+                Expanded(child: EmptyNotice(l.emptyDownloads))
               else
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,7 +329,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                   ],
                 )
             else if (queued.isEmpty)
-              EmptyNotice(l.emptyDownloads)
+              Expanded(child: EmptyNotice(l.emptyDownloads))
             else
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -458,47 +462,22 @@ class _StorageBar extends StatelessWidget {
     final l = context.l10n;
     final theme = context.theme;
     final colors = theme.colors;
-    final total = availableBytes != null ? usedBytes + availableBytes! : 0;
-    final ratio = total > 0 ? (usedBytes / total).clamp(0.0, 1.0) : 0.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
       children: [
-        Row(
-          children: [
-            Text(
-              l.downloadUsedSpace(formatByteSize(usedBytes)),
-              style: theme.typography.body.xs.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
-            const Spacer(),
-            if (availableBytes != null)
-              Text(
-                l.downloadStorageAvailable(formatByteSize(availableBytes!)),
-                style: theme.typography.body.xs.copyWith(
-                  color: colors.mutedForeground,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: SizedBox(
-            height: 4,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ColoredBox(color: colors.muted),
-                FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: ratio,
-                  child: ColoredBox(color: colors.primary),
-                ),
-              ],
-            ),
+        Text(
+          l.downloadUsedSpace(formatByteSize(usedBytes)),
+          style: theme.typography.body.xs.copyWith(
+            color: colors.mutedForeground,
           ),
         ),
+        const Spacer(),
+        if (availableBytes != null)
+          Text(
+            l.downloadStorageAvailable(formatByteSize(availableBytes!)),
+            style: theme.typography.body.xs.copyWith(
+              color: colors.mutedForeground,
+            ),
+          ),
       ],
     );
   }
@@ -952,7 +931,8 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
 
     if (episodes.isEmpty) {
       return PageContent(
-        children: [EmptyNotice(l.emptyDownloads)],
+        fill: true,
+        children: [Expanded(child: EmptyNotice(l.emptyDownloads))],
       );
     }
 

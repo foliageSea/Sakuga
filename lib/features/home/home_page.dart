@@ -53,11 +53,12 @@ class HomePage extends ConsumerWidget {
               action: _HomeHeadingActions(onRefresh: () => refreshHome(ref)),
             ),
       slivers: [
-        SliverToBoxAdapter(
-          child: servers.when(
-            data: (items) {
-              if (items.isEmpty) {
-                return EmptyNotice(
+        servers.when(
+          data: (items) {
+            if (items.isEmpty) {
+              return SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyNotice(
                   l.noServer,
                   child: FButton(
                     builder: responsiveButtonContent,
@@ -65,12 +66,15 @@ class HomePage extends ConsumerWidget {
                     onPress: () => context.go('/settings?tab=servers'),
                     child: Text(l.addServer),
                   ),
-                );
-              }
-              if (!ref
-                  .watch(mediaServerClientProvider(items.first))
-                  .isConfigured) {
-                return EmptyNotice(
+                ),
+              );
+            }
+            if (!ref
+                .watch(mediaServerClientProvider(items.first))
+                .isConfigured) {
+              return SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyNotice(
                   items.first.usesAccount ? l.serverLoginRequired : l.noApiKey,
                   child: FButton(
                     builder: responsiveButtonContent,
@@ -78,10 +82,12 @@ class HomePage extends ConsumerWidget {
                     onPress: () => context.go('/settings?tab=servers'),
                     child: Text(l.servers),
                   ),
-                );
-              }
-              final library = ref.watch(libraryViewsProvider);
-              return library.when(
+                ),
+              );
+            }
+            final library = ref.watch(libraryViewsProvider);
+            return SliverToBoxAdapter(
+              child: library.when(
                 data: (data) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -112,7 +118,17 @@ class HomePage extends ConsumerWidget {
                       _MediaSection(
                         title: l.recentlyAdded,
                         showEmpty:
-                            data.client.server.type == MediaServerType.ugreen,
+                            data.client.server.type == MediaServerType.ugreen ||
+                            data.client.server.type == MediaServerType.webdav,
+                        emptyAction:
+                            data.client.server.type == MediaServerType.webdav
+                            ? FButton(
+                                builder: responsiveButtonContent,
+                                mainAxisSize: MainAxisSize.min,
+                                onPress: () => context.go('/library'),
+                                child: Text(l.library),
+                              )
+                            : null,
                         items: ref.watch(latestItemsProvider),
                         onRetry: () => ref.invalidate(latestItemsProvider),
                         onTap: (item) => _openDetail(
@@ -128,10 +144,12 @@ class HomePage extends ConsumerWidget {
                   error,
                   onRetry: () => ref.invalidate(libraryViewsProvider),
                 ),
-              );
-            },
-            loading: () => const LoadingNotice(),
-            error: (error, _) => ErrorNotice(
+              ),
+            );
+          },
+          loading: () => const SliverToBoxAdapter(child: LoadingNotice()),
+          error: (error, _) => SliverToBoxAdapter(
+            child: ErrorNotice(
               error,
               onRetry: () => ref.invalidate(serversProvider),
             ),
@@ -788,6 +806,7 @@ class _MediaSection extends StatelessWidget {
     required this.onTap,
     this.resumesPlayback = false,
     this.showEmpty = false,
+    this.emptyAction,
     this.posterAction,
   });
 
@@ -797,6 +816,7 @@ class _MediaSection extends StatelessWidget {
   final ValueChanged<MediaItem> onTap;
   final bool resumesPlayback;
   final bool showEmpty;
+  final Widget? emptyAction;
   final Widget Function(MediaItem item)? posterAction;
 
   String _previewTitle(MediaItem item) {
@@ -813,7 +833,7 @@ class _MediaSection extends StatelessWidget {
           return showEmpty
               ? Padding(
                   padding: const EdgeInsets.only(top: 28),
-                  child: EmptyNotice(context.l10n.noItems),
+                  child: EmptyNotice(context.l10n.noItems, child: emptyAction),
                 )
               : const SizedBox.shrink();
         }

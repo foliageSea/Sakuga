@@ -44,6 +44,7 @@ import '../../../core/settings/settings.dart';
 import 'player_native_stats.dart';
 import 'player_screenshot.dart';
 import '../controls/player_style.dart';
+import '../controls/player_super_resolution_effect.dart';
 import 'player_super_resolution.dart';
 
 // This provider outlives the route so pending saves can refresh the library
@@ -87,6 +88,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   late final SubtitleRenderingController _subtitleRendering;
   late final SubtitleSelectionController _subtitleSelection;
   late final SuperResolutionController _superResolution;
+  final _superResolutionEffect = ValueNotifier<SuperResolutionTransitionEvent?>(
+    null,
+  );
+  int _superResolutionEffectId = 0;
   late final NativePlayerStatsReader _statsReader;
   late final PlaybackErrorGate _errorGate;
   late final VideoController _controller;
@@ -955,14 +960,44 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   Future<void> _setSuperResolution(SuperResolutionMode mode) async {
     if (_exiting) return;
+    final previousMode = _superResolution.mode;
     try {
-      await _superResolution.setMode(mode);
+      final applied = await _superResolution.setMode(mode);
+      if (applied && mounted && !_exiting && previousMode != mode) {
+        _emitSuperResolutionEffect(previousMode: previousMode, nextMode: mode);
+      }
     } catch (error, stackTrace) {
       debugPrint('PLAYER_SHADER_ERROR ${_errorForLog(error)}\n$stackTrace');
       if (mounted && !_exiting) {
         notifyUser(context, context.l10n.superResolutionError);
       }
     }
+  }
+
+  void _emitSuperResolutionEffect({
+    required SuperResolutionMode previousMode,
+    required SuperResolutionMode nextMode,
+  }) {
+    final l = context.l10n;
+    final kind = nextMode == SuperResolutionMode.off
+        ? SuperResolutionTransitionKind.disabled
+        : previousMode == SuperResolutionMode.off
+        ? SuperResolutionTransitionKind.enabled
+        : SuperResolutionTransitionKind.switched;
+    final title = switch (kind) {
+      SuperResolutionTransitionKind.enabled => l.superResolutionEnabled,
+      SuperResolutionTransitionKind.switched => l.superResolutionSwitched,
+      SuperResolutionTransitionKind.disabled => l.superResolutionDisabled,
+    };
+    final subtitle = kind == SuperResolutionTransitionKind.disabled
+        ? l.superResolutionOriginalQuality
+        : _superResolutionModeLabel(context, nextMode);
+    _superResolutionEffect.value = SuperResolutionTransitionEvent(
+      id: ++_superResolutionEffectId,
+      kind: kind,
+      title: title,
+      subtitle: subtitle,
+    );
   }
 
   Future<void> _applySuperResolution(SuperResolutionMode mode) async {
@@ -1093,6 +1128,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     _subtitleRendering.dispose();
     _superResolution.removeListener(_onSuperResolutionChanged);
     _superResolution.dispose();
+    _superResolutionEffect.dispose();
     _controlsController.dispose();
     unawaited(_player.dispose());
     _currentItemId.dispose();
@@ -1170,6 +1206,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     switching: _switchingEpisode,
                     onSelectEpisode: _selectEpisode,
                     topLeftOverlay: _buildTopLeftOverlay(),
+                    superResolutionEffect: _superResolutionEffect,
                     chapters: item?.chapters ?? const [],
                     trickplay: item?.trickplay,
                     displayMode: _displayMode,

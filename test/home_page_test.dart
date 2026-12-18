@@ -84,6 +84,7 @@ Future<void> pumpHome(
     initialLocation: '/home',
     routes: [
       GoRoute(path: '/home', builder: (_, _) => const HomePage()),
+      GoRoute(path: '/library', builder: (_, _) => const Text('library-root')),
       GoRoute(
         path: '/library/:itemId',
         builder: (_, state) => Text('detail:${state.pathParameters['itemId']}'),
@@ -1487,4 +1488,65 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('WebDAV home shows carousel and recently added without resume history', (
+    tester,
+  ) async {
+    const webdavServer = ServerProfile(
+      id: 'webdav-test',
+      name: 'My WebDAV',
+      baseUrl: 'http://nas.local:5244/dav',
+      type: MediaServerType.webdav,
+      userId: 'webdav',
+    );
+    const featured = MediaItem(
+      id: 'd:U2VyaWVz',
+      name: 'WebDAV Series',
+      type: MediaType.series,
+    );
+    const recent = MediaItem(
+      id: 'f:TW92aWUubWt2',
+      name: 'WebDAV Movie',
+      type: MediaType.movie,
+    );
+    await pumpHome(
+      tester,
+      client: FakeMediaServerClient(server: webdavServer),
+      carousel: const [featured],
+      resume: const [],
+      latest: const [recent],
+    );
+
+    expect(find.byKey(const ValueKey('home-poster-carousel')), findsOneWidget);
+    expect(find.text('WebDAV Series'), findsOneWidget);
+    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text('WebDAV Movie'), findsOneWidget);
+    expect(find.text('Continue watching'), findsNothing);
+  });
+
+  testWidgets('WebDAV home shows empty notice with library action when no items exist', (
+    tester,
+  ) async {
+    const webdavServer = ServerProfile(
+      id: 'webdav-empty',
+      name: 'Empty WebDAV',
+      baseUrl: 'http://nas.local:5244/dav',
+      type: MediaServerType.webdav,
+      userId: 'webdav',
+    );
+    await pumpHome(
+      tester,
+      client: FakeMediaServerClient(server: webdavServer),
+      carousel: const [],
+      resume: const [],
+      latest: const [],
+    );
+
+    expect(find.text('No items'), findsOneWidget);
+    final libraryButton = find.text('Library');
+    expect(libraryButton, findsOneWidget);
+    await tester.tap(libraryButton);
+    await tester.pumpAndSettle();
+    expect(find.text('library-root'), findsOneWidget);
+  });
 }

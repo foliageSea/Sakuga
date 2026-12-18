@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' show Random;
 
 import 'package:dio/dio.dart';
 
@@ -43,6 +44,12 @@ class WebDavClient implements MediaServerClient {
   static const _maxConcurrentProbe = 6;
   static const _maxSearchDepth = 3;
   static const _maxSearchDirs = 40;
+  static const _maxHomeScanDepth = 2;
+  static const _maxHomeScanDirs = 24;
+  static const _maxHomeItems = 48;
+
+  Future<List<({MediaItem item, DateTime? lastModified})>>?
+      _homeDiscoveryFuture;
 
   @override
   bool get isConfigured => server.baseUrl.trim().isNotEmpty;
@@ -427,12 +434,242 @@ class WebDavClient implements MediaServerClient {
       const [];
 
   @override
-  Future<List<MediaItem>> latest(String userId, {int limit = 12}) async =>
-      const [];
+  Future<List<MediaItem>> latest(String userId, {int limit = 12}) async {
+    final api = _requireApi();
+    if (limit <= 0) return const [];
+    final discovered = await _discoverHomeItems(api);
+    if (discovered.isEmpty) return const [];
+    final sorted = List.of(discovered)
+      ..sort((a, b) {
+        final am = a.lastModified;
+        final bm = b.lastModified;
+        if (am != null && bm != null) {
+          final byTime = bm.compareTo(am);
+          if (byTime != 0) return byTime;
+        } else if (am != null) {
+          return -1;
+        } else if (bm != null) {
+          return 1;
+        }
+        return compareNatural(a.item.name, b.item.name);
+      });
+    return sorted.take(limit).map((e) => e.item).toList();
+  }
 
   @override
-  Future<List<MediaItem>> randomItems(String userId, {int limit = 8}) async =>
-      const [];
+  Future<List<MediaItem>> randomItems(String userId, {int limit = 8}) async {
+    final api = _requireApi();
+    if (limit <= 0) return const [];
+    final discovered = await _discoverHomeItems(api);
+    if (discovered.isEmpty) return const [];
+    final withBackdrop = <MediaItem>[];
+    final withPosterOnly = <MediaItem>[];
+    for (final entry in discovered) {
+      final item = entry.item;
+      if (item.backdrop != null) {
+        withBackdrop.add(item);
+      } else if (item.poster != null) {
+        withPosterOnly.add(item);
+      }
+    }
+    if (withBackdrop.isEmpty && withPosterOnly.isEmpty) return const [];
+    final random = Random();
+    withBackdrop.shuffle(random);
+    withPosterOnly.shuffle(random);
+    return withBackdrop.followedBy(withPosterOnly).take(limit).toList();
+  }
+
+  /// Performs a bounded shallow BFS from the WebDAV root to discover playable
+  /// media items (series, movies, and standalone videos) for the home page.
+  /// Concurrent calls (e.g. `latest` + `randomItems`) share the in-flight scan.
+  Future<List<({MediaItem item, DateTime? lastModified})>> _discoverHomeItems(
+    WebDavApi api,
+  ) {
+    final inflight = _homeDiscoveryFuture;
+    if (inflight != null) return inflight;
+    final future = _runHomeDiscovery(api).whenComplete(() {
+      _homeDiscoveryFuture = null;
+    });
+    _homeDiscoveryFuture = future;
+    return future;
+  }
+
+  Future<List<({MediaItem item, DateTime? lastModified})>> _runHomeDiscovery(
+    WebDavApi api,
+  ) async {
+    final discovered = <({MediaItem item, DateTime? lastModified})>[];
+    final seenIds = <String>{};
+    final queue = Queue<({String path, int depth, List<WebDavEntry>? entries})>()
+      ..add((path: '/', depth: 0, entries: null));
+    var listedDirs = 0;
+
+    while (queue.isNotEmpty && discovered.length < _maxHomeItems) {
+      final current = queue.removeFirst();
+      List<WebDavEntry> entries;
+      if (current.entries != null) {
+        entries = current.entries!;
+      } else {
+        if (listedDirs >= _maxHomeScanDirs) break;
+        listedDirs++;
+        if (current.path == '/') {
+          entries = await api.listDirectory('/');
+        } else {
+          final fetched = await _tryListDirectory(api, current.path);
+          if (fetched == null) continue;
+          entries = fetched;
+        }
+      }
+
+      final parentId = _codec.encode(current.path, isDirectory: true);
+      final videos = entries.where((e) => e.isVideo).toList();
+      if (videos.isNotEmpty) {
+        final remaining = _maxHomeItems - discovered.length;
+        final videoWindow = videos.take(remaining).toList();
+        final seriesContext = await _resolveSeriesContext(
+          api,
+          parentPath: current.path,
+          parentId: parentId,
+          parentEntries: entries,
+        );
+        final movieNfo = videos.length == 1 && seriesContext == null
+            ? await _fetchNamedNfo(api, entries, 'movie.nfo')
+            : null;
+        final videoNfos = await _fetchVideoNfosBounded(
+          api,
+          entries,
+          videoWindow,
+        );
+        for (final video in videoWindow) {
+          final item = _buildVideoItem(
+            video: video,
+            siblings: entries,
+            videosInDir: videos,
+            parentPath: current.path,
+            parentId: parentId,
+            videoNfo: videoNfos[video.relativePath],
+            movieNfo: movieNfo,
+            seriesContext: seriesContext,
+          );
+          if (seenIds.add(item.id)) {
+            discovered.add((item: item, lastModified: video.lastModified));
+          }
+        }
+      }
+
+      if (discovered.length >= _maxHomeItems) break;
+
+      final subDirs = entries.where((e) => e.isDirectory).toList();
+      final budget = _maxHomeScanDirs - listedDirs;
+      if (subDirs.isEmpty || budget <= 0) continue;
+
+      final toInspect = subDirs.take(budget).toList();
+      listedDirs += toInspect.length;
+
+      for (var i = 0;
+          i < toInspect.length && discovered.length < _maxHomeItems;
+          i += _maxConcurrentProbe) {
+        final chunk = toInspect.skip(i).take(_maxConcurrentProbe);
+        final results = await Future.wait(
+          chunk.map((folder) async {
+            final childEntries = await _tryListDirectory(
+              api,
+              folder.relativePath,
+            );
+            if (childEntries == null || childEntries.isEmpty) {
+              return (
+                folder: folder,
+                item: null as MediaItem?,
+                lastModified: null as DateTime?,
+                childEntries: null as List<WebDavEntry>?,
+              );
+            }
+            if (_isSeriesDirectory(childEntries)) {
+              final series = await _buildSeriesItem(
+                api,
+                folderPath: folder.relativePath,
+                folderName: folder.name,
+                entries: childEntries,
+              );
+              return (
+                folder: folder,
+                item: series,
+                lastModified: _latestModified(
+                  folder.lastModified,
+                  childEntries,
+                ),
+                childEntries: null as List<WebDavEntry>?,
+              );
+            }
+            final childDirs = childEntries.where((e) => e.isDirectory).toList();
+            final childVideos = childEntries.where((e) => e.isVideo).toList();
+            if (childDirs.isEmpty && childVideos.length == 1) {
+              final video = childVideos.single;
+              final movieNfo = await _fetchNamedNfo(
+                api,
+                childEntries,
+                'movie.nfo',
+              );
+              final videoNfo = await _fetchVideoNfo(api, childEntries, video);
+              final movie = _buildVideoItem(
+                video: video,
+                siblings: childEntries,
+                videosInDir: childVideos,
+                parentPath: folder.relativePath,
+                parentId: _codec.encode(folder.relativePath, isDirectory: true),
+                videoNfo: videoNfo,
+                movieNfo: movieNfo,
+                seriesContext: null,
+              );
+              return (
+                folder: folder,
+                item: movie,
+                lastModified: video.lastModified ?? folder.lastModified,
+                childEntries: null as List<WebDavEntry>?,
+              );
+            }
+            return (
+              folder: folder,
+              item: null as MediaItem?,
+              lastModified: null as DateTime?,
+              childEntries: childEntries,
+            );
+          }),
+        );
+
+        for (final result in results) {
+          if (result.item != null) {
+            if (discovered.length < _maxHomeItems &&
+                seenIds.add(result.item!.id)) {
+              discovered.add((
+                item: result.item!,
+                lastModified: result.lastModified,
+              ));
+            }
+          } else if (result.childEntries != null &&
+              current.depth < _maxHomeScanDepth) {
+            queue.add((
+              path: result.folder.relativePath,
+              depth: current.depth + 1,
+              entries: result.childEntries,
+            ));
+          }
+        }
+      }
+    }
+
+    return discovered;
+  }
+
+  DateTime? _latestModified(DateTime? base, List<WebDavEntry> entries) {
+    var latest = base;
+    for (final entry in entries) {
+      final ts = entry.lastModified;
+      if (ts != null && (latest == null || ts.isAfter(latest))) {
+        latest = ts;
+      }
+    }
+    return latest;
+  }
 
   @override
   Future<List<MediaItem>> search(
