@@ -13,6 +13,7 @@ import '../library/library_providers.dart';
 import 'download_engine.dart';
 import 'download_models.dart';
 import 'download_platform.dart';
+import 'download_poster_cache.dart';
 import 'download_source_resolver.dart';
 import 'download_storage.dart';
 
@@ -30,6 +31,10 @@ final downloadStorageProvider = Provider<DownloadStorage>(
 
 final downloadTransferRunnerProvider = Provider<DownloadTransferRunner>(
   (ref) => createDefaultDownloadTransferRunner(),
+);
+
+final downloadPosterCacheProvider = Provider<DownloadPosterCache>(
+  (ref) => createDefaultDownloadPosterCache(),
 );
 
 final downloadPlatformBridgeProvider = Provider<DownloadPlatformBridge>((ref) {
@@ -150,6 +155,7 @@ final downloadManagerProvider =
 class DownloadManagerNotifier extends Notifier<DownloadManagerState>
     with LoggingMixin {
   final Map<String, DownloadCancelToken> _activeTokens = {};
+  final Map<String, MediaImageResource> _ephemeralPosters = {};
   final Set<String> _runningIds = {};
   StreamSubscription<DownloadNetworkType>? _networkSub;
   StreamSubscription<DownloadNotificationAction>? _actionSub;
@@ -266,6 +272,7 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
 
     final now = DateTime.now().toUtc();
     final updated = Map<String, DownloadRecord>.of(state.records);
+    final postersToCache = <(String, MediaImageResource)>[];
     var added = 0;
 
     for (final item in items) {
@@ -274,6 +281,13 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
       if (existing != null &&
           (existing.isCompleted || existing.status.isActive)) {
         continue;
+      }
+      final poster = preferredDownloadPoster(item);
+      if (poster != null) {
+        _ephemeralPosters[id] = poster;
+        if (existing?.posterFileName == null) {
+          postersToCache.add((id, poster));
+        }
       }
       updated[id] = DownloadRecord(
         id: id,
@@ -288,6 +302,7 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
         status: waitWifi
             ? DownloadStatus.pausedWaitingWifi
             : DownloadStatus.queued,
+        posterFileName: existing?.posterFileName,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         allowCellularOnce: allowCellularOnce,
@@ -298,6 +313,9 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
     if (added == 0) return 0;
     state = state.copyWith(records: updated);
     await _persist();
+    for (final (id, poster) in postersToCache) {
+      unawaited(_cachePosterIfNeeded(id, poster));
+    }
     _pumpQueue();
     unawaited(_syncNotification(force: true));
     return added;
@@ -357,6 +375,7 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
       token.cancel();
     }
     _activeTokens.clear();
+    _ephemeralPosters.clear();
     _runningIds.clear();
     final now = DateTime.now().toUtc();
     final updated = <String, DownloadRecord>{};
@@ -418,6 +437,7 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
     final updated = Map<String, DownloadRecord>.of(state.records);
     for (final id in idSet) {
       _activeTokens.remove(id)?.cancel();
+      _ephemeralPosters.remove(id);
       _runningIds.remove(id);
       final removed = updated.remove(id);
       if (removed != null) {
@@ -436,6 +456,7 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
       token.cancel();
     }
     _activeTokens.clear();
+    _ephemeralPosters.clear();
     _runningIds.clear();
     await ref.read(downloadStorageProvider).clearAllFiles();
     state = state.copyWith(records: const {}, totalUsedBytes: 0);
@@ -583,7 +604,13 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
       );
       unawaited(_syncNotification(force: true));
 
-      final item = record.snapshot.toMediaItem();
+      final ephemeralPoster = _ephemeralPosters[id];
+      final item = record.snapshot.toMediaItem(
+        poster:
+            record.snapshot.type == MediaType.episode ? null : ephemeralPoster,
+        seriesPoster:
+            record.snapshot.type == MediaType.episode ? ephemeralPoster : null,
+      );
       resolvedSource = await resolve(
         client: activeClient,
         userId: record.userId,
@@ -635,12 +662,13 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
           totalBytes: result.totalBytes,
           speedBytesPerSec: 0,
           mediaFileName: result.mediaFileName,
-          posterFileName: result.posterFileName,
+          posterFileName: result.posterFileName ?? r.posterFileName,
           subtitles: result.subtitles,
           clearError: true,
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      _ephemeralPosters.remove(id);
       state = state.copyWith(totalUsedBytes: usedBytes);
       await _persist();
 
@@ -679,6 +707,38 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
         _pumpQueue();
         unawaited(_syncNotification(force: true));
       }
+    }
+  }
+
+  Future<void> _cachePosterIfNeeded(
+    String id,
+    MediaImageResource poster,
+  ) async {
+    if (!ref.mounted) return;
+    final record = state.records[id];
+    if (record == null || record.posterFileName != null) return;
+    try {
+      final storage = ref.read(downloadStorageProvider);
+      final posterCache = ref.read(downloadPosterCacheProvider);
+      final itemDir = await storage.itemDirectoryPath(
+        record.serverId,
+        record.itemId,
+      );
+      final fileName = await posterCache.cachePoster(
+        url: poster.url(width: 600),
+        headers: poster.headers,
+        itemDirectory: itemDir,
+      );
+      if (fileName == null || !ref.mounted) return;
+      final current = state.records[id];
+      if (current == null || current.posterFileName == fileName) return;
+      _updateRecord(
+        id,
+        (r) => r.copyWith(posterFileName: fileName),
+      );
+      await _persist();
+    } catch (_) {
+      // Non-fatal: poster caching will be retried when the transfer runs.
     }
   }
 
@@ -783,6 +843,11 @@ class OfflineSeriesGroup {
       episodes.fold(0, (sum, e) => sum + e.totalBytes);
 
   DownloadRecord get representative => episodes.first;
+
+  DownloadRecord get posterRecord => episodes.firstWhere(
+        (e) => e.posterFileName != null && e.posterFileName!.isNotEmpty,
+        orElse: () => episodes.first,
+      );
 }
 
 final activeDownloadCountProvider = Provider<int>(

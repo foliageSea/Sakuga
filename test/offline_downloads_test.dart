@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:sakuga/core/settings/settings.dart';
 import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/media_server_client.dart';
@@ -14,6 +16,8 @@ import 'package:sakuga/features/downloads/download_engine.dart';
 import 'package:sakuga/features/downloads/download_manager.dart';
 import 'package:sakuga/features/downloads/download_models.dart';
 import 'package:sakuga/features/downloads/download_platform.dart';
+import 'package:sakuga/features/downloads/download_poster_cache.dart';
+import 'package:sakuga/features/downloads/download_poster_cache_io.dart';
 import 'package:sakuga/features/downloads/download_source_resolver.dart';
 import 'package:sakuga/features/downloads/download_storage.dart';
 import 'package:sakuga/features/downloads/download_storage_io.dart';
@@ -296,6 +300,44 @@ class _StaticServersRepository implements ServerRepository {
   Future<void> save(List<ServerProfile> servers) async {}
 }
 
+class _FakePosterCache implements DownloadPosterCache {
+  final List<({String url, Map<String, String> headers, String dir})> calls = [];
+  String? result = 'poster.jpg';
+
+  @override
+  Future<String?> cachePoster({
+    required String url,
+    required Map<String, String> headers,
+    required String itemDirectory,
+    DownloadCancelToken? cancelToken,
+  }) async {
+    calls.add((url: url, headers: headers, dir: itemDirectory));
+    return result;
+  }
+}
+
+class _FakeFileService extends FileService {
+  _FakeFileService(this.bytes);
+
+  final List<int> bytes;
+  int requests = 0;
+
+  @override
+  Future<FileServiceResponse> get(
+    String url, {
+    Map<String, String>? headers,
+  }) async {
+    requests++;
+    return HttpGetResponse(
+      http.StreamedResponse(
+        Stream.value(bytes),
+        200,
+        contentLength: bytes.length,
+      ),
+    );
+  }
+}
+
 void main() {
   const jellyfinServer = ServerProfile(
     id: 'srv-jf',
@@ -506,5 +548,186 @@ void main() {
     await container.read(offlineProgressSyncProvider.notifier).syncPending();
     expect(client.writtenPositions, isEmpty);
     expect(progressRepo.pending, isEmpty);
+  });
+
+  test('preferredDownloadPoster prefers seriesPoster for episodes and poster for movies', () {
+    const epThumb = MediaImageResource(
+      urlTemplate: 'https://jf.example.com/Items/ep-1/Images/Primary?maxWidth={width}',
+      cacheKey: 'ep-1',
+    );
+    const seriesPoster = MediaImageResource(
+      urlTemplate: 'https://jf.example.com/Items/series-1/Images/Primary?maxWidth={width}',
+      cacheKey: 'series-1',
+    );
+    const epWithBoth = MediaItem(
+      id: 'ep-1',
+      name: 'Pilot',
+      type: MediaType.episode,
+      poster: epThumb,
+      seriesPoster: seriesPoster,
+    );
+    const movie = MediaItem(
+      id: 'mov-1',
+      name: 'Movie',
+      type: MediaType.movie,
+      poster: epThumb,
+      seriesPoster: seriesPoster,
+    );
+
+    expect(preferredDownloadPoster(epWithBoth), same(seriesPoster));
+    expect(preferredDownloadPoster(movie), same(epThumb));
+  });
+
+  test('resolveDownloadSource falls back to client.item when snapshot has no poster', () async {
+    final client = _FakeClient(jellyfinServer);
+    const seriesPoster = MediaImageResource(
+      urlTemplate: 'https://jf.example.com/Items/series-1/Images/Primary?maxWidth={width}',
+      cacheKey: 'series-1',
+      headers: {'X-Emby-Token': 'secret'},
+    );
+    client.remoteItem = const MediaItem(
+      id: 'ep-1',
+      name: 'Pilot',
+      type: MediaType.episode,
+      seriesId: 'series-1',
+      seriesPoster: seriesPoster,
+    );
+
+    final source = await resolveDownloadSource(
+      client: client,
+      userId: 'u1',
+      item: episode1, // no poster / seriesPoster attached
+      quality: DownloadQuality.original,
+    );
+
+    expect(
+      source.posterUrl,
+      'https://jf.example.com/Items/series-1/Images/Primary?maxWidth=600',
+    );
+    expect(source.posterHeaders, {'X-Emby-Token': 'secret'});
+  });
+
+  test('ArtworkDownloadPosterCache writes poster.jpg and skips re-downloading existing file', () async {
+    final tempDir = await Directory.systemTemp.createTemp('sakuga_poster_test_');
+    addTearDown(() => tempDir.delete(recursive: true));
+
+    final fileService = _FakeFileService([0xFF, 0xD8, 0xFF, 0xD9]);
+    final cache = ArtworkDownloadPosterCache(
+      fileService: fileService,
+      useCacheManager: false,
+    );
+
+    final first = await cache.cachePoster(
+      url: 'https://jf.example.com/poster.jpg',
+      headers: const {'Authorization': 'Token abc'},
+      itemDirectory: tempDir.path,
+    );
+    expect(first, 'poster.jpg');
+    expect(fileService.requests, 1);
+
+    final outFile = File('${tempDir.path}${Platform.pathSeparator}poster.jpg');
+    expect(await outFile.exists(), isTrue);
+    expect(await outFile.readAsBytes(), [0xFF, 0xD8, 0xFF, 0xD9]);
+
+    // Second call reuses existing local file without fetching again.
+    final second = await cache.cachePoster(
+      url: 'https://jf.example.com/poster.jpg',
+      headers: const {'Authorization': 'Token abc'},
+      itemDirectory: tempDir.path,
+    );
+    expect(second, 'poster.jpg');
+    expect(fileService.requests, 1);
+  });
+
+  test('DownloadManager caches poster on enqueue and preserves it on completion', () async {
+    final storage = _InMemoryDownloadStorage();
+    final bridge = _FakePlatformBridge();
+    final hold = Completer<void>();
+    final runner = _FakeTransferRunner(holdCompleter: hold);
+    final posterCache = _FakePosterCache();
+    final client = _FakeClient(jellyfinServer);
+    DownloadSource? capturedSource;
+
+    final container = ProviderContainer(
+      overrides: [
+        downloadStorageProvider.overrideWithValue(storage),
+        downloadPlatformBridgeProvider.overrideWithValue(bridge),
+        downloadTransferRunnerProvider.overrideWithValue(runner),
+        downloadPosterCacheProvider.overrideWithValue(posterCache),
+        downloadSourceResolverProvider.overrideWithValue(({
+          required client,
+          required userId,
+          required item,
+          required quality,
+          audioStreamIndex,
+        }) async {
+          final src = await resolveDownloadSource(
+            client: client,
+            userId: userId,
+            item: item,
+            quality: quality,
+            audioStreamIndex: audioStreamIndex,
+          );
+          capturedSource = src;
+          return src;
+        }),
+        serverRepositoryProvider.overrideWithValue(
+          _StaticServersRepository([jellyfinServer]),
+        ),
+        mediaServerClientProvider.overrideWith((_, _) => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(serversProvider.future);
+    final notifier = container.read(downloadManagerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+
+    const seriesPoster = MediaImageResource(
+      urlTemplate: 'https://jf.example.com/Items/series-1/Images/Primary?maxWidth={width}',
+      cacheKey: 'series-1',
+      headers: {'X-Emby-Token': 'abc'},
+    );
+    const epWithPoster = MediaItem(
+      id: 'ep-1',
+      name: 'Pilot',
+      type: MediaType.episode,
+      seriesId: 'series-1',
+      seriesName: 'Frieren',
+      indexNumber: 1,
+      parentIndexNumber: 1,
+      seriesPoster: seriesPoster,
+    );
+
+    await notifier.enqueueItem(
+      serverId: jellyfinServer.id,
+      userId: 'u1',
+      item: epWithPoster,
+      quality: DownloadQuality.original,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    // Poster cached immediately while still downloading.
+    expect(posterCache.calls, hasLength(1));
+    expect(
+      posterCache.calls.first.url,
+      'https://jf.example.com/Items/series-1/Images/Primary?maxWidth=600',
+    );
+    expect(
+      container.read(downloadManagerProvider).findByItemId('ep-1')?.posterFileName,
+      'poster.jpg',
+    );
+    expect(
+      capturedSource?.posterUrl,
+      'https://jf.example.com/Items/series-1/Images/Primary?maxWidth=600',
+    );
+
+    // Completing the transfer preserves posterFileName even if runner returns null.
+    hold.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    final finished =
+        container.read(downloadManagerProvider).findByItemId('ep-1');
+    expect(finished?.status, DownloadStatus.completed);
+    expect(finished?.posterFileName, 'poster.jpg');
   });
 }

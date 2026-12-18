@@ -16,9 +16,16 @@ import 'download_models.dart';
 import 'offline_poster_image.dart';
 import 'offline_progress_sync.dart';
 
-final _recordPosterPathProvider = FutureProvider.family<String?, DownloadRecord>(
-  (ref, record) => ref.watch(downloadStorageProvider).resolvePosterPath(record),
-);
+final _recordPosterPathProvider = FutureProvider.family<
+    String?,
+    ({String recordId, String? posterFileName})>((ref, args) {
+  if (args.posterFileName == null || args.posterFileName!.isEmpty) {
+    return Future.value(null);
+  }
+  final record = ref.read(downloadManagerProvider).records[args.recordId];
+  if (record == null) return Future.value(null);
+  return ref.watch(downloadStorageProvider).resolvePosterPath(record);
+});
 
 final _localProgressTicksProvider =
     FutureProvider.family<int?, ({String serverId, String userId, String itemId})>(
@@ -519,8 +526,15 @@ class _OfflineSeriesCard extends ConsumerWidget {
     final l = context.l10n;
     final theme = context.theme;
     final colors = theme.colors;
-    final posterPath =
-        ref.watch(_recordPosterPathProvider(group.representative)).value;
+    final posterRecord = group.posterRecord;
+    final posterPath = ref
+        .watch(
+          _recordPosterPathProvider((
+            recordId: posterRecord.id,
+            posterFileName: posterRecord.posterFileName,
+          )),
+        )
+        .value;
 
     return GestureDetector(
       key: ValueKey('offline-series-${group.seriesId}'),
@@ -614,7 +628,14 @@ class _OfflineMovieCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
     final colors = theme.colors;
-    final posterPath = ref.watch(_recordPosterPathProvider(record)).value;
+    final posterPath = ref
+        .watch(
+          _recordPosterPathProvider((
+            recordId: record.id,
+            posterFileName: record.posterFileName,
+          )),
+        )
+        .value;
     final localTicks = ref
         .watch(
           _localProgressTicksProvider((
@@ -740,6 +761,14 @@ class _QueueTaskCard extends ConsumerWidget {
     final theme = context.theme;
     final colors = theme.colors;
     final notifier = ref.read(downloadManagerProvider.notifier);
+    final posterPath = ref
+        .watch(
+          _recordPosterPathProvider((
+            recordId: record.id,
+            posterFileName: record.posterFileName,
+          )),
+        )
+        .value;
 
     final statusText = switch (record.status) {
       DownloadStatus.queued => l.downloadStatusQueued,
@@ -788,6 +817,12 @@ class _QueueTaskCard extends ConsumerWidget {
               ),
               const SizedBox(width: 10),
             ],
+            OfflinePosterImage(
+              filePath: posterPath,
+              width: 44,
+              height: 62,
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -922,9 +957,20 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
     }
 
     final first = episodes.first;
+    final posterRecord = episodes.firstWhere(
+      (e) => e.posterFileName != null && e.posterFileName!.isNotEmpty,
+      orElse: () => first,
+    );
     final seriesName = first.snapshot.seriesName ?? first.snapshot.name;
     final totalBytes = episodes.fold(0, (s, e) => s + e.totalBytes);
-    final posterPath = ref.watch(_recordPosterPathProvider(first)).value;
+    final posterPath = ref
+        .watch(
+          _recordPosterPathProvider((
+            recordId: posterRecord.id,
+            posterFileName: posterRecord.posterFileName,
+          )),
+        )
+        .value;
 
     return PageContent(
       children: [

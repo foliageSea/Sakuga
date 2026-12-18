@@ -11,6 +11,14 @@ bool supportsTranscodeDownload(ServerProfile server) =>
     server.type == MediaServerType.jellyfin ||
     server.type == MediaServerType.emby;
 
+/// Picks the preferred portrait poster for offline download cards:
+/// episodes prefer their parent series poster (falling back to the episode
+/// image), while movies and standalone items prefer their own poster.
+MediaImageResource? preferredDownloadPoster(MediaItem item) =>
+    item.type == MediaType.episode
+        ? item.seriesPoster ?? item.poster
+        : item.poster ?? item.seriesPoster;
+
 /// Resolves a direct or progressive-transcoded [DownloadSource] for [item].
 Future<DownloadSource> resolveDownloadSource({
   required MediaServerClient client,
@@ -21,7 +29,24 @@ Future<DownloadSource> resolveDownloadSource({
 }) async {
   final effectiveQuality =
       supportsTranscodeDownload(client.server) ? quality : DownloadQuality.original;
-  final poster = item.poster ?? item.seriesPoster;
+  var poster = preferredDownloadPoster(item);
+  if (poster == null) {
+    try {
+      final fresh = await client.item(userId, item.id);
+      poster = preferredDownloadPoster(fresh);
+    } catch (_) {
+      // Non-fatal: continue downloading media even if artwork lookup fails.
+    }
+    if (poster == null &&
+        item.type == MediaType.episode &&
+        item.seriesId != null &&
+        item.seriesId!.isNotEmpty) {
+      try {
+        final series = await client.item(userId, item.seriesId!);
+        poster = preferredDownloadPoster(series);
+      } catch (_) {}
+    }
+  }
 
   // Always negotiate base playback info once to obtain mediaSourceId, headers,
   // and external subtitle URLs.

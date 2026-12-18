@@ -187,11 +187,15 @@ class OfflineMediaSnapshot {
   MediaItem toMediaItem({
     Duration? playbackPosition,
     bool played = false,
+    MediaImageResource? poster,
+    MediaImageResource? seriesPoster,
   }) =>
       MediaItem(
         id: id,
         name: name,
         type: type,
+        poster: poster,
+        seriesPoster: seriesPoster,
         seriesId: seriesId,
         seriesName: seriesName,
         seasonId: seasonId,
