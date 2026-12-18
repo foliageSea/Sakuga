@@ -458,47 +458,22 @@ class _StorageBar extends StatelessWidget {
     final l = context.l10n;
     final theme = context.theme;
     final colors = theme.colors;
-    final total = availableBytes != null ? usedBytes + availableBytes! : 0;
-    final ratio = total > 0 ? (usedBytes / total).clamp(0.0, 1.0) : 0.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
       children: [
-        Row(
-          children: [
-            Text(
-              l.downloadUsedSpace(formatByteSize(usedBytes)),
-              style: theme.typography.body.xs.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
-            const Spacer(),
-            if (availableBytes != null)
-              Text(
-                l.downloadStorageAvailable(formatByteSize(availableBytes!)),
-                style: theme.typography.body.xs.copyWith(
-                  color: colors.mutedForeground,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: SizedBox(
-            height: 4,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ColoredBox(color: colors.muted),
-                FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: ratio,
-                  child: ColoredBox(color: colors.primary),
-                ),
-              ],
-            ),
+        Text(
+          l.downloadUsedSpace(formatByteSize(usedBytes)),
+          style: theme.typography.body.xs.copyWith(
+            color: colors.mutedForeground,
           ),
         ),
+        const Spacer(),
+        if (availableBytes != null)
+          Text(
+            l.downloadStorageAvailable(formatByteSize(availableBytes!)),
+            style: theme.typography.body.xs.copyWith(
+              color: colors.mutedForeground,
+            ),
+          ),
       ],
     );
   }
