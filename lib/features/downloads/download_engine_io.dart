@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 
 import 'download_engine.dart';
 import 'download_models.dart';
+import 'download_poster_cache.dart';
+import 'download_poster_cache_io.dart';
 
 DownloadTransferRunner createPlatformDownloadTransferRunner() =>
     HttpDownloadTransferRunner();
@@ -13,6 +15,10 @@ DownloadTransferRunner createPlatformDownloadTransferRunner() =>
 /// optional certificate SHA-256 pinning (UGREEN), and external subtitle +
 /// poster caching.
 class HttpDownloadTransferRunner implements DownloadTransferRunner {
+  HttpDownloadTransferRunner({DownloadPosterCache? posterCache})
+      : _posterCache = posterCache ?? ArtworkDownloadPosterCache();
+
+  final DownloadPosterCache _posterCache;
   @override
   Future<DownloadTransferResult> download({
     required DownloadSource source,
@@ -221,23 +227,12 @@ class HttpDownloadTransferRunner implements DownloadTransferRunner {
   }) async {
     final url = source.posterUrl;
     if (url == null || url.isEmpty || cancelToken.isCancelled) return null;
-    try {
-      final req = await client.getUrl(Uri.parse(url));
-      source.posterHeaders.forEach((k, v) => req.headers.set(k, v));
-      final res = await req.close();
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        await res.drain<void>();
-        return null;
-      }
-      final sep = Platform.pathSeparator;
-      const fileName = 'poster.jpg';
-      final file = File('$itemDirectory$sep$fileName');
-      final sink = file.openWrite();
-      await res.pipe(sink);
-      return fileName;
-    } catch (_) {
-      return null;
-    }
+    return _posterCache.cachePoster(
+      url: url,
+      headers: source.posterHeaders,
+      itemDirectory: itemDirectory,
+      cancelToken: cancelToken,
+    );
   }
 
   static HttpClient _createHttpClient(String? trustedSha256) {
