@@ -109,14 +109,16 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
     }
   }
 
-  Future<void> _switchServer(String id) async {
+  Future<void> _switchServer(ServerProfile server) async {
     if (_busy) return;
+    final confirmed = await confirmSwitchServer(context, server);
+    if (!mounted || !confirmed || _busy) return;
     setState(() {
-      _switchingServerId = id;
+      _switchingServerId = server.id;
       _switchError = null;
     });
     try {
-      await ref.read(serversProvider.notifier).setActive(id);
+      await ref.read(serversProvider.notifier).setActive(server.id);
       if (mounted) context.go('/library');
     } catch (error) {
       if (mounted) setState(() => _switchError = error);
@@ -218,7 +220,7 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
                           switching: server.id == _switchingServerId,
                           onSwitch: _busy
                               ? null
-                              : () => _switchServer(server.id),
+                              : () => _switchServer(server),
                           onEdit: _busy
                               ? null
                               : () => _showEditor(context, ref, server: server),

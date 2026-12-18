@@ -29,6 +29,15 @@
   "editServer": "Edit server",
   "currentServer": "Current",
   "switchServer": "Switch",
+  "switchServerTitle": "Switch server?",
+  "switchServerBody": "Switch to {name}?",
+  "@switchServerBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "librarySwitchServer": "Switch server",
   "serverName": "Name",
   "serverUrl": "Server address",

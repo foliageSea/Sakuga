@@ -104,6 +104,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get switchServer => 'Switch';
 
   @override
+  String get switchServerTitle => 'Switch server?';
+
+  @override
+  String switchServerBody(String name) {
+    return 'Switch to $name?';
+  }
+
+  @override
   String get librarySwitchServer => 'Switch server';
 
   @override

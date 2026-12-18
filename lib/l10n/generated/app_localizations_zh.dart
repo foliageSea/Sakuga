@@ -97,6 +97,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get switchServer => '切换';
 
   @override
+  String get switchServerTitle => '切换服务器？';
+
+  @override
+  String switchServerBody(String name) {
+    return '确认切换到「$name」？';
+  }
+
+  @override
   String get librarySwitchServer => '切换服务器';
 
   @override

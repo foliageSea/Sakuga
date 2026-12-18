@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:dio/dio.dart';
 
@@ -172,7 +171,7 @@ Future<void> _add(WidgetTester tester) async {
 }
 
 Future<void> _edit(WidgetTester tester, String id) =>
-    _tap(tester, 'edit-server-row-$id');
+    _tap(tester, 'edit-server-$id');
 
 Future<void> _mode(WidgetTester tester, String label) async {
   await _tap(tester, 'server-auth-method');
@@ -196,7 +195,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
 
-    final row = _key('edit-server-row-${_saved.id}');
+    final row = _key('switch-server-${_saved.id}');
     final labels = tester.widgetList<Text>(
       find.descendant(of: row, matching: find.byType(Text)),
     );
@@ -223,12 +222,16 @@ void main() {
     expect(repo.items, [apiProfile, secureProfile]);
   });
 
-  testWidgets('server row edits and red delete requires confirmation', (
+  testWidgets('server edit button edits and red delete requires confirmation', (
     tester,
   ) async {
     final repo = MemoryServerRepository()..items = [apiProfile];
     await _pump(tester, repo, _Auth());
-    expect(find.byIcon(FLucideIcons.pencil), findsNothing);
+    final edit = _key('edit-server-${apiProfile.id}');
+    expect(
+      find.descendant(of: edit, matching: find.byIcon(FLucideIcons.pencil)),
+      findsOneWidget,
+    );
     final delete = _key('delete-server-${apiProfile.id}');
     final trash = find.descendant(
       of: delete,
@@ -239,7 +242,7 @@ void main() {
       tester.element(trash).theme.colors.destructive,
     );
 
-    await tester.tap(find.text(apiProfile.name));
+    await tester.tap(edit);
     await tester.pumpAndSettle();
     expect(find.text('Edit server'), findsOneWidget);
     expect(_key('server-name'), findsOneWidget);
@@ -262,37 +265,45 @@ void main() {
     expect(repo.items, isEmpty);
   });
 
-  testWidgets('server row feedback is inset but the edge still edits', (
+  testWidgets('server row has no hover/press feedback and highlights active server', (
     tester,
   ) async {
-    final repo = MemoryServerRepository()..items = [apiProfile];
+    final repo = MemoryServerRepository()..items = [apiProfile, _saved];
     await _pump(tester, repo, _Auth());
-    final row = _key('edit-server-row-${apiProfile.id}');
-    final feedback = find.descendant(
-      of: row,
-      matching: _key('server-row-feedback'),
-    );
-    final rowBounds = tester.getRect(row);
-    final edge = rowBounds.topLeft + const Offset(2, 2);
-    double opacity() =>
-        (tester.widget<DecoratedBox>(feedback).decoration as BoxDecoration)
-            .color!
-            .a;
-    expect(opacity(), 0);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: edge);
-    await tester.pump();
-    expect(opacity(), 0.07);
-    expect(tester.getRect(feedback), rowBounds.deflate(4));
+    expect(_key('server-row-feedback'), findsNothing);
 
-    await mouse.down(edge);
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(opacity(), 0.11);
-    expect(tester.getRect(feedback), rowBounds.deflate(4));
-    await mouse.up();
-    await mouse.removePointer();
-    await tester.pumpAndSettle();
-    expect(find.text('Edit server'), findsOneWidget);
+    final activeTile = _key(apiProfile.id);
+    final inactiveTile = _key(_saved.id);
+    final colors = tester.element(activeTile).theme.colors;
+    final activeBox =
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .descendant(
+                        of: activeTile,
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+    final inactiveBox =
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .descendant(
+                        of: inactiveTile,
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+
+    expect(activeBox.color, colors.primary.withValues(alpha: 0.08));
+    expect(activeBox.border, Border.all(color: colors.primary));
+    expect(inactiveBox.color, isNull);
+    expect(inactiveBox.border, Border.all(color: colors.border));
   });
 
   testWidgets('saved API key profile retains its mode and uses the probe', (

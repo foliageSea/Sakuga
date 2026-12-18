@@ -272,6 +272,18 @@ abstract class AppLocalizations {
   /// **'Switch'**
   String get switchServer;
 
+  /// No description provided for @switchServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch server?'**
+  String get switchServerTitle;
+
+  /// No description provided for @switchServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {name}?'**
+  String switchServerBody(String name);
+
   /// No description provided for @librarySwitchServer.
   ///
   /// In en, this message translates to:

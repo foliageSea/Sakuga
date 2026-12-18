@@ -206,7 +206,7 @@ void main() {
       expect(profile.username, 'alice');
       expect(find.text('UGREEN Theater · alice'), findsNothing);
 
-      await tap('edit-server-row-${profile.id}');
+      await tap('edit-server-${profile.id}');
       await tap('ugreen-relogin');
       expect(auth.logins, hasLength(2));
       expect(auth.logins.last.$3, '');

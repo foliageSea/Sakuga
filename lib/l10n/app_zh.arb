@@ -29,6 +29,8 @@
   "editServer": "编辑服务器",
   "currentServer": "当前使用",
   "switchServer": "切换",
+  "switchServerTitle": "切换服务器？",
+  "switchServerBody": "确认切换到「{name}」？",
   "librarySwitchServer": "切换服务器",
   "serverName": "名称",
   "serverUrl": "服务器地址",
