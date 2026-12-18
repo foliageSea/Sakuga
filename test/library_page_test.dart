@@ -466,7 +466,7 @@ void main() {
       _expectDurationBadge(tester, '00:24:00', a);
       expect(find.text('8.4'), findsNWidgets(4));
       expect(find.text('2023 · 12 episodes'), findsNWidgets(3));
-      expect(find.byType(MediaProgressRing), findsOneWidget);
+      expect(find.byType(MediaProgressBar), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

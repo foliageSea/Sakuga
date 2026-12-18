@@ -147,11 +147,11 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
               child: badge(_clock(duration), key: widget.durationKey),
             ),
           ),
-        if (posterAction != null || showRating || progress != null)
+        if (posterAction != null || showRating)
           Positioned(
             left: 6,
             right: 8,
-            bottom: 6,
+            bottom: progress != null ? 10 : 6,
             child: Row(
               textDirection: TextDirection.ltr,
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -164,39 +164,33 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
                     onTap: () {},
                     child: posterAction,
                   ),
-                  const SizedBox(width: 6),
+                  if (showRating) const SizedBox(width: 6),
                 ],
-                if (showRating || progress != null)
+                if (showRating)
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(
                         left: posterAction == null ? 2 : 0,
                         bottom: 2,
                       ),
-                      child: Row(
-                        textDirection: TextDirection.ltr,
-                        children: [
-                          Expanded(
-                            child: showRating
-                                ? Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: badge(
-                                      rating.toStringAsFixed(1),
-                                      color: const Color(0xFFE2BB6A),
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          if (showRating && progress != null)
-                            const SizedBox(width: 6),
-                          if (progress != null)
-                            MediaProgressRing(value: progress),
-                        ],
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: badge(
+                          rating.toStringAsFixed(1),
+                          color: const Color(0xFFE2BB6A),
+                        ),
                       ),
                     ),
                   ),
               ],
             ),
+          ),
+        if (progress != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MediaProgressBar(value: progress),
           ),
         if (widget.highlighted || _focused)
           IgnorePointer(

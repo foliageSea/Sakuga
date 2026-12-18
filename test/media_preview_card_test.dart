@@ -4,8 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart'
-    show CircularProgressIndicator, MaterialApp;
+import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
 import 'package:sakuga/data/media_server/media_models.dart';
@@ -123,77 +122,83 @@ void main() {
   }
 
   for (final (width, aspectRatio) in [(220.0, 16 / 9), (100.0, 2 / 3)]) {
-    testWidgets('progress ring fits artwork and badges at width $width', (
-      tester,
-    ) async {
-      const posterActionKey = ValueKey('poster-action');
-      final hasPosterAction = width < 200;
-      var activations = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: FTheme(
-            data: createAppTheme(
-              const AppSettings(),
-              brightness: Brightness.dark,
-              touch: width < 200,
-            ),
-            child: Align(
-              child: SizedBox(
-                width: width,
-                child: MediaPreviewCard(
-                  item: const MediaItem(
-                    id: 'movie',
-                    name: 'Movie',
-                    type: MediaType.movie,
-                    runtime: Duration(minutes: 90),
-                    playbackPosition: Duration(minutes: 30),
-                    communityRating: 8.4,
+    testWidgets(
+      'progress bar sits flush on the bottom edge below badges at width $width',
+      (tester) async {
+        const posterActionKey = ValueKey('poster-action');
+        final hasPosterAction = width < 200;
+        var activations = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FTheme(
+              data: createAppTheme(
+                const AppSettings(),
+                brightness: Brightness.dark,
+                touch: width < 200,
+              ),
+              child: Align(
+                child: SizedBox(
+                  width: width,
+                  child: MediaPreviewCard(
+                    item: const MediaItem(
+                      id: 'movie',
+                      name: 'Movie',
+                      type: MediaType.movie,
+                      runtime: Duration(minutes: 90),
+                      playbackPosition: Duration(minutes: 30),
+                      communityRating: 8.4,
+                    ),
+                    aspectRatio: aspectRatio,
+                    showRating: true,
+                    posterAction: hasPosterAction
+                        ? const SizedBox.square(
+                            key: posterActionKey,
+                            dimension: 24,
+                          )
+                        : null,
+                    onTap: () => activations++,
                   ),
-                  aspectRatio: aspectRatio,
-                  showRating: true,
-                  posterAction: hasPosterAction
-                      ? const SizedBox.square(
-                          key: posterActionKey,
-                          dimension: 24,
-                        )
-                      : null,
-                  onTap: () => activations++,
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      final frame = tester.getRect(find.byType(AspectRatio));
-      final ring = tester.getRect(find.byType(MediaProgressRing));
-      final rating = tester.getRect(find.text('8.4'));
-      final duration = tester.getRect(find.text('01:30:00'));
-      expect(ring.size, const Size.square(24));
-      expect(ring.right, frame.right - 8);
-      expect(ring.bottom, frame.bottom - 8);
-      expect(rating.center.dy, ring.center.dy);
-      expect(rating.right, lessThan(ring.left));
-      if (hasPosterAction) {
-        final action = tester.getRect(find.byKey(posterActionKey));
-        expect(action.right, lessThan(rating.left));
-      } else {
-        // The badge has 6 px of internal padding and an 8 px artwork inset.
-        expect(rating.left, frame.left + 14);
-      }
-      expect(duration.bottom, lessThan(ring.top));
-      expect(
-        tester
-            .widget<CircularProgressIndicator>(
-              find.byType(CircularProgressIndicator),
-            )
-            .value,
-        closeTo(1 / 3, 0.001),
-      );
-      await tester.tapAt(ring.center);
-      expect(activations, 1);
-      expect(tester.takeException(), isNull);
-    });
+        final frame = tester.getRect(find.byType(AspectRatio));
+        final barFinder = find.byType(MediaProgressBar);
+        final bar = tester.getRect(barFinder);
+        final rating = tester.getRect(find.text('8.4'));
+        final duration = tester.getRect(find.text('01:30:00'));
+        expect(bar.left, frame.left);
+        expect(bar.right, frame.right);
+        expect(bar.bottom, frame.bottom);
+        expect(bar.height, 4);
+        expect(rating.bottom, lessThan(bar.top));
+        if (hasPosterAction) {
+          final action = tester.getRect(find.byKey(posterActionKey));
+          expect(action.right, lessThan(rating.left));
+          expect(action.bottom, lessThan(bar.top));
+        } else {
+          // The badge has 6 px of internal padding and an 8 px artwork inset.
+          expect(rating.left, frame.left + 14);
+        }
+        expect(duration.bottom, lessThan(bar.top));
+        expect(
+          tester.widget<MediaProgressBar>(barFinder).value,
+          closeTo(1 / 3, 0.001),
+        );
+        final fill = tester.widget<FractionallySizedBox>(
+          find.descendant(
+            of: barFinder,
+            matching: find.byType(FractionallySizedBox),
+          ),
+        );
+        expect(fill.widthFactor, closeTo(1 / 3, 0.001));
+        await tester.tapAt(bar.center);
+        expect(activations, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('preview card can be reached and activated with a keyboard', (
@@ -224,7 +229,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(MediaProgressRing), findsNothing);
+    expect(find.byType(MediaProgressBar), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

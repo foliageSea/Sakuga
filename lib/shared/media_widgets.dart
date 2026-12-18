@@ -2,7 +2,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart' show CircularProgressIndicator;
 
 import '../core/images/artwork_cache.dart';
 
@@ -213,29 +212,31 @@ class _PosterHeroContent extends StatelessWidget {
   Widget build(BuildContext context) => inPlace;
 }
 
-/// A compact, determinate playback indicator over card artwork.
-class MediaProgressRing extends StatelessWidget {
-  const MediaProgressRing({required this.value, super.key});
+/// A slim, determinate playback bar anchored along the bottom edge of artwork.
+class MediaProgressBar extends StatelessWidget {
+  const MediaProgressBar({required this.value, this.height = 4, super.key});
 
   final double value;
+  final double height;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: SizedBox.square(
-      dimension: 24,
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: CircularProgressIndicator(
-          value: value.clamp(0.0, 1.0),
-          color: context.theme.colors.primary,
-          backgroundColor: const Color(0x55FFFFFF),
-          strokeWidth: 2.5,
-          strokeAlign: CircularProgressIndicator.strokeAlignInside,
-          strokeCap: StrokeCap.round,
-          trackGap: 0,
-          padding: EdgeInsets.zero,
+  Widget build(BuildContext context) {
+    final progress = value.clamp(0.0, 1.0);
+    return IgnorePointer(
+      child: SizedBox(
+        height: height,
+        child: ColoredBox(
+          color: const Color(0x80555555),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FractionallySizedBox(
+              widthFactor: progress,
+              heightFactor: 1,
+              child: ColoredBox(color: context.theme.colors.primary),
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
