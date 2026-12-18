@@ -832,7 +832,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get success => '成功';
 
   @override
-  String get sampleText => '让好想法发生。';
+  String get sampleText => '每一帧，值得细看。';
 
   @override
   String get name => '名称';

@@ -1685,7 +1685,7 @@ abstract class AppLocalizations {
   /// No description provided for @sampleText.
   ///
   /// In en, this message translates to:
-  /// **'Make room for good ideas.'**
+  /// **'Every frame, worth a closer look.'**
   String get sampleText;
 
   /// No description provided for @name.

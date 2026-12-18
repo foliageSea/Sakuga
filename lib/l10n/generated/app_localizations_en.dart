@@ -870,7 +870,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get success => 'Success';
 
   @override
-  String get sampleText => 'Make room for good ideas.';
+  String get sampleText => 'Every frame, worth a closer look.';
 
   @override
   String get name => 'Name';
