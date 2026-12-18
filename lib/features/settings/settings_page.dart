@@ -755,10 +755,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _appearanceSettings(BuildContext context, AppSettings settings) {
     final l = context.l10n;
-    final settings = ref.watch(settingsProvider);
     final fontPercent =
         (resolveFontScale(
                   settings.fontScale,
@@ -766,6 +764,248 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ) *
                 100)
             .round();
+    return Align(
+      alignment: AlignmentDirectional.topStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1000),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth >=
+                760 * MediaQuery.textScalerOf(context).scale(14) / 14;
+            final padding = constraints.maxWidth < 480 ? 16.0 : 24.0;
+            final themeCard = Surface(
+              padding: padding,
+              child: ThemeChoices(
+                mode: settings.themeMode,
+                color: settings.themeColor,
+                onModeChange: _saving
+                    ? null
+                    : (value) => _update((s) => s.copyWith(themeMode: value)),
+                onColorChange: _saving
+                    ? null
+                    : (value) => _update((s) => s.copyWith(themeColor: value)),
+              ),
+            );
+            final playerStyleCard = Surface(
+              padding: padding,
+              child: PlayerStyleChoices(
+                selected: settings.playerControlStyle,
+                onChange: _saving
+                    ? null
+                    : (value) =>
+                        _update((s) => s.copyWith(playerControlStyle: value)),
+              ),
+            );
+            final radiusCard = Surface(
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(l.radiusScale),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final radius in [0.0, 0.5, 1.0, 1.5, 2.0])
+                        FButton(
+                          key: ValueKey('radius-scale-$radius'),
+                          builder: responsiveButtonContent,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: settings.radiusScale == radius
+                              ? .primary
+                              : .outline,
+                          selected: settings.radiusScale == radius,
+                          onPress: _saving
+                              ? null
+                              : () => _update(
+                                  (s) => s.copyWith(radiusScale: radius),
+                                ),
+                          child: Text(
+                            '${radius.toStringAsFixed(radius % 1 == 0 ? 0 : 1)}×',
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+            final posterHoverCard = (isDesktop || kIsWeb)
+                ? Surface(
+                    padding: padding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(l.posterHoverEffect),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final (effect, label) in [
+                              (
+                                PosterHoverEffect.none,
+                                l.posterHoverEffectNone,
+                              ),
+                              (
+                                PosterHoverEffect.zoom,
+                                l.posterHoverEffectZoom,
+                              ),
+                              (
+                                PosterHoverEffect.lift,
+                                l.posterHoverEffectLift,
+                              ),
+                              (
+                                PosterHoverEffect.tilt,
+                                l.posterHoverEffectTilt,
+                              ),
+                              (
+                                PosterHoverEffect.tiltGloss,
+                                l.posterHoverEffectTiltGloss,
+                              ),
+                              (
+                                PosterHoverEffect.glow,
+                                l.posterHoverEffectGlow,
+                              ),
+                            ])
+                              FButton(
+                                key: ValueKey(
+                                  'poster-hover-effect-${effect.name}',
+                                ),
+                                builder: responsiveButtonContent,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: settings.posterHoverEffect == effect
+                                    ? .primary
+                                    : .outline,
+                                selected: settings.posterHoverEffect == effect,
+                                onPress: _saving
+                                    ? null
+                                    : () => _update(
+                                        (s) => s.copyWith(
+                                          posterHoverEffect: effect,
+                                        ),
+                                      ),
+                                child: Text(label),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        _PosterHoverPreview(
+                          effect: settings.posterHoverEffect,
+                          hint: l.posterHoverPreviewHint,
+                        ),
+                      ],
+                    ),
+                  )
+                : null;
+            final fontSizeCard = Surface(
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(l.fontSize),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (scale, label) in [
+                        (0.8, l.fontSizeSmall),
+                        (1.0, l.fontSizeStandard),
+                        (1.2, l.fontSizeLarge),
+                      ])
+                        FButton(
+                          key: ValueKey('font-scale-$scale'),
+                          builder: responsiveButtonContent,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: settings.fontScale == scale
+                              ? .primary
+                              : .outline,
+                          selected: settings.fontScale == scale,
+                          onPress: _saving
+                              ? null
+                              : () => _update(
+                                  (s) => s.copyWith(fontScale: scale),
+                                ),
+                          child: Text(label),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    key: const ValueKey('font-size-preview'),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: context.theme.colors.muted,
+                      borderRadius: context.theme.style.borderRadius.md,
+                      border: Border.all(
+                        color: context.theme.colors.border,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${l.fontSizePreview} ($fontPercent%)',
+                          style: context.theme.typography.body.sm.copyWith(
+                            color: context.theme.colors.mutedForeground,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          l.sampleText,
+                          style: context.theme.typography.body.md,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+            if (wide) {
+              return Row(
+                spacing: 16,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [themeCard, radiusCard, fontSizeCard],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [playerStyleCard, ?posterHoverCard],
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              spacing: 12,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                themeCard,
+                playerStyleCard,
+                radiusCard,
+                ?posterHoverCard,
+                fontSizeCard,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final settings = ref.watch(settingsProvider);
     final bottomInset = PageBottomOverlay.insetOf(context);
     Widget tab(Widget child) => SingleChildScrollView(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -797,186 +1037,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
               FTabEntry(
                 label: Text(l.appearance),
-                child: tab(
-                  Surface(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ThemeChoices(
-                          mode: settings.themeMode,
-                          color: settings.themeColor,
-                          onModeChange: _saving
-                              ? null
-                              : (value) => _update(
-                                  (s) => s.copyWith(themeMode: value),
-                                ),
-                          onColorChange: _saving
-                              ? null
-                              : (value) => _update(
-                                  (s) => s.copyWith(themeColor: value),
-                                ),
-                        ),
-                        const SizedBox(height: 28),
-                        PlayerStyleChoices(
-                          selected: settings.playerControlStyle,
-                          onChange: _saving
-                              ? null
-                              : (value) => _update(
-                                  (s) => s.copyWith(playerControlStyle: value),
-                                ),
-                        ),
-                        const SizedBox(height: 28),
-                        Text(l.radiusScale),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final radius in [0.0, 0.5, 1.0, 1.5, 2.0])
-                              FButton(
-                                key: ValueKey('radius-scale-$radius'),
-                                builder: responsiveButtonContent,
-                                mainAxisSize: MainAxisSize.min,
-                                variant: settings.radiusScale == radius
-                                    ? .primary
-                                    : .outline,
-                                selected: settings.radiusScale == radius,
-                                onPress: _saving
-                                    ? null
-                                    : () => _update(
-                                        (s) => s.copyWith(radiusScale: radius),
-                                      ),
-                                child: Text(
-                                  '${radius.toStringAsFixed(radius % 1 == 0 ? 0 : 1)}×',
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (isDesktop || kIsWeb) ...[
-                          const SizedBox(height: 28),
-                          Text(l.posterHoverEffect),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final (effect, label) in [
-                                (
-                                  PosterHoverEffect.none,
-                                  l.posterHoverEffectNone,
-                                ),
-                                (
-                                  PosterHoverEffect.zoom,
-                                  l.posterHoverEffectZoom,
-                                ),
-                                (
-                                  PosterHoverEffect.lift,
-                                  l.posterHoverEffectLift,
-                                ),
-                                (
-                                  PosterHoverEffect.tilt,
-                                  l.posterHoverEffectTilt,
-                                ),
-                                (
-                                  PosterHoverEffect.tiltGloss,
-                                  l.posterHoverEffectTiltGloss,
-                                ),
-                                (
-                                  PosterHoverEffect.glow,
-                                  l.posterHoverEffectGlow,
-                                ),
-                              ])
-                                FButton(
-                                  key: ValueKey(
-                                    'poster-hover-effect-${effect.name}',
-                                  ),
-                                  builder: responsiveButtonContent,
-                                  mainAxisSize: MainAxisSize.min,
-                                  variant: settings.posterHoverEffect == effect
-                                      ? .primary
-                                      : .outline,
-                                  selected:
-                                      settings.posterHoverEffect == effect,
-                                  onPress: _saving
-                                      ? null
-                                      : () => _update(
-                                          (s) => s.copyWith(
-                                            posterHoverEffect: effect,
-                                          ),
-                                        ),
-                                  child: Text(label),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _PosterHoverPreview(
-                            effect: settings.posterHoverEffect,
-                            hint: l.posterHoverPreviewHint,
-                          ),
-                        ],
-                        const SizedBox(height: 28),
-                        Text(l.fontSize),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final (scale, label) in [
-                              (0.8, l.fontSizeSmall),
-                              (1.0, l.fontSizeStandard),
-                              (1.2, l.fontSizeLarge),
-                            ])
-                              FButton(
-                                key: ValueKey('font-scale-$scale'),
-                                builder: responsiveButtonContent,
-                                mainAxisSize: MainAxisSize.min,
-                                variant: settings.fontScale == scale
-                                    ? .primary
-                                    : .outline,
-                                selected: settings.fontScale == scale,
-                                onPress: _saving
-                                    ? null
-                                    : () => _update(
-                                        (s) => s.copyWith(fontScale: scale),
-                                      ),
-                                child: Text(label),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Container(
-                          key: const ValueKey('font-size-preview'),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: context.theme.colors.muted,
-                            borderRadius: context.theme.style.borderRadius.md,
-                            border: Border.all(
-                              color: context.theme.colors.border,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${l.fontSizePreview} ($fontPercent%)',
-                                style: context.theme.typography.body.sm
-                                    .copyWith(
-                                      color:
-                                          context.theme.colors.mutedForeground,
-                                    ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                l.sampleText,
-                                style: context.theme.typography.body.md,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                child: tab(_appearanceSettings(context, settings)),
               ),
               if (_showDiagnosticsTabs) ...[
                 FTabEntry(
