@@ -93,7 +93,9 @@ class PageContent extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 1440),
           child: fill
               ? Padding(
-                  padding: EdgeInsets.all(padding),
+                  padding: EdgeInsets.all(padding).add(
+                    EdgeInsets.only(bottom: PageBottomOverlay.insetOf(context)),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: children,
@@ -432,29 +434,26 @@ class LoadingNotice extends StatelessWidget {
 }
 
 class EmptyNotice extends StatelessWidget {
-  const EmptyNotice(
-    this.message, {
-    this.child,
-    this.translucent = false,
-    super.key,
-  });
+  const EmptyNotice(this.message, {this.child, super.key});
   final String message;
   final Widget? child;
-  final bool translucent;
   @override
-  Widget build(BuildContext context) => Surface(
-    translucent: translucent,
-    child: Column(
-      children: [
-        Icon(
-          FLucideIcons.inbox,
-          size: 32,
-          color: context.theme.colors.mutedForeground,
-        ),
-        const SizedBox(height: 16),
-        Text(message, textAlign: TextAlign.center),
-        if (child != null) ...[const SizedBox(height: 16), child!],
-      ],
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            FLucideIcons.inbox,
+            size: 32,
+            color: context.theme.colors.mutedForeground,
+          ),
+          const SizedBox(height: 16),
+          Text(message, textAlign: TextAlign.center),
+          if (child != null) ...[const SizedBox(height: 16), child!],
+        ],
+      ),
     ),
   );
 }

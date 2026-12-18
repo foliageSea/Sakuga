@@ -172,9 +172,13 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
       selectedBytes += dlState.records[id]?.totalBytes ?? 0;
     }
 
+    final isEmptyTab =
+        (_tab == 0 && completed.isEmpty) || (_tab == 1 && queued.isEmpty);
+
     return Stack(
       children: [
         PageContent(
+          fill: isEmptyTab,
           children: [
             Row(
               children: [
@@ -268,7 +272,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
             const SizedBox(height: 16),
             if (_tab == 0)
               if (completed.isEmpty)
-                EmptyNotice(l.emptyDownloads)
+                Expanded(child: EmptyNotice(l.emptyDownloads))
               else
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,7 +329,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                   ],
                 )
             else if (queued.isEmpty)
-              EmptyNotice(l.emptyDownloads)
+              Expanded(child: EmptyNotice(l.emptyDownloads))
             else
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -927,7 +931,8 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
 
     if (episodes.isEmpty) {
       return PageContent(
-        children: [EmptyNotice(l.emptyDownloads)],
+        fill: true,
+        children: [Expanded(child: EmptyNotice(l.emptyDownloads))],
       );
     }
 

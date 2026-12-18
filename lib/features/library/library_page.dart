@@ -200,15 +200,18 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 
     if (server == null) {
       final content = PageContent(
+        fill: true,
         children: [
           PageHeading(l.library, hideTitleOnMobile: true),
-          EmptyNotice(
-            l.noServer,
-            child: FButton(
-              builder: responsiveButtonContent,
-              mainAxisSize: MainAxisSize.min,
-              onPress: () => context.go('/settings?tab=servers'),
-              child: Text(l.addServer),
+          Expanded(
+            child: EmptyNotice(
+              l.noServer,
+              child: FButton(
+                builder: responsiveButtonContent,
+                mainAxisSize: MainAxisSize.min,
+                onPress: () => context.go('/settings?tab=servers'),
+                child: Text(l.addServer),
+              ),
             ),
           ),
         ],
@@ -219,15 +222,18 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final mobileShell = mobile && WindowPosterBackgroundScope.hasShell(context);
     if (!ref.watch(mediaServerClientProvider(server)).isConfigured) {
       final content = PageContent(
+        fill: true,
         children: [
           PageHeading(l.library, hideTitleOnMobile: true),
-          EmptyNotice(
-            server.usesAccount ? l.serverLoginRequired : l.noApiKey,
-            child: FButton(
-              builder: responsiveButtonContent,
-              mainAxisSize: MainAxisSize.min,
-              onPress: () => context.go('/settings?tab=servers'),
-              child: Text(l.servers),
+          Expanded(
+            child: EmptyNotice(
+              server.usesAccount ? l.serverLoginRequired : l.noApiKey,
+              child: FButton(
+                builder: responsiveButtonContent,
+                mainAxisSize: MainAxisSize.min,
+                onPress: () => context.go('/settings?tab=servers'),
+                child: Text(l.servers),
+              ),
             ),
           ),
         ],
@@ -673,20 +679,7 @@ class _LibraryEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverFillRemaining(
     hasScrollBody: false,
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            FLucideIcons.inbox,
-            size: 32,
-            color: context.theme.colors.mutedForeground,
-          ),
-          const SizedBox(height: 16),
-          Text(context.l10n.noResults, textAlign: TextAlign.center),
-        ],
-      ),
-    ),
+    child: EmptyNotice(context.l10n.noResults),
   );
 }
 

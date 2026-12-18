@@ -53,11 +53,12 @@ class HomePage extends ConsumerWidget {
               action: _HomeHeadingActions(onRefresh: () => refreshHome(ref)),
             ),
       slivers: [
-        SliverToBoxAdapter(
-          child: servers.when(
-            data: (items) {
-              if (items.isEmpty) {
-                return EmptyNotice(
+        servers.when(
+          data: (items) {
+            if (items.isEmpty) {
+              return SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyNotice(
                   l.noServer,
                   child: FButton(
                     builder: responsiveButtonContent,
@@ -65,12 +66,15 @@ class HomePage extends ConsumerWidget {
                     onPress: () => context.go('/settings?tab=servers'),
                     child: Text(l.addServer),
                   ),
-                );
-              }
-              if (!ref
-                  .watch(mediaServerClientProvider(items.first))
-                  .isConfigured) {
-                return EmptyNotice(
+                ),
+              );
+            }
+            if (!ref
+                .watch(mediaServerClientProvider(items.first))
+                .isConfigured) {
+              return SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyNotice(
                   items.first.usesAccount ? l.serverLoginRequired : l.noApiKey,
                   child: FButton(
                     builder: responsiveButtonContent,
@@ -78,10 +82,12 @@ class HomePage extends ConsumerWidget {
                     onPress: () => context.go('/settings?tab=servers'),
                     child: Text(l.servers),
                   ),
-                );
-              }
-              final library = ref.watch(libraryViewsProvider);
-              return library.when(
+                ),
+              );
+            }
+            final library = ref.watch(libraryViewsProvider);
+            return SliverToBoxAdapter(
+              child: library.when(
                 data: (data) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -138,10 +144,12 @@ class HomePage extends ConsumerWidget {
                   error,
                   onRetry: () => ref.invalidate(libraryViewsProvider),
                 ),
-              );
-            },
-            loading: () => const LoadingNotice(),
-            error: (error, _) => ErrorNotice(
+              ),
+            );
+          },
+          loading: () => const SliverToBoxAdapter(child: LoadingNotice()),
+          error: (error, _) => SliverToBoxAdapter(
+            child: ErrorNotice(
               error,
               onRetry: () => ref.invalidate(serversProvider),
             ),
