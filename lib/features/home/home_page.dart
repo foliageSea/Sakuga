@@ -112,7 +112,17 @@ class HomePage extends ConsumerWidget {
                       _MediaSection(
                         title: l.recentlyAdded,
                         showEmpty:
-                            data.client.server.type == MediaServerType.ugreen,
+                            data.client.server.type == MediaServerType.ugreen ||
+                            data.client.server.type == MediaServerType.webdav,
+                        emptyAction:
+                            data.client.server.type == MediaServerType.webdav
+                            ? FButton(
+                                builder: responsiveButtonContent,
+                                mainAxisSize: MainAxisSize.min,
+                                onPress: () => context.go('/library'),
+                                child: Text(l.library),
+                              )
+                            : null,
                         items: ref.watch(latestItemsProvider),
                         onRetry: () => ref.invalidate(latestItemsProvider),
                         onTap: (item) => _openDetail(
@@ -788,6 +798,7 @@ class _MediaSection extends StatelessWidget {
     required this.onTap,
     this.resumesPlayback = false,
     this.showEmpty = false,
+    this.emptyAction,
     this.posterAction,
   });
 
@@ -797,6 +808,7 @@ class _MediaSection extends StatelessWidget {
   final ValueChanged<MediaItem> onTap;
   final bool resumesPlayback;
   final bool showEmpty;
+  final Widget? emptyAction;
   final Widget Function(MediaItem item)? posterAction;
 
   String _previewTitle(MediaItem item) {
@@ -813,7 +825,7 @@ class _MediaSection extends StatelessWidget {
           return showEmpty
               ? Padding(
                   padding: const EdgeInsets.only(top: 28),
-                  child: EmptyNotice(context.l10n.noItems),
+                  child: EmptyNotice(context.l10n.noItems, child: emptyAction),
                 )
               : const SizedBox.shrink();
         }

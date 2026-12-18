@@ -515,5 +515,94 @@ ${items.map((e) => '<d:response><d:href>${e.href}</d:href><d:propstat><d:prop><d
       expect(episodes.first.indexNumber, 1);
       expect(episodes.last.indexNumber, 2);
     });
+
+    test('latest and randomItems discover media across nested folders, sort by lastModified, and prioritize backdrops', () async {
+      final dav = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => dav.close(force: true));
+      final baseUrl = 'http://127.0.0.1:${dav.port}/dav';
+      var rootPropfindCalls = 0;
+
+      dav.listen((req) async {
+        final path = Uri.decodeComponent(req.uri.path);
+        if (req.method == 'PROPFIND') {
+          req.response.statusCode = 207;
+          req.response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'application/xml; charset=utf-8',
+          );
+          if (path == '/dav' || path == '/dav/') {
+            rootPropfindCalls++;
+            req.response.write('''<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/Movies/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/TV/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/NoArt.mp4</d:href><d:propstat><d:prop><d:resourcetype/><d:getlastmodified>Mon, 01 Dec 2025 10:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>''');
+          } else if (path == '/dav/Movies' || path == '/dav/Movies/') {
+            req.response.write('''<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response><d:href>/dav/Movies/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/Movies/PosterOnly/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>''');
+          } else if (path == '/dav/Movies/PosterOnly' ||
+              path == '/dav/Movies/PosterOnly/') {
+            req.response.write('''<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response><d:href>/dav/Movies/PosterOnly/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/Movies/PosterOnly/PosterOnly.mkv</d:href><d:propstat><d:prop><d:resourcetype/><d:getlastmodified>Tue, 02 Dec 2025 10:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/Movies/PosterOnly/poster.jpg</d:href><d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>''');
+          } else if (path == '/dav/TV' || path == '/dav/TV/') {
+            req.response.write('''<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response><d:href>/dav/TV/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/TV/WideShow/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><d:getlastmodified>Wed, 03 Dec 2025 10:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>''');
+          } else if (path == '/dav/TV/WideShow' || path == '/dav/TV/WideShow/') {
+            req.response.write('''<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response><d:href>/dav/TV/WideShow/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/TV/WideShow/Season%2001/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><d:getlastmodified>Thu, 04 Dec 2025 10:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/TV/WideShow/poster.jpg</d:href><d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+  <d:response><d:href>/dav/TV/WideShow/fanart.jpg</d:href><d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>''');
+          } else {
+            req.response.statusCode = 404;
+          }
+          await req.response.close();
+          return;
+        }
+        req.response.statusCode = 404;
+        await req.response.close();
+      });
+
+      final client = WebDavClient(
+        server: ServerProfile(
+          id: 'dav-home',
+          name: 'HomeDAV',
+          baseUrl: baseUrl,
+          type: MediaServerType.webdav,
+          userId: 'webdav',
+        ),
+      );
+
+      // Concurrent latest + randomItems share the in-flight scan.
+      final results = await Future.wait([
+        client.latest('webdav'),
+        client.randomItems('webdav'),
+      ]);
+      expect(rootPropfindCalls, 1);
+
+      final latest = results[0];
+      expect(latest.map((e) => e.name), ['WideShow', 'PosterOnly', 'NoArt']);
+
+      final picks = results[1];
+      // Excludes NoArt (no artwork) and ranks backdrop-bearing WideShow first.
+      expect(picks.map((e) => e.name), ['WideShow', 'PosterOnly']);
+      expect((await client.randomItems('webdav', limit: 1)).single.name, 'WideShow');
+      expect(await client.latest('webdav', limit: 0), isEmpty);
+      expect(await client.randomItems('webdav', limit: 0), isEmpty);
+    });
   });
 }
