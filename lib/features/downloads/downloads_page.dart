@@ -30,15 +30,6 @@ final _recordPosterPathProvider = FutureProvider.family<
   return ref.watch(downloadStorageProvider).resolvePosterPath(record);
 });
 
-final _localProgressTicksProvider =
-    FutureProvider.family<int?, ({String serverId, String userId, String itemId})>(
-      (ref, args) => ref.watch(playbackProgressRepositoryProvider).tryLoad(
-            serverId: args.serverId,
-            userId: args.userId,
-            itemId: args.itemId,
-          ),
-    );
-
 Future<bool> _confirmDeleteDownloads(
   BuildContext context, {
   required String body,
@@ -726,7 +717,7 @@ class _OfflineMovieCard extends ConsumerWidget {
         .value;
     final localTicks = ref
         .watch(
-          _localProgressTicksProvider((
+          localPlaybackProgressTicksProvider((
             serverId: record.serverId,
             userId: record.userId,
             itemId: record.itemId,
@@ -1159,7 +1150,7 @@ class _OfflineEpisodeRow extends ConsumerWidget {
     final colors = theme.colors;
     final localTicks = ref
         .watch(
-          _localProgressTicksProvider((
+          localPlaybackProgressTicksProvider((
             serverId: record.serverId,
             userId: record.userId,
             itemId: record.itemId,

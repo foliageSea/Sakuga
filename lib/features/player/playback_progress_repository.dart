@@ -296,6 +296,19 @@ final playbackProgressRepositoryProvider = Provider<PlaybackProgressRepository>(
       : PreferencesPlaybackProgressRepository(ref.watch(preferencesProvider)),
 );
 
+final localPlaybackProgressTicksProvider = FutureProvider.autoDispose.family<
+  int?,
+  ({String serverId, String userId, String itemId})
+>(
+  (ref, args) => ref
+      .watch(playbackProgressRepositoryProvider)
+      .tryLoad(
+        serverId: args.serverId,
+        userId: args.userId,
+        itemId: args.itemId,
+      ),
+);
+
 extension PlaybackProgressOverlay on PlaybackProgressRepository {
   Future<int?> tryLoad({
     required String serverId,
