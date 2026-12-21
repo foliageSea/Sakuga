@@ -179,17 +179,26 @@ class AppShell extends ConsumerWidget {
                     ],
                   ),
                 );
+          void popBackLocation() {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(backLocation!);
+            }
+          }
           FHeaderAction nestedBackButton() => FHeaderAction.back(
             key: const ValueKey('appbar-back'),
             semanticsLabel: l.back,
             semanticsTooltip: l.back,
-            onPress: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go(backLocation!);
-              }
-            },
+            onPress: popBackLocation,
+          );
+          Widget titleBarBackButton() => FButton.icon(
+            key: const ValueKey('appbar-back'),
+            variant: .ghost,
+            size: .sm,
+            semanticsLabel: l.back,
+            onPress: popBackLocation,
+            child: const Icon(FLucideIcons.arrowLeft),
           );
           Widget? refreshAction(bool library) => library
               ? serverConfigured
@@ -217,7 +226,10 @@ class AppShell extends ConsumerWidget {
                 : mobile
                 ? Row(
                     children: [
-                      if (backLocation != null) nestedBackButton(),
+                      if (backLocation != null) ...[
+                        titleBarBackButton(),
+                        const SizedBox(width: 4),
+                      ],
                       Expanded(
                         child: IgnorePointer(
                           child: Builder(
@@ -245,7 +257,8 @@ class AppShell extends ConsumerWidget {
                         start: mobile
                             ? (window.macOS
                                   ? 0
-                                  : leading == detailHeading
+                                  : leading == detailHeading ||
+                                          backLocation != null
                                   ? 8
                                   : pagePadding(context))
                             : 32,
