@@ -1,14 +1,21 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, PointerDeviceKind;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
 import '../../shared/localization.dart';
+import '../../shared/media_widgets.dart';
+import '../../shared/poster_hover_frame.dart';
+import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../detail/detail_providers.dart';
+import '../detail/media_header.dart';
 import '../player/playback_progress_repository.dart';
 import '../player/player_route.dart';
 import 'download_config_sheet.dart';
@@ -178,232 +185,241 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
       selectedBytes += dlState.records[id]?.totalBytes ?? 0;
     }
 
-    final isEmptyTab =
-        (_tab == 0 && completed.isEmpty) || (_tab == 1 && queued.isEmpty);
+    final mobile = isMobileLayout(context);
+    final canManage =
+        (_tab == 0 && completed.isNotEmpty) || (_tab == 1 && queued.isNotEmpty);
+
+    final slivers = <Widget>[
+      if (_tab == 0)
+        if (completed.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyNotice(l.emptyDownloads),
+          )
+        else
+          _OfflineMediaGrid(
+            cards: [
+              for (final group in seriesGroups)
+                _OfflineSeriesCard(
+                  group: group,
+                  hasPendingSync: group.episodes.any(
+                    (e) => syncState.pendingItemIds.contains(e.itemId),
+                  ),
+                  managing: _managing,
+                  selected: group.episodes.every(
+                    (e) => _selectedIds.contains(e.id),
+                  ),
+                  onToggleSelect: () => setState(() {
+                    final allSelected = group.episodes.every(
+                      (e) => _selectedIds.contains(e.id),
+                    );
+                    if (allSelected) {
+                      for (final e in group.episodes) {
+                        _selectedIds.remove(e.id);
+                      }
+                    } else {
+                      for (final e in group.episodes) {
+                        _selectedIds.add(e.id);
+                      }
+                    }
+                  }),
+                  onOpen: () => context.push(
+                    '/downloads/series/${Uri.encodeComponent(group.seriesId)}',
+                  ),
+                ),
+              for (final movie in standaloneMovies)
+                _OfflineMovieCard(
+                  record: movie,
+                  hasPendingSync: syncState.pendingItemIds.contains(
+                    movie.itemId,
+                  ),
+                  managing: _managing,
+                  selected: _selectedIds.contains(movie.id),
+                  onToggleSelect: () => setState(() {
+                    if (!_selectedIds.add(movie.id)) {
+                      _selectedIds.remove(movie.id);
+                    }
+                  }),
+                  onPlay: () => context.push(playerLocation(movie.itemId)),
+                ),
+            ],
+          )
+      else if (queued.isEmpty)
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyNotice(l.emptyDownloads),
+        )
+      else ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    dlState.totalSpeedBytesPerSec > 0
+                        ? formatTransferSpeed(dlState.totalSpeedBytesPerSec)
+                        : '${queued.length}',
+                    style: theme.typography.body.sm.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ),
+                FButton(
+                  size: .sm,
+                  variant: .outline,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: () =>
+                      ref.read(downloadManagerProvider.notifier).pauseAll(),
+                  child: Text(l.downloadPauseAll),
+                ),
+                const SizedBox(width: 8),
+                FButton(
+                  size: .sm,
+                  variant: .outline,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: () =>
+                      ref.read(downloadManagerProvider.notifier).resumeAll(),
+                  child: Text(l.downloadResumeAll),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverList(
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final task = queued[index];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _QueueTaskCard(
+                record: task,
+                managing: _managing,
+                selected: _selectedIds.contains(task.id),
+                onToggleSelect: () => setState(() {
+                  if (!_selectedIds.add(task.id)) {
+                    _selectedIds.remove(task.id);
+                  }
+                }),
+              ),
+            );
+          }, childCount: queued.length),
+        ),
+      ],
+      SliverToBoxAdapter(
+        child: AnimatedContainer(
+          duration: _kManageTransitionDuration,
+          curve: _kManageTransitionCurve,
+          height: _managing ? 76 : 0,
+        ),
+      ),
+    ];
 
     return Stack(
       children: [
-        PageContent(
-          fill: isEmptyTab,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      _SegmentPill(
-                        key: const ValueKey('downloads-tab-completed'),
-                        label: '${l.downloadTabCompleted} (${completed.length})',
-                        selected: _tab == 0,
-                        onTap: () => setState(() {
-                          _tab = 0;
-                          _selectedIds.clear();
-                        }),
-                      ),
-                      const SizedBox(width: 8),
-                      _SegmentPill(
-                        key: const ValueKey('downloads-tab-queue'),
-                        label: '${l.downloadTabQueue} (${queued.length})',
-                        selected: _tab == 1,
-                        onTap: () => setState(() {
-                          _tab = 1;
-                          _selectedIds.clear();
-                        }),
-                      ),
-                    ],
-                  ),
-                ),
-                if ((_tab == 0 && completed.isNotEmpty) ||
-                    (_tab == 1 && queued.isNotEmpty))
-                  FButton(
-                    key: const ValueKey('downloads-manage-toggle'),
-                    size: .sm,
-                    variant: .ghost,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: () => setState(() {
-                      _managing = !_managing;
-                      if (!_managing) _selectedIds.clear();
-                    }),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 150),
-                      child: Text(
-                        _managing ? l.downloadDone : l.downloadManage,
-                        key: ValueKey(_managing),
-                      ),
+        PageScrollView(
+          headerGap: 16,
+          header: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!mobile)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    l.downloads,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.xl.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _StorageBar(
-              usedBytes: dlState.totalUsedBytes,
-              availableBytes: availableBytes,
-            ),
-            if (syncState.pendingCount > 0) ...[
-              const SizedBox(height: 12),
-              Container(
-                key: const ValueKey('downloads-sync-banner'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
                 ),
-                decoration: BoxDecoration(
-                  color: colors.card,
-                  borderRadius: theme.style.borderRadius.md,
-                  border: Border.all(color: colors.border),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      FLucideIcons.cloudUpload,
-                      size: 16,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l.downloadSyncPendingBanner(syncState.pendingCount),
-                        style: theme.typography.body.sm,
-                      ),
-                    ),
-                    FButton(
-                      size: .sm,
-                      variant: .outline,
-                      mainAxisSize: MainAxisSize.min,
-                      onPress: syncState.syncing
-                          ? null
-                          : () => ref
-                              .read(offlineProgressSyncProvider.notifier)
-                              .syncPending(),
-                      child: Text(l.downloadSyncRetry),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            if (_tab == 0)
-              if (completed.isEmpty)
-                Expanded(child: EmptyNotice(l.emptyDownloads))
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final group in seriesGroups)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _OfflineSeriesCard(
-                          group: group,
-                          hasPendingSync: group.episodes.any(
-                            (e) => syncState.pendingItemIds.contains(e.itemId),
-                          ),
-                          managing: _managing,
-                          selected: group.episodes.every(
-                            (e) => _selectedIds.contains(e.id),
-                          ),
-                          onToggleSelect: () => setState(() {
-                            final allSelected = group.episodes.every(
-                              (e) => _selectedIds.contains(e.id),
-                            );
-                            if (allSelected) {
-                              for (final e in group.episodes) {
-                                _selectedIds.remove(e.id);
-                              }
-                            } else {
-                              for (final e in group.episodes) {
-                                _selectedIds.add(e.id);
-                              }
-                            }
-                          }),
-                          onOpen: () => context.push(
-                            '/downloads/series/${Uri.encodeComponent(group.seriesId)}',
-                          ),
-                        ),
-                      ),
-                    for (final movie in standaloneMovies)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _OfflineMovieCard(
-                          record: movie,
-                          hasPendingSync:
-                              syncState.pendingItemIds.contains(movie.itemId),
-                          managing: _managing,
-                          selected: _selectedIds.contains(movie.id),
-                          onToggleSelect: () => setState(() {
-                            if (!_selectedIds.add(movie.id)) {
-                              _selectedIds.remove(movie.id);
-                            }
-                          }),
-                          onPlay: () =>
-                              context.push(playerLocation(movie.itemId)),
-                        ),
-                      ),
-                  ],
-                )
-            else if (queued.isEmpty)
-              Expanded(child: EmptyNotice(l.emptyDownloads))
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
+                  Expanded(
+                    child: _DownloadsTabSwitcher(
+                      selectedIndex: _tab,
+                      completedLabel:
+                          '${l.downloadTabCompleted} (${completed.length})',
+                      queueLabel: '${l.downloadTabQueue} (${queued.length})',
+                      onSelect: (index) => setState(() {
+                        _tab = index;
+                        _selectedIds.clear();
+                      }),
+                    ),
+                  ),
+                  if (canManage) ...[
+                    const SizedBox(width: 8),
+                    FButton(
+                      key: const ValueKey('downloads-manage-toggle'),
+                      size: .sm,
+                      variant: .ghost,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: () => setState(() {
+                        _managing = !_managing;
+                        if (!_managing) _selectedIds.clear();
+                      }),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 150),
                         child: Text(
-                          dlState.totalSpeedBytesPerSec > 0
-                              ? formatTransferSpeed(
-                                  dlState.totalSpeedBytesPerSec,
-                                )
-                              : '${queued.length}',
-                          style: theme.typography.body.sm.copyWith(
-                            color: colors.mutedForeground,
-                          ),
+                          _managing ? l.downloadDone : l.downloadManage,
+                          key: ValueKey(_managing),
                         ),
                       ),
-                      FButton(
-                        size: .sm,
-                        variant: .outline,
-                        mainAxisSize: MainAxisSize.min,
-                        onPress: () => ref
-                            .read(downloadManagerProvider.notifier)
-                            .pauseAll(),
-                        child: Text(l.downloadPauseAll),
-                      ),
-                      const SizedBox(width: 8),
-                      FButton(
-                        size: .sm,
-                        variant: .outline,
-                        mainAxisSize: MainAxisSize.min,
-                        onPress: () => ref
-                            .read(downloadManagerProvider.notifier)
-                            .resumeAll(),
-                        child: Text(l.downloadResumeAll),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  for (final task in queued)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _QueueTaskCard(
-                        record: task,
-                        managing: _managing,
-                        selected: _selectedIds.contains(task.id),
-                        onToggleSelect: () => setState(() {
-                          if (!_selectedIds.add(task.id)) {
-                            _selectedIds.remove(task.id);
-                          }
-                        }),
-                      ),
                     ),
+                  ],
                 ],
               ),
-            AnimatedContainer(
-              duration: _kManageTransitionDuration,
-              curve: _kManageTransitionCurve,
-              height: _managing ? 76 : 0,
-            ),
-          ],
+              const SizedBox(height: 12),
+              _StorageBar(
+                usedBytes: dlState.totalUsedBytes,
+                availableBytes: availableBytes,
+              ),
+              if (syncState.pendingCount > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  key: const ValueKey('downloads-sync-banner'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.card,
+                    borderRadius: theme.style.borderRadius.md,
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        FLucideIcons.cloudUpload,
+                        size: 16,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l.downloadSyncPendingBanner(syncState.pendingCount),
+                          style: theme.typography.body.sm,
+                        ),
+                      ),
+                      FButton(
+                        size: .sm,
+                        variant: .outline,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: syncState.syncing
+                            ? null
+                            : () => ref
+                                .read(offlineProgressSyncProvider.notifier)
+                                .syncPending(),
+                        child: Text(l.downloadSyncRetry),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          slivers: slivers,
         ),
         Positioned(
           left: 16,
@@ -511,38 +527,361 @@ class _SelectionIndicator extends StatelessWidget {
   }
 }
 
-class _SegmentPill extends StatelessWidget {
-  const _SegmentPill({
-    required this.label,
+class _DownloadsTabSwitcher extends StatelessWidget {
+  const _DownloadsTabSwitcher({
+    required this.selectedIndex,
+    required this.completedLabel,
+    required this.queueLabel,
+    required this.onSelect,
+  });
+
+  final int selectedIndex;
+  final String completedLabel;
+  final String queueLabel;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(999));
+    const shape = StadiumBorder();
+    const inset = 4.0;
+    final colors = context.theme.colors;
+    final selectedColor = colors.brightness == Brightness.dark
+        ? colors.hover(colors.secondary)
+        : colors.background;
+    final buttonStyle = FButtonStyleDelta.delta(
+      contentStyle: const .delta(
+        padding: .add(EdgeInsets.symmetric(horizontal: 8)),
+      ),
+      decoration: FVariants.from(
+        const ShapeDecoration(shape: shape),
+        variants: {
+          [.hovered, .pressed]: .shapeDelta(color: colors.hover(colors.muted)),
+          [.selected]: .shapeDelta(
+            color: selectedColor,
+            shape: StadiumBorder(side: BorderSide(color: colors.border)),
+          ),
+        },
+      ),
+      focusedOutlineStyle: const .delta(borderRadius: radius),
+    );
+    final scrollBehavior = ScrollConfiguration.of(context);
+    final tabs = [
+      (
+        key: const ValueKey('downloads-tab-completed'),
+        index: 0,
+        label: completedLabel,
+      ),
+      (
+        key: const ValueKey('downloads-tab-queue'),
+        index: 1,
+        label: queueLabel,
+      ),
+    ];
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Container(
+          key: const ValueKey('downloads-tab-switcher'),
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(side: BorderSide(color: colors.border)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ScrollConfiguration(
+            behavior: scrollBehavior.copyWith(
+              scrollbars: false,
+              dragDevices: {
+                ...scrollBehavior.dragDevices,
+                PointerDeviceKind.mouse,
+              },
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(inset),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  for (final tab in tabs)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(0, constraints.maxWidth - 2 * inset),
+                      ),
+                      child: FButton(
+                        key: tab.key,
+                        builder: responsiveButtonContent,
+                        mainAxisSize: MainAxisSize.min,
+                        size: .sm,
+                        variant: .ghost,
+                        style: buttonStyle,
+                        selected: tab.index == selectedIndex,
+                        semanticsLabel: tab.label,
+                        onPress: () => onSelect(tab.index),
+                        child: Text(
+                          tab.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tab.index == selectedIndex
+                              ? const TextStyle(fontWeight: FontWeight.w600)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OfflineMediaGrid extends StatelessWidget {
+  const _OfflineMediaGrid({required this.cards});
+
+  final List<Widget> cards;
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = isMobileLayout(context);
+    final spacing = mobile ? 12.0 : 20.0;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final columns = mobile
+            ? 2
+            : ((constraints.crossAxisExtent + spacing) / 240).floor().clamp(
+                2,
+                6,
+              );
+        final rows = (cards.length / columns).ceil();
+        return SliverList(
+          delegate: SliverChildBuilderDelegate((context, row) {
+            final start = row * columns;
+            final end = math.min(start + columns, cards.length);
+            return Padding(
+              padding: EdgeInsets.only(bottom: mobile ? 12 : 24),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var column = 0; column < columns; column++) ...[
+                    if (column > 0) SizedBox(width: spacing),
+                    Expanded(
+                      child: start + column < end
+                          ? cards[start + column]
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }, childCount: rows),
+        );
+      },
+    );
+  }
+}
+
+class _OfflinePosterCard extends StatelessWidget {
+  const _OfflinePosterCard({
+    required this.posterPath,
+    required this.title,
+    required this.subtitle,
+    required this.hasPendingSync,
+    required this.managing,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
+    this.badgeText,
+    this.progress,
     super.key,
   });
 
-  final String label;
+  final String? posterPath;
+  final String title;
+  final String subtitle;
+  final bool hasPendingSync;
+  final bool managing;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final String? badgeText;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? colors.primary : colors.card,
-          borderRadius: theme.style.borderRadius.md,
-          border: Border.all(
-            color: selected ? colors.primary : colors.border,
+    final radius = theme.style.borderRadius.md;
+
+    Widget posterFace(BuildContext context, Widget poster) => Stack(
+      fit: StackFit.expand,
+      children: [
+        poster,
+        AnimatedOpacity(
+          duration: _kManageTransitionDuration,
+          curve: _kManageTransitionCurve,
+          opacity: managing && selected ? 1 : 0,
+          child: const IgnorePointer(
+            child: ColoredBox(color: Color(0x33000000)),
           ),
         ),
-        child: Text(
-          label,
-          style: theme.typography.body.sm.copyWith(
-            fontWeight: FontWeight.w600,
-            color: selected ? colors.primaryForeground : colors.foreground,
+        if (badgeText != null && badgeText!.isNotEmpty)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0x99000000),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text(
+                  badgeText!,
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0xFFFFFFFF),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (hasPendingSync)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: AnimatedOpacity(
+              duration: _kManageTransitionDuration,
+              curve: _kManageTransitionCurve,
+              opacity: managing ? 0 : 1,
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0x99000000),
+                ),
+                child: const Icon(
+                  FLucideIcons.cloudUpload,
+                  size: 13,
+                  color: Color(0xFFFFFFFF),
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          top: 8,
+          left: 8,
+          child: IgnorePointer(
+            ignoring: !managing,
+            child: AnimatedOpacity(
+              duration: _kManageTransitionDuration,
+              curve: _kManageTransitionCurve,
+              opacity: managing ? 1 : 0,
+              child: AnimatedScale(
+                duration: _kManageTransitionDuration,
+                curve: _kManageTransitionCurve,
+                scale: managing ? 1 : 0.7,
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? colors.primary : const Color(0x99000000),
+                    border: Border.all(
+                      color: selected
+                          ? colors.primary
+                          : const Color(0xCCFFFFFF),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 150),
+                    child: selected
+                        ? Icon(
+                            FLucideIcons.check,
+                            key: const ValueKey(true),
+                            size: 14,
+                            color: colors.primaryForeground,
+                          )
+                        : const SizedBox.shrink(key: ValueKey(false)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (progress != null && progress! > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MediaProgressBar(value: progress!),
+          ),
+        IgnorePointer(
+          child: AnimatedContainer(
+            duration: _kManageTransitionDuration,
+            curve: _kManageTransitionCurve,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: managing && selected
+                    ? colors.primary
+                    : const Color(0x00000000),
+                width: 2,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final thumbnail = AspectRatio(
+      aspectRatio: 2 / 3,
+      child: PosterHoverFrame(
+        effect: managing
+            ? PosterHoverEffect.none
+            : PosterHoverEffectScope.of(context),
+        borderRadius: radius,
+        faceBuilder: posterFace,
+        child: OfflinePosterImage(
+          filePath: posterPath,
+          borderRadius: BorderRadius.zero,
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: title,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              thumbnail,
+              const SizedBox(height: 10),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.md.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.sm.copyWith(
+                  color: colors.mutedForeground,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -605,8 +944,6 @@ class _OfflineSeriesCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final theme = context.theme;
-    final colors = theme.colors;
     final posterRecord = group.posterRecord;
     final posterPath = ref
         .watch(
@@ -617,72 +954,18 @@ class _OfflineSeriesCard extends ConsumerWidget {
         )
         .value;
 
-    return GestureDetector(
+    return _OfflinePosterCard(
       key: ValueKey('offline-series-${group.seriesId}'),
+      posterPath: posterPath,
+      title: group.seriesName,
+      subtitle:
+          '${l.downloadCachedCount(group.episodes.length)} · ${formatByteSize(group.totalBytes)}',
+      badgeText: l.downloadCachedCount(group.episodes.length),
+      hasPendingSync: hasPendingSync,
+      managing: managing,
+      selected: selected,
       onTap: managing ? onToggleSelect : onOpen,
       onLongPress: managing ? null : onToggleSelect,
-      child: AnimatedContainer(
-        duration: _kManageTransitionDuration,
-        curve: _kManageTransitionCurve,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: colors.card,
-          borderRadius: theme.style.borderRadius.lg,
-          border: Border.all(
-            color: selected ? colors.primary : colors.border,
-          ),
-        ),
-        child: Row(
-          children: [
-            _SelectionIndicator(visible: managing, selected: selected),
-            OfflinePosterImage(
-              filePath: posterPath,
-              width: 56,
-              height: 80,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    group.seriesName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.md.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${l.downloadCachedCount(group.episodes.length)} · ${formatByteSize(group.totalBytes)}',
-                    style: theme.typography.body.xs.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (hasPendingSync) ...[
-              Icon(
-                FLucideIcons.cloudUpload,
-                size: 16,
-                color: colors.mutedForeground,
-              ),
-              const SizedBox(width: 6),
-            ],
-            _ManageAnimatedSlot(
-              visible: !managing,
-              alignment: Alignment.centerRight,
-              child: Icon(
-                FLucideIcons.chevronRight,
-                size: 18,
-                color: colors.mutedForeground,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -706,8 +989,6 @@ class _OfflineMovieCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = context.theme;
-    final colors = theme.colors;
     final posterPath = ref
         .watch(
           _recordPosterPathProvider((
@@ -730,92 +1011,18 @@ class _OfflineMovieCard extends ConsumerWidget {
         ? (localTicks / runtimeTicks).clamp(0.0, 1.0)
         : null;
 
-    return GestureDetector(
+    return _OfflinePosterCard(
       key: ValueKey('offline-movie-${record.itemId}'),
+      posterPath: posterPath,
+      title: record.snapshot.name,
+      subtitle:
+          '${downloadQualityLabel(context, record.quality)} · ${formatByteSize(record.totalBytes)}',
+      hasPendingSync: hasPendingSync,
+      managing: managing,
+      selected: selected,
+      progress: progress,
       onTap: managing ? onToggleSelect : onPlay,
-      child: AnimatedContainer(
-        duration: _kManageTransitionDuration,
-        curve: _kManageTransitionCurve,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: colors.card,
-          borderRadius: theme.style.borderRadius.lg,
-          border: Border.all(
-            color: selected ? colors.primary : colors.border,
-          ),
-        ),
-        child: Row(
-          children: [
-            _SelectionIndicator(visible: managing, selected: selected),
-            OfflinePosterImage(
-              filePath: posterPath,
-              width: 56,
-              height: 80,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    record.snapshot.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.md.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${downloadQualityLabel(context, record.quality)} · ${formatByteSize(record.totalBytes)}',
-                    style: theme.typography.body.xs.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                  if (progress != null && progress > 0) ...[
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: SizedBox(
-                        height: 3,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColoredBox(color: colors.muted),
-                            FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: progress,
-                              child: ColoredBox(color: colors.primary),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (hasPendingSync) ...[
-              Icon(
-                FLucideIcons.cloudUpload,
-                size: 16,
-                color: colors.mutedForeground,
-              ),
-              const SizedBox(width: 6),
-            ],
-            _ManageAnimatedSlot(
-              visible: !managing,
-              alignment: Alignment.centerRight,
-              child: FButton.icon(
-                variant: .ghost,
-                size: .sm,
-                onPress: onPlay,
-                child: const Icon(FLucideIcons.play),
-              ),
-            ),
-          ],
-        ),
-      ),
+      onLongPress: managing ? null : onToggleSelect,
     );
   }
 }
@@ -1011,8 +1218,6 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final theme = context.theme;
-    final colors = theme.colors;
     final dlState = ref.watch(downloadManagerProvider);
     final syncState = ref.watch(offlineProgressSyncProvider);
 
@@ -1083,192 +1288,719 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
         ? l.resumeEpisodeNumber(primaryNumber)
         : l.playEpisodeNumber(primaryNumber);
 
+    final metaText =
+        '${l.downloadCachedCount(episodes.length)} · ${formatByteSize(totalBytes)}';
+    final seriesItem = MediaItem(
+      id: seriesId,
+      name: seriesName,
+      type: MediaType.series,
+      productionYear: first.snapshot.productionYear,
+      communityRating: first.snapshot.communityRating,
+      officialRating: first.snapshot.officialRating,
+      genres: first.snapshot.genres,
+      overview: first.snapshot.overview,
+    );
+    final playButton = FButton(
+      builder: responsiveButtonContent,
+      prefix: const Icon(FLucideIcons.play),
+      onPress: () => context.push(playerLocation(primaryEpisode.id)),
+      child: Text(
+        primaryLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+
     return PageContent(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            OfflinePosterImage(
-              filePath: posterPath,
-              width: 84,
-              height: 122,
+        _OfflineSeriesHero(
+          seriesItem: seriesItem,
+          posterPath: posterPath,
+          metaText: metaText,
+          playButton: playButton,
+        ),
+        _OfflineEpisodesSection(
+          episodes: episodes,
+          nextItemId: primaryEpisode.id,
+          progressEntries: progressEntries,
+          pendingItemIds: syncState.pendingItemIds,
+          onPlay: (ep) => context.push(playerLocation(ep.itemId)),
+          onDelete: (ep) async {
+            final epNum = ep.snapshot.indexNumber;
+            final title = epNum != null
+                ? l.episodeTitle(epNum, ep.snapshot.name)
+                : ep.snapshot.name;
+            final confirmed = await _confirmDeleteDownloads(
+              context,
+              body: l.downloadDeleteItemConfirmBody(
+                title,
+                formatByteSize(ep.totalBytes),
+              ),
+            );
+            if (!confirmed || !context.mounted) return;
+            await ref
+                .read(downloadManagerProvider.notifier)
+                .deleteRecords([ep.id]);
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _OfflineSeriesHero extends StatelessWidget {
+  const _OfflineSeriesHero({
+    required this.seriesItem,
+    required this.posterPath,
+    required this.metaText,
+    required this.playButton,
+  });
+
+  final MediaItem seriesItem;
+  final String? posterPath;
+  final String metaText;
+  final Widget playButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final mobile = isMobileLayout(context);
+    final pageInset = pagePadding(context);
+    final artHeight = headerArtworkHeight(context);
+    final radius = theme.style.borderRadius.md;
+    final overview = seriesItem.overview?.trim() ?? '';
+
+    Widget blurredBackdrop() => posterPath == null
+        ? const SizedBox.shrink()
+        : ClipRect(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+              child: Opacity(
+                opacity: colors.brightness == Brightness.dark ? 0.55 : 0.32,
+                child: OfflinePosterImage(
+                  filePath: posterPath,
+                  borderRadius: BorderRadius.zero,
+                ),
+              ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          );
+
+    final poster = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x4D000000),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: AspectRatio(
+        aspectRatio: 2 / 3,
+        child: OfflinePosterImage(filePath: posterPath, borderRadius: radius),
+      ),
+    );
+
+    if (mobile) {
+      const posterBottom = 88.0;
+      final posterWidth = ((artHeight - posterBottom - 96) * 2 / 3).clamp(
+        36.0,
+        80.0,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: artHeight - pageInset,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  top: -pageInset,
+                  left: -pageInset,
+                  right: -pageInset,
+                  bottom: 0,
+                  child: BannerBottomFade(child: blurredBackdrop()),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: posterBottom,
+                  child: Center(
+                    child: SizedBox(width: posterWidth, child: poster),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: MediaTitleArt(
+                    item: seriesItem,
+                    onDark: false,
+                    center: true,
+                    keyPrefix: 'offline-detail',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          MediaMetaRow(item: seriesItem, center: true),
+          const SizedBox(height: 4),
+          Text(
+            metaText,
+            textAlign: TextAlign.center,
+            style: theme.typography.body.sm.copyWith(
+              color: colors.mutedForeground,
+            ),
+          ),
+          const SizedBox(height: 18),
+          playButton,
+          if (overview.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              overview,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.typography.body.sm.copyWith(
+                color: colors.foreground,
+                height: 1.6,
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    final background = Stack(
+      fit: StackFit.expand,
+      children: [
+        blurredBackdrop(),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Color(0x99000000), Color(0x00000000)],
+              stops: [0, 0.6],
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return ClipRRect(
+      borderRadius: theme.style.borderRadius.lg,
+      child: SizedBox(
+        height: artHeight,
+        child: Stack(
+          clipBehavior: Clip.none,
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(child: BannerBottomFade(child: background)),
+            Positioned(
+              left: 32,
+              right: 32,
+              bottom: 28,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    seriesName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.display.sm.copyWith(
-                      fontWeight: FontWeight.w700,
+                  SizedBox(width: 150, child: poster),
+                  const SizedBox(width: 28),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final title = MediaTitleArt(
+                          item: seriesItem,
+                          onDark: true,
+                          keyPrefix: 'offline-detail',
+                        );
+                        final details = [
+                          MediaMetaRow(item: seriesItem, wideBanner: true),
+                          const SizedBox(height: 6),
+                          Text(
+                            metaText,
+                            style: theme.typography.body.sm.copyWith(
+                              color: colors.brightness == Brightness.dark
+                                  ? const Color(0xCCFFFFFF)
+                                  : colors.mutedForeground,
+                            ),
+                          ),
+                          if (overview.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              overview,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.typography.body.sm.copyWith(
+                                color: colors.brightness == Brightness.dark
+                                    ? const Color(0xE6FFFFFF)
+                                    : colors.foreground,
+                                height: 1.6,
+                              ),
+                            ),
+                          ],
+                        ];
+                        if (constraints.maxWidth < 720) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              title,
+                              const SizedBox(height: 12),
+                              ...details,
+                              const SizedBox(height: 20),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 360,
+                                ),
+                                child: playButton,
+                              ),
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            SizedBox(
+                              width: 320,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Align(
+                                    alignment: Alignment.bottomLeft,
+                                    child: title,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  playButton,
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 40),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: details,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${l.downloadCachedCount(episodes.length)} · ${formatByteSize(totalBytes)}',
-                    style: theme.typography.body.sm.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  FButton(
-                    size: .sm,
-                    prefix: const Icon(FLucideIcons.play),
-                    onPress: () =>
-                        context.push(playerLocation(primaryEpisode.id)),
-                    child: Text(primaryLabel),
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 20),
-        for (final ep in episodes)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _OfflineEpisodeRow(
-              record: ep,
-              hasPendingSync: syncState.pendingItemIds.contains(ep.itemId),
-              onPlay: () => context.push(playerLocation(ep.itemId)),
-              onDelete: () async {
-                final epNum = ep.snapshot.indexNumber;
-                final title = epNum != null
-                    ? l.episodeTitle(epNum, ep.snapshot.name)
-                    : ep.snapshot.name;
-                final confirmed = await _confirmDeleteDownloads(
-                  context,
-                  body: l.downloadDeleteItemConfirmBody(
-                    title,
-                    formatByteSize(ep.totalBytes),
+      ),
+    );
+  }
+}
+
+class _OfflineEpisodesSection extends StatefulWidget {
+  const _OfflineEpisodesSection({
+    required this.episodes,
+    required this.nextItemId,
+    required this.progressEntries,
+    required this.pendingItemIds,
+    required this.onPlay,
+    required this.onDelete,
+  });
+
+  final List<DownloadRecord> episodes;
+  final String nextItemId;
+  final Map<String, SavedPlaybackProgress> progressEntries;
+  final Set<String> pendingItemIds;
+  final ValueChanged<DownloadRecord> onPlay;
+  final ValueChanged<DownloadRecord> onDelete;
+
+  @override
+  State<_OfflineEpisodesSection> createState() =>
+      _OfflineEpisodesSectionState();
+}
+
+class _OfflineEpisodesSectionState extends State<_OfflineEpisodesSection> {
+  final _scroll = ScrollController();
+  String? _revealed;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  double _itemWidth(BuildContext context) =>
+      isMobileLayout(context) ? 200 : 300;
+
+  double _itemGap(BuildContext context) => isMobileLayout(context) ? 10 : 16;
+
+  void _revealNext() {
+    final key = '${widget.episodes.length}:${widget.nextItemId}';
+    if (_revealed == key) return;
+    _revealed = key;
+    final index = widget.episodes.indexWhere(
+      (e) => e.itemId == widget.nextItemId,
+    );
+    if (index <= 0) return;
+    final width = _itemWidth(context);
+    final gap = _itemGap(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final target = (index * (width + gap) - gap * 2).clamp(
+        0.0,
+        position.maxScrollExtent,
+      );
+      _scroll.jumpTo(target);
+    });
+  }
+
+  void _page(int direction) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final target =
+        (position.pixels + direction * position.viewportDimension * 0.9).clamp(
+          0.0,
+          position.maxScrollExtent,
+        );
+    _scroll.animateTo(
+      target,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = context.theme;
+    final mobile = isMobileLayout(context);
+    final width = _itemWidth(context);
+    final gap = _itemGap(context);
+    _revealNext();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: mobile ? 28 : 24, bottom: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      l.episodes,
+                      style: theme.typography.body.lg.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      l.libraryEpisodeCount(widget.episodes.length),
+                      style: theme.typography.body.sm.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!mobile && widget.episodes.isNotEmpty) ...[
+                FButton.icon(
+                  variant: .ghost,
+                  size: .sm,
+                  semanticsLabel: l.back,
+                  onPress: () => _page(-1),
+                  child: const Icon(FLucideIcons.chevronLeft),
+                ),
+                const SizedBox(width: 2),
+                FButton.icon(
+                  variant: .ghost,
+                  size: .sm,
+                  semanticsLabel: l.nextEpisode,
+                  onPress: () => _page(1),
+                  child: const Icon(FLucideIcons.chevronRight),
+                ),
+              ],
+            ],
+          ),
+        ),
+        ScrollConfiguration(
+          behavior: ScrollConfiguration.of(
+            context,
+          ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (index, ep) in widget.episodes.indexed) ...[
+                  if (index > 0) SizedBox(width: gap),
+                  SizedBox(
+                    width: width,
+                    child: _OfflineEpisodeCard(
+                      record: ep,
+                      isNext: ep.itemId == widget.nextItemId,
+                      savedProgress: widget.progressEntries[ep.itemId],
+                      hasPendingSync: widget.pendingItemIds.contains(ep.itemId),
+                      onPlay: () => widget.onPlay(ep),
+                      onDelete: () => widget.onDelete(ep),
+                    ),
                   ),
-                );
-                if (!confirmed || !context.mounted) return;
-                await ref
-                    .read(downloadManagerProvider.notifier)
-                    .deleteRecords([ep.id]);
-              },
+                ],
+              ],
             ),
           ),
+        ),
       ],
     );
   }
 }
 
-class _OfflineEpisodeRow extends ConsumerWidget {
-  const _OfflineEpisodeRow({
+class _OfflineEpisodeCard extends ConsumerStatefulWidget {
+  const _OfflineEpisodeCard({
     required this.record,
+    required this.isNext,
+    required this.savedProgress,
     required this.hasPendingSync,
     required this.onPlay,
     required this.onDelete,
   });
 
   final DownloadRecord record;
+  final bool isNext;
+  final SavedPlaybackProgress? savedProgress;
   final bool hasPendingSync;
   final VoidCallback onPlay;
   final VoidCallback onDelete;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_OfflineEpisodeCard> createState() =>
+      _OfflineEpisodeCardState();
+}
+
+class _OfflineEpisodeCardState extends ConsumerState<_OfflineEpisodeCard> {
+  bool _hovered = false;
+
+  static String _clock(Duration duration) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(duration.inHours)}:${two(duration.inMinutes % 60)}:'
+        '${two(duration.inSeconds % 60)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final record = widget.record;
     final l = context.l10n;
     final theme = context.theme;
     final colors = theme.colors;
-    final localTicks = ref
+    final radius = theme.style.borderRadius.md;
+    final posterPath = ref
         .watch(
-          localPlaybackProgressTicksProvider((
-            serverId: record.serverId,
-            userId: record.userId,
-            itemId: record.itemId,
+          _recordPosterPathProvider((
+            recordId: record.id,
+            posterFileName: record.posterFileName,
           )),
         )
         .value;
+    final localTicks = widget.savedProgress?.positionTicks;
     final runtimeTicks = record.snapshot.runtimeTicks ?? 0;
+    final runtime = record.snapshot.runtime;
     final progress = localTicks != null && runtimeTicks > 0
         ? (localTicks / runtimeTicks).clamp(0.0, 1.0)
         : null;
+    final played =
+        widget.savedProgress?.positionTicks == 0 &&
+        widget.savedProgress?.lastPlayedAt != null;
     final epNum = record.snapshot.indexNumber;
     final title = epNum != null
         ? l.episodeTitle(epNum, record.snapshot.name)
         : record.snapshot.name;
+    final muted = theme.typography.body.sm.copyWith(
+      color: colors.mutedForeground,
+    );
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final hoverDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 160);
 
-    return GestureDetector(
-      onTap: onPlay,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: colors.card,
-          borderRadius: theme.style.borderRadius.lg,
-          border: Border.all(color: colors.border),
+    Widget posterFace(BuildContext context, Widget poster) => Stack(
+      fit: StackFit.expand,
+      children: [
+        poster,
+        AnimatedOpacity(
+          opacity: _hovered ? 1 : 0,
+          duration: hoverDuration,
+          child: const Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0x80000000),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(10),
+                child: Icon(
+                  FLucideIcons.play,
+                  size: 22,
+                  color: Color(0xFFFFFFFF),
+                ),
+              ),
+            ),
+          ),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.sm.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+        if (runtime != null && runtime > Duration.zero)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0x99000000),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text(
+                  _clock(runtime),
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0xFFFFFFFF),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${downloadQualityLabel(context, record.quality)} · ${formatByteSize(record.totalBytes)}',
-                    style: theme.typography.body.xs.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                  if (progress != null && progress > 0) ...[
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: SizedBox(
-                        height: 3,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColoredBox(color: colors.muted),
-                            FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: progress,
-                              child: ColoredBox(color: colors.primary),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
-            if (hasPendingSync) ...[
-              Icon(
-                FLucideIcons.cloudUpload,
-                size: 15,
-                color: colors.mutedForeground,
+          ),
+        if (played)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0x99000000),
               ),
-              const SizedBox(width: 6),
+              child: const Icon(
+                FLucideIcons.check,
+                size: 14,
+                color: Color(0xFFFFFFFF),
+              ),
+            ),
+          ),
+        Positioned(
+          left: 6,
+          right: 6,
+          bottom: progress != null && progress > 0 ? 10 : 6,
+          child: Row(
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onDelete,
+                child: Semantics(
+                  button: true,
+                  label: l.delete,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color(0x99000000),
+                    ),
+                    child: Icon(
+                      FLucideIcons.trash2,
+                      size: 14,
+                      color: colors.destructive,
+                    ),
+                  ),
+                ),
+              ),
+              if (widget.hasPendingSync) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(0x99000000),
+                  ),
+                  child: const Icon(
+                    FLucideIcons.cloudUpload,
+                    size: 13,
+                    color: Color(0xFFFFFFFF),
+                  ),
+                ),
+              ],
             ],
-            FButton.icon(
-              variant: .ghost,
-              size: .sm,
-              onPress: onPlay,
-              child: const Icon(FLucideIcons.play),
+          ),
+        ),
+        if (progress != null && progress > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MediaProgressBar(value: progress),
+          ),
+        if (widget.isNext)
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: colors.primary, width: 2),
+                borderRadius: radius,
+              ),
             ),
-            FButton.icon(
-              variant: .ghost,
-              size: .sm,
-              semanticsLabel: l.delete,
-              onPress: onDelete,
-              child: Icon(FLucideIcons.trash2, color: colors.destructive),
-            ),
-          ],
+          ),
+      ],
+    );
+
+    final thumbnail = AspectRatio(
+      aspectRatio: 16 / 9,
+      child: PosterHoverFrame(
+        effect: PosterHoverEffect.none,
+        borderRadius: radius,
+        faceBuilder: posterFace,
+        child: OfflinePosterImage(
+          filePath: posterPath,
+          borderRadius: BorderRadius.zero,
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: title,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onPlay,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              thumbnail,
+              const SizedBox(height: 10),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.md.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${downloadQualityLabel(context, record.quality)} · ${formatByteSize(record.totalBytes)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: muted,
+              ),
+            ],
+          ),
         ),
       ),
     );
