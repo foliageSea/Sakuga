@@ -642,8 +642,8 @@ class EpisodeDownloadBadge extends ConsumerWidget {
     Widget icon;
     if (status == DownloadStatus.completed) {
       icon = Icon(
-        FLucideIcons.circleCheck,
-        size: 18,
+        FLucideIcons.check,
+        size: 16,
         color: colors.primary,
       );
     } else if (status == DownloadStatus.downloading ||

@@ -2113,7 +2113,23 @@ class _OfflineEpisodeCardState extends ConsumerState<_OfflineEpisodeCard> {
           right: 6,
           bottom: progress != null && progress > 0 ? 10 : 6,
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              if (widget.hasPendingSync) ...[
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(0x99000000),
+                  ),
+                  child: const Icon(
+                    FLucideIcons.cloudUpload,
+                    size: 13,
+                    color: Color(0xFFFFFFFF),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onDelete,
@@ -2134,21 +2150,6 @@ class _OfflineEpisodeCardState extends ConsumerState<_OfflineEpisodeCard> {
                   ),
                 ),
               ),
-              if (widget.hasPendingSync) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(0x99000000),
-                  ),
-                  child: const Icon(
-                    FLucideIcons.cloudUpload,
-                    size: 13,
-                    color: Color(0xFFFFFFFF),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

@@ -1780,6 +1780,7 @@ class _EpisodeCard extends StatelessWidget {
           : context.l10n.episodeTitle(number, item.name),
       playOnTap: true,
       highlighted: next,
+      posterActionTrailing: true,
       posterAction: isOfflineDownloadsSupported &&
               server != null &&
               userId != null

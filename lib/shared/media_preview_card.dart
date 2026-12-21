@@ -17,6 +17,7 @@ class MediaPreviewCard extends StatefulWidget {
     this.subtitle,
     this.overview,
     this.posterAction,
+    this.posterActionTrailing = false,
     this.heroTag,
     this.playOnTap = false,
     this.tiltOnHover = false,
@@ -39,6 +40,7 @@ class MediaPreviewCard extends StatefulWidget {
   final String? subtitle;
   final String? overview;
   final Widget? posterAction;
+  final bool posterActionTrailing;
   final Object? heroTag;
   final bool playOnTap;
   final bool tiltOnHover;
@@ -156,7 +158,7 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
               textDirection: TextDirection.ltr,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (posterAction != null) ...[
+                if (posterAction != null && !widget.posterActionTrailing) ...[
                   GestureDetector(
                     // A disabled action must not fall through to the card.
                     behavior: HitTestBehavior.opaque,
@@ -170,7 +172,10 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(
-                        left: posterAction == null ? 2 : 0,
+                        left:
+                            posterAction == null || widget.posterActionTrailing
+                            ? 2
+                            : 0,
                         bottom: 2,
                       ),
                       child: Align(
@@ -181,6 +186,15 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
                         ),
                       ),
                     ),
+                  )
+                else if (widget.posterActionTrailing)
+                  const Spacer(),
+                if (posterAction != null && widget.posterActionTrailing)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () {},
+                    child: posterAction,
                   ),
               ],
             ),
