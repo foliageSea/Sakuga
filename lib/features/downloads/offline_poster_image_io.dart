@@ -12,6 +12,7 @@ Widget buildOfflinePosterImage(
   return Image.file(
     file,
     fit: BoxFit.cover,
+    gaplessPlayback: true,
     errorBuilder: (_, _, _) => fallback,
   );
 }

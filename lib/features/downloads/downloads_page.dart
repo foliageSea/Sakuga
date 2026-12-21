@@ -17,6 +17,7 @@ import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../detail/detail_providers.dart';
 import '../detail/media_header.dart';
+import '../library/library_server_picker.dart';
 import '../player/playback_progress_repository.dart';
 import '../player/player_route.dart';
 import 'download_config_sheet.dart';
@@ -27,6 +28,11 @@ import 'offline_progress_sync.dart';
 
 const _kManageTransitionDuration = Duration(milliseconds: 220);
 const _kManageTransitionCurve = Curves.easeOutCubic;
+
+Object _offlineSeriesHeroTag(String seriesId) =>
+    'offline-series-poster-$seriesId';
+
+Object _offlineItemHeroTag(String itemId) => 'offline-item-poster-$itemId';
 
 final _recordPosterPathProvider = FutureProvider.family<
     String?,
@@ -339,7 +345,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
       ),
     ];
 
-    return Stack(
+    final body = Stack(
       children: [
         PageScrollView(
           headerGap: 16,
@@ -483,6 +489,15 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                   ),
           ),
         ),
+      ],
+    );
+    final mobileHeader = LibraryHeaderScope.maybeOf(context)?.mobileHeaderBuilder;
+    if (mobileHeader == null) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        mobileHeader(null),
+        Expanded(child: body),
       ],
     );
   }
@@ -717,6 +732,7 @@ class _OfflinePosterCard extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onLongPress,
+    this.heroTag,
     this.badgeText,
     this.progress,
     super.key,
@@ -730,6 +746,7 @@ class _OfflinePosterCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final Object? heroTag;
   final String? badgeText;
   final double? progress;
 
@@ -867,6 +884,7 @@ class _OfflinePosterCard extends StatelessWidget {
             ? PosterHoverEffect.none
             : PosterHoverEffectScope.of(context),
         borderRadius: radius,
+        heroTag: heroTag,
         faceBuilder: posterFace,
         child: OfflinePosterImage(
           filePath: posterPath,
@@ -985,6 +1003,7 @@ class _OfflineSeriesCard extends ConsumerWidget {
       title: group.seriesName,
       subtitle:
           '${l.downloadCachedCount(group.episodes.length)} · ${formatByteSize(group.totalBytes)}',
+      heroTag: _offlineSeriesHeroTag(group.seriesId),
       badgeText: l.downloadCachedCount(group.episodes.length),
       hasPendingSync: hasPendingSync,
       managing: managing,
@@ -1042,6 +1061,7 @@ class _OfflineMovieCard extends ConsumerWidget {
       title: record.snapshot.name,
       subtitle:
           '${downloadQualityLabel(context, record.quality)} · ${formatByteSize(record.totalBytes)}',
+      heroTag: _offlineItemHeroTag(record.itemId),
       hasPendingSync: hasPendingSync,
       managing: managing,
       selected: selected,
@@ -1342,6 +1362,7 @@ class OfflineMovieDetailPage extends ConsumerWidget {
             seriesItem: movieItem,
             posterPath: posterPath,
             backdropPath: backdropPath,
+            heroTag: _offlineItemHeroTag(record.itemId),
             metaText: metaText,
             playButton: actionRow,
           ),
@@ -1477,6 +1498,7 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
             seriesItem: seriesItem,
             posterPath: posterPath,
             backdropPath: backdropPath,
+            heroTag: _offlineSeriesHeroTag(seriesId),
             metaText: metaText,
             playButton: playButton,
           ),
@@ -1519,6 +1541,7 @@ class _OfflineSeriesHero extends StatelessWidget {
     required this.backdropPath,
     required this.metaText,
     required this.playButton,
+    this.heroTag,
   });
 
   final MediaItem seriesItem;
@@ -1526,6 +1549,7 @@ class _OfflineSeriesHero extends StatelessWidget {
   final String? backdropPath;
   final String metaText;
   final Widget playButton;
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -1560,21 +1584,19 @@ class _OfflineSeriesHero extends StatelessWidget {
       );
     }
 
-    final poster = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x4D000000),
-            blurRadius: 24,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: AspectRatio(
-        aspectRatio: 2 / 3,
-        child: OfflinePosterImage(filePath: posterPath, borderRadius: radius),
-      ),
+    final posterImage = OfflinePosterImage(
+      filePath: posterPath,
+      borderRadius: heroTag == null ? radius : BorderRadius.zero,
+    );
+    final poster = AspectRatio(
+      aspectRatio: 2 / 3,
+      child: heroTag == null
+          ? posterImage
+          : PosterHero(
+              tag: heroTag!,
+              borderRadius: radius,
+              child: posterImage,
+            ),
     );
 
     if (mobile) {

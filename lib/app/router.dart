@@ -51,6 +51,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           immersiveRoutePath: _offlineDetailImmersiveRoute(state),
           isHomeRoute: state.fullPath == '/home',
           isLibraryRootRoute: state.fullPath == '/library',
+          isDownloadsRootRoute: state.fullPath == '/downloads',
           detailBackgroundSpec: _detailBackgroundSpec(state),
         ),
         branches: [

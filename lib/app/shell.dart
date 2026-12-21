@@ -34,6 +34,7 @@ class AppShell extends ConsumerWidget {
     this.immersiveRoutePath,
     this.isHomeRoute = false,
     this.isLibraryRootRoute = false,
+    this.isDownloadsRootRoute = false,
     this.detailBackgroundSpec,
     super.key,
   });
@@ -42,6 +43,7 @@ class AppShell extends ConsumerWidget {
   final String? immersiveRoutePath;
   final bool isHomeRoute;
   final bool isLibraryRootRoute;
+  final bool isDownloadsRootRoute;
   final DetailBackgroundSpec? detailBackgroundSpec;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,12 +96,15 @@ class AppShell extends ConsumerWidget {
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) {
           final mobile = constraints.maxWidth < mobileBreakpoint;
-          // Keep the library navigator origin fixed across detail transitions.
-          // The library page reserves its own chrome space on narrow layouts.
+          // Keep the library/downloads navigator origin fixed across detail
+          // transitions so Hero poster flights never jump by the header height.
           final mobileLibrary =
               mobile &&
-              backLocation == null &&
-              (isLibraryRootRoute || detailBackgroundSpec != null);
+              ((backLocation == null &&
+                      (isLibraryRootRoute ||
+                          isDownloadsRootRoute ||
+                          detailBackgroundSpec != null)) ||
+                  immersiveRoutePath != null);
           final compact =
               constraints.maxWidth < 1024 || settings.compactSidebar;
           final sidebarWidth = mobile
@@ -560,7 +565,8 @@ class AppShell extends ConsumerWidget {
                                               )
                                       : mobile &&
                                             !overlayHeader &&
-                                            !isLibraryRootRoute
+                                            !isLibraryRootRoute &&
+                                            !isDownloadsRootRoute
                                       ? pageHeader()
                                       : null,
                                   child: _BottomNavigationOverlay(
@@ -601,7 +607,7 @@ class AppShell extends ConsumerWidget {
                                             mobile && backLocation == null
                                             ? (toolbar) => pageHeader(
                                                 libraryToolbar: toolbar,
-                                                library: true,
+                                                library: isLibraryRootRoute,
                                               )
                                             : null,
                                         child: Stack(
