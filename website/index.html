@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05060A">
-  <meta name="description" content="Sakuga 是面向个人媒体库的开源影音客户端。连接 Jellyfin、Emby、飞牛影视与绿联影视，享受原画播放、Anime4K / ArtCNN / FSRCNNX 实时超分、原生 ASS 字幕与单容器自托管 Web 体验。">
+  <meta name="description" content="Sakuga 是开源个人影音客户端，支持 Jellyfin、Emby、飞牛、绿联与 WebDAV，提供原画播放、离线缓存、实时超分与自托管 Web 版。">
   <title>Sakuga — 每一帧，值得细看。</title>
   <link rel="icon" href="assets/sakuga.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/hero-poster.webp" fetchpriority="high">
@@ -60,7 +60,7 @@
         <div class="hero-copy">
           <p class="kicker">NOW SCREENING · 开源个人影音客户端</p>
           <h1>每一帧，<br>值得细看。</h1>
-          <p class="hero-lead">连接 Jellyfin、Emby、飞牛影视与绿联影视，用实时画质增强与影院级播放器重温你的私人片库。</p>
+          <p class="hero-lead">连接 Jellyfin、Emby、飞牛、绿联与 WebDAV，以实时超分与影院级播放器重温你的私人片库。</p>
           <div class="hero-actions">
             <a class="btn btn-gold" href="#download">
               <span>获取 Sakuga</span>
@@ -138,6 +138,16 @@
             <div class="server-body">
               <h3>绿联影视</h3>
               <p>原画直播放 · 专属媒体库账号接入 · 本机与自托管网关记录续播</p>
+            </div>
+          </article>
+
+          <article class="surface-card server-card">
+            <div class="server-logo">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 13h8M12 10v6"/></svg>
+            </div>
+            <div class="server-body">
+              <h3>WebDAV</h3>
+              <p>目录树浏览 · 自动匹配本地 NFO、封面与外挂字幕</p>
             </div>
           </article>
         </div>
@@ -272,8 +282,8 @@
             <div class="scene-scrim" aria-hidden="true"></div>
             <div class="scene-content">
               <p class="card-kicker">SCENE 03</p>
-              <h3>带字幕截图与精准操控</h3>
-              <p>一键定格当前画面与字幕，支持 1–600 秒自定义快进快退快捷键与 32 / 128 / 256 MiB 缓冲。</p>
+              <h3>倍速、预览与精准操控</h3>
+              <p>支持 Trickplay 缩略图与章节跳转、倍速与长按加速、带字幕截图及实时播放信息。</p>
             </div>
           </article>
         </div>
@@ -281,15 +291,19 @@
         <div class="specs-strip">
           <article class="spec-item">
             <h3>原画直放与按需转码</h3>
-            <p>默认优先原画直放保留源视频画质；连接 Jellyfin 或 Emby 时可随时在 1080p 至 360p 档位间协商转码。</p>
+            <p>默认原画直放，Jellyfin / Emby 支持随时按需切换转码画质。</p>
+          </article>
+          <article class="spec-item">
+            <h3>离线下载与断网观影</h3>
+            <p>原生端支持原画或转码离线缓存，联网后自动回写播放进度。</p>
           </article>
           <article class="spec-item">
             <h3>断点续播与剧集连看</h3>
-            <p>自动记录停下的时间点，播放器内支持展开分集抽屉快速切集，跨设备接着看不错过任何一幕。</p>
+            <p>自动记录观看位置，播放器内支持快速选集与画面比例切换。</p>
           </article>
           <article class="spec-item">
             <h3>单容器自托管 Web</h3>
-            <p>单个 Docker 镜像集成 Flutter Web 与同源 Dart 网关，无需额外配置 Nginx 或媒体服务器 CORS。</p>
+            <p>单镜像内置 Flutter Web 与同源网关，无需额外配置 CORS。</p>
           </article>
         </div>
 
