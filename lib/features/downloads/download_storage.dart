@@ -16,6 +16,12 @@ abstract interface class DownloadStorage {
   /// Resolves an item's cached poster path if present and exists on disk.
   Future<String?> resolvePosterPath(DownloadRecord record);
 
+  /// Resolves an item's cached episode thumbnail path if present and exists on disk.
+  Future<String?> resolveThumbnailPath(DownloadRecord record);
+
+  /// Resolves an item's cached backdrop path if present and exists on disk.
+  Future<String?> resolveBackdropPath(DownloadRecord record);
+
   /// Resolves a cached subtitle file path if present and exists on disk.
   Future<String?> resolveSubtitlePath(
     DownloadRecord record,

@@ -274,6 +274,8 @@ class DownloadRecord {
     this.speedBytesPerSec = 0,
     this.mediaFileName,
     this.posterFileName,
+    this.thumbnailFileName,
+    this.backdropFileName,
     this.subtitles = const [],
     this.errorMessage,
     this.allowCellularOnce = false,
@@ -300,6 +302,8 @@ class DownloadRecord {
 
   final String? mediaFileName;
   final String? posterFileName;
+  final String? thumbnailFileName;
+  final String? backdropFileName;
   final List<OfflineSubtitleFile> subtitles;
   final String? errorMessage;
   final DateTime createdAt;
@@ -320,6 +324,8 @@ class DownloadRecord {
     double? speedBytesPerSec,
     String? mediaFileName,
     String? posterFileName,
+    String? thumbnailFileName,
+    String? backdropFileName,
     List<OfflineSubtitleFile>? subtitles,
     String? errorMessage,
     bool clearError = false,
@@ -342,6 +348,8 @@ class DownloadRecord {
         speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
         mediaFileName: mediaFileName ?? this.mediaFileName,
         posterFileName: posterFileName ?? this.posterFileName,
+        thumbnailFileName: thumbnailFileName ?? this.thumbnailFileName,
+        backdropFileName: backdropFileName ?? this.backdropFileName,
         subtitles: subtitles ?? this.subtitles,
         errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
         createdAt: createdAt,
@@ -364,6 +372,8 @@ class DownloadRecord {
         'totalBytes': totalBytes,
         'mediaFileName': mediaFileName,
         'posterFileName': posterFileName,
+        'thumbnailFileName': thumbnailFileName,
+        'backdropFileName': backdropFileName,
         'subtitles': [for (final s in subtitles) s.toJson()],
         'errorMessage': errorMessage,
         'createdAt': createdAt.toUtc().toIso8601String(),
@@ -388,6 +398,8 @@ class DownloadRecord {
         totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
         mediaFileName: json['mediaFileName'] as String?,
         posterFileName: json['posterFileName'] as String?,
+        thumbnailFileName: json['thumbnailFileName'] as String?,
+        backdropFileName: json['backdropFileName'] as String?,
         subtitles: [
           for (final s in (json['subtitles'] as List?) ?? const [])
             if (s is Map) OfflineSubtitleFile.fromJson(s.cast<String, dynamic>()),
@@ -413,6 +425,10 @@ class DownloadSource {
     this.session,
     this.posterUrl,
     this.posterHeaders = const {},
+    this.thumbnailUrl,
+    this.thumbnailHeaders = const {},
+    this.backdropUrl,
+    this.backdropHeaders = const {},
   });
 
   final String url;
@@ -424,6 +440,10 @@ class DownloadSource {
   final PlaybackSession? session;
   final String? posterUrl;
   final Map<String, String> posterHeaders;
+  final String? thumbnailUrl;
+  final Map<String, String> thumbnailHeaders;
+  final String? backdropUrl;
+  final Map<String, String> backdropHeaders;
 }
 
 /// Formats byte counts cleanly for mobile download badges and storage bars.

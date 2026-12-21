@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
+import '../../shared/immersive.dart';
 import '../../shared/localization.dart';
 import '../../shared/media_widgets.dart';
 import '../../shared/poster_hover_frame.dart';
@@ -36,6 +37,28 @@ final _recordPosterPathProvider = FutureProvider.family<
   final record = ref.read(downloadManagerProvider).records[args.recordId];
   if (record == null) return Future.value(null);
   return ref.watch(downloadStorageProvider).resolvePosterPath(record);
+});
+
+final _recordThumbnailPathProvider = FutureProvider.family<
+    String?,
+    ({String recordId, String? thumbnailFileName})>((ref, args) {
+  if (args.thumbnailFileName == null || args.thumbnailFileName!.isEmpty) {
+    return Future.value(null);
+  }
+  final record = ref.read(downloadManagerProvider).records[args.recordId];
+  if (record == null) return Future.value(null);
+  return ref.watch(downloadStorageProvider).resolveThumbnailPath(record);
+});
+
+final _recordBackdropPathProvider = FutureProvider.family<
+    String?,
+    ({String recordId, String? backdropFileName})>((ref, args) {
+  if (args.backdropFileName == null || args.backdropFileName!.isEmpty) {
+    return Future.value(null);
+  }
+  final record = ref.read(downloadManagerProvider).records[args.recordId];
+  if (record == null) return Future.value(null);
+  return ref.watch(downloadStorageProvider).resolveBackdropPath(record);
 });
 
 Future<bool> _confirmDeleteDownloads(
@@ -240,7 +263,9 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                       _selectedIds.remove(movie.id);
                     }
                   }),
-                  onPlay: () => context.push(playerLocation(movie.itemId)),
+                  onPlay: () => context.push(
+                    '/downloads/item/${Uri.encodeComponent(movie.itemId)}',
+                  ),
                 ),
             ],
           )
@@ -1209,6 +1234,123 @@ class _QueueTaskCard extends ConsumerWidget {
   }
 }
 
+/// Completely offline-capable detail page for a downloaded movie or standalone
+/// video item.
+class OfflineMovieDetailPage extends ConsumerWidget {
+  const OfflineMovieDetailPage({required this.itemId, super.key});
+
+  final String itemId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final colors = context.theme.colors;
+    final dlState = ref.watch(downloadManagerProvider);
+    final record = dlState.completedRecords
+        .where((r) => r.itemId == itemId)
+        .firstOrNull;
+
+    if (record == null) {
+      return PageContent(
+        fill: true,
+        children: [Expanded(child: EmptyNotice(l.emptyDownloads))],
+      );
+    }
+
+    final posterPath = ref
+        .watch(
+          _recordPosterPathProvider((
+            recordId: record.id,
+            posterFileName: record.posterFileName,
+          )),
+        )
+        .value;
+    final backdropPath = ref
+        .watch(
+          _recordBackdropPathProvider((
+            recordId: record.id,
+            backdropFileName: record.backdropFileName,
+          )),
+        )
+        .value;
+    final localTicks = ref
+        .watch(
+          localPlaybackProgressTicksProvider((
+            serverId: record.serverId,
+            userId: record.userId,
+            itemId: record.itemId,
+          )),
+        )
+        .value;
+    final hasResume = localTicks != null && localTicks > 0;
+    final movieItem = record.snapshot.toMediaItem(
+      playbackPosition: hasResume
+          ? Duration(microseconds: localTicks ~/ 10)
+          : null,
+    );
+    final metaText =
+        '${downloadQualityLabel(context, record.quality)} · ${formatByteSize(record.totalBytes)}';
+
+    final actionRow = Row(
+      children: [
+        Expanded(
+          child: FButton(
+            builder: responsiveButtonContent,
+            prefix: const Icon(FLucideIcons.play),
+            onPress: () => context.push(playerLocation(record.itemId)),
+            child: Text(
+              hasResume ? l.continueWatching : l.playPlayback,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FButton.icon(
+          variant: .outline,
+          semanticsLabel: l.delete,
+          onPress: () async {
+            final confirmed = await _confirmDeleteDownloads(
+              context,
+              body: l.downloadDeleteItemConfirmBody(
+                record.snapshot.name,
+                formatByteSize(record.totalBytes),
+              ),
+            );
+            if (!confirmed || !context.mounted) return;
+            await ref
+                .read(downloadManagerProvider.notifier)
+                .deleteRecords([record.id]);
+            if (context.mounted && context.canPop()) {
+              context.pop();
+            }
+          },
+          child: Icon(FLucideIcons.trash2, color: colors.destructive),
+        ),
+      ],
+    );
+
+    final inset = ImmersiveScope.insetOf(context);
+    return PageScrollView(
+      scrollbars: false,
+      flushTop: inset != null,
+      maxWidth: inset == null ? 1440 : double.infinity,
+      animate: false,
+      slivers: [
+        SliverToBoxAdapter(
+          child: _OfflineSeriesHero(
+            seriesItem: movieItem,
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            metaText: metaText,
+            playButton: actionRow,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Completely offline-capable detail page for a downloaded series.
 class OfflineSeriesDetailPage extends ConsumerWidget {
   const OfflineSeriesDetailPage({required this.seriesId, super.key});
@@ -1247,6 +1389,10 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
       (e) => e.posterFileName != null && e.posterFileName!.isNotEmpty,
       orElse: () => first,
     );
+    final backdropRecord = episodes.firstWhere(
+      (e) => e.backdropFileName != null && e.backdropFileName!.isNotEmpty,
+      orElse: () => first,
+    );
     final seriesName = first.snapshot.seriesName ?? first.snapshot.name;
     final totalBytes = episodes.fold(0, (s, e) => s + e.totalBytes);
     final posterPath = ref
@@ -1254,6 +1400,14 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
           _recordPosterPathProvider((
             recordId: posterRecord.id,
             posterFileName: posterRecord.posterFileName,
+          )),
+        )
+        .value;
+    final backdropPath = ref
+        .watch(
+          _recordBackdropPathProvider((
+            recordId: backdropRecord.id,
+            backdropFileName: backdropRecord.backdropFileName,
           )),
         )
         .value;
@@ -1311,37 +1465,47 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
       ),
     );
 
-    return PageContent(
-      children: [
-        _OfflineSeriesHero(
-          seriesItem: seriesItem,
-          posterPath: posterPath,
-          metaText: metaText,
-          playButton: playButton,
+    final inset = ImmersiveScope.insetOf(context);
+    return PageScrollView(
+      scrollbars: false,
+      flushTop: inset != null,
+      maxWidth: inset == null ? 1440 : double.infinity,
+      animate: false,
+      slivers: [
+        SliverToBoxAdapter(
+          child: _OfflineSeriesHero(
+            seriesItem: seriesItem,
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            metaText: metaText,
+            playButton: playButton,
+          ),
         ),
-        _OfflineEpisodesSection(
-          episodes: episodes,
-          nextItemId: primaryEpisode.id,
-          progressEntries: progressEntries,
-          pendingItemIds: syncState.pendingItemIds,
-          onPlay: (ep) => context.push(playerLocation(ep.itemId)),
-          onDelete: (ep) async {
-            final epNum = ep.snapshot.indexNumber;
-            final title = epNum != null
-                ? l.episodeTitle(epNum, ep.snapshot.name)
-                : ep.snapshot.name;
-            final confirmed = await _confirmDeleteDownloads(
-              context,
-              body: l.downloadDeleteItemConfirmBody(
-                title,
-                formatByteSize(ep.totalBytes),
-              ),
-            );
-            if (!confirmed || !context.mounted) return;
-            await ref
-                .read(downloadManagerProvider.notifier)
-                .deleteRecords([ep.id]);
-          },
+        SliverToBoxAdapter(
+          child: _OfflineEpisodesSection(
+            episodes: episodes,
+            nextItemId: primaryEpisode.id,
+            progressEntries: progressEntries,
+            pendingItemIds: syncState.pendingItemIds,
+            onPlay: (ep) => context.push(playerLocation(ep.itemId)),
+            onDelete: (ep) async {
+              final epNum = ep.snapshot.indexNumber;
+              final title = epNum != null
+                  ? l.episodeTitle(epNum, ep.snapshot.name)
+                  : ep.snapshot.name;
+              final confirmed = await _confirmDeleteDownloads(
+                context,
+                body: l.downloadDeleteItemConfirmBody(
+                  title,
+                  formatByteSize(ep.totalBytes),
+                ),
+              );
+              if (!confirmed || !context.mounted) return;
+              await ref
+                  .read(downloadManagerProvider.notifier)
+                  .deleteRecords([ep.id]);
+            },
+          ),
         ),
       ],
     );
@@ -1352,12 +1516,14 @@ class _OfflineSeriesHero extends StatelessWidget {
   const _OfflineSeriesHero({
     required this.seriesItem,
     required this.posterPath,
+    required this.backdropPath,
     required this.metaText,
     required this.playButton,
   });
 
   final MediaItem seriesItem;
   final String? posterPath;
+  final String? backdropPath;
   final String metaText;
   final Widget playButton;
 
@@ -1366,25 +1532,33 @@ class _OfflineSeriesHero extends StatelessWidget {
     final theme = context.theme;
     final colors = theme.colors;
     final mobile = isMobileLayout(context);
+    final inset = ImmersiveScope.insetOf(context);
     final pageInset = pagePadding(context);
     final artHeight = headerArtworkHeight(context);
     final radius = theme.style.borderRadius.md;
     final overview = seriesItem.overview?.trim() ?? '';
 
-    Widget blurredBackdrop() => posterPath == null
-        ? const SizedBox.shrink()
-        : ClipRect(
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-              child: Opacity(
-                opacity: colors.brightness == Brightness.dark ? 0.55 : 0.32,
-                child: OfflinePosterImage(
-                  filePath: posterPath,
-                  borderRadius: BorderRadius.zero,
-                ),
-              ),
+    Widget heroBackdrop() {
+      if (backdropPath != null && backdropPath!.isNotEmpty) {
+        return OfflinePosterImage(
+          filePath: backdropPath,
+          borderRadius: BorderRadius.zero,
+        );
+      }
+      if (posterPath == null) return const SizedBox.shrink();
+      return ClipRect(
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+          child: Opacity(
+            opacity: colors.brightness == Brightness.dark ? 0.55 : 0.32,
+            child: OfflinePosterImage(
+              filePath: posterPath,
+              borderRadius: BorderRadius.zero,
             ),
-          );
+          ),
+        ),
+      );
+    }
 
     final poster = DecoratedBox(
       decoration: BoxDecoration(
@@ -1409,21 +1583,24 @@ class _OfflineSeriesHero extends StatelessWidget {
         36.0,
         80.0,
       );
+      final topBleed = inset == null ? pageInset : 0.0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: artHeight - pageInset,
+            height: artHeight - topBleed,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Positioned(
-                  top: -pageInset,
+                  top: -topBleed,
                   left: -pageInset,
                   right: -pageInset,
                   bottom: 0,
-                  child: BannerBottomFade(child: blurredBackdrop()),
+                  child: BannerBottomFade(child: heroBackdrop()),
                 ),
+                if (inset != null)
+                  BannerChromeScrim(inset: inset, horizontalBleed: pageInset),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -1474,10 +1651,11 @@ class _OfflineSeriesHero extends StatelessWidget {
       );
     }
 
+    final bleed = inset == null ? 0.0 : pageInset;
     final background = Stack(
       fit: StackFit.expand,
       children: [
-        blurredBackdrop(),
+        heroBackdrop(),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -1488,18 +1666,24 @@ class _OfflineSeriesHero extends StatelessWidget {
             ),
           ),
         ),
+        if (inset != null) BannerChromeScrim(inset: inset),
       ],
     );
 
     return ClipRRect(
       borderRadius: theme.style.borderRadius.lg,
+      clipBehavior: inset == null ? Clip.antiAlias : Clip.none,
       child: SizedBox(
         height: artHeight,
         child: Stack(
           clipBehavior: Clip.none,
           fit: StackFit.expand,
           children: [
-            Positioned.fill(child: BannerBottomFade(child: background)),
+            Positioned.fill(
+              left: -bleed,
+              right: -bleed,
+              child: BannerBottomFade(child: background),
+            ),
             Positioned(
               left: 32,
               right: 32,
@@ -1803,6 +1987,14 @@ class _OfflineEpisodeCardState extends ConsumerState<_OfflineEpisodeCard> {
     final theme = context.theme;
     final colors = theme.colors;
     final radius = theme.style.borderRadius.md;
+    final thumbnailPath = ref
+        .watch(
+          _recordThumbnailPathProvider((
+            recordId: record.id,
+            thumbnailFileName: record.thumbnailFileName,
+          )),
+        )
+        .value;
     final posterPath = ref
         .watch(
           _recordPosterPathProvider((
@@ -1811,6 +2003,7 @@ class _OfflineEpisodeCardState extends ConsumerState<_OfflineEpisodeCard> {
           )),
         )
         .value;
+    final cardImagePath = thumbnailPath ?? posterPath;
     final localTicks = widget.savedProgress?.positionTicks;
     final runtimeTicks = record.snapshot.runtimeTicks ?? 0;
     final runtime = record.snapshot.runtime;
@@ -1963,7 +2156,7 @@ class _OfflineEpisodeCardState extends ConsumerState<_OfflineEpisodeCard> {
         borderRadius: radius,
         faceBuilder: posterFace,
         child: OfflinePosterImage(
-          filePath: posterPath,
+          filePath: cardImagePath,
           borderRadius: BorderRadius.zero,
         ),
       ),

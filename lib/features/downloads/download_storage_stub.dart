@@ -23,6 +23,12 @@ class NoopDownloadStorage implements DownloadStorage {
   Future<String?> resolvePosterPath(DownloadRecord record) async => null;
 
   @override
+  Future<String?> resolveThumbnailPath(DownloadRecord record) async => null;
+
+  @override
+  Future<String?> resolveBackdropPath(DownloadRecord record) async => null;
+
+  @override
   Future<String?> resolveSubtitlePath(
     DownloadRecord record,
     OfflineSubtitleFile subtitle,

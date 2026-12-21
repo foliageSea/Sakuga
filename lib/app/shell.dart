@@ -31,6 +31,7 @@ class AppShell extends ConsumerWidget {
   const AppShell({
     required this.shell,
     this.backLocation,
+    this.immersiveRoutePath,
     this.isHomeRoute = false,
     this.isLibraryRootRoute = false,
     this.detailBackgroundSpec,
@@ -38,6 +39,7 @@ class AppShell extends ConsumerWidget {
   });
   final StatefulNavigationShell shell;
   final String? backLocation;
+  final String? immersiveRoutePath;
   final bool isHomeRoute;
   final bool isLibraryRootRoute;
   final DetailBackgroundSpec? detailBackgroundSpec;
@@ -61,9 +63,8 @@ class AppShell extends ConsumerWidget {
     final detailSpec = detailBackgroundSpec;
     final immersiveRoute = detailSpec != null
         ? '/library/${detailSpec.itemId}'
-        : isHomeRoute && posterBackground != null
-        ? '/home'
-        : null;
+        : immersiveRoutePath ??
+              (isHomeRoute && posterBackground != null ? '/home' : null);
     final overArtworkTheme = ref.watch(appThemesProvider).dark;
     final l = context.l10n;
     final showDownloads = isOfflineDownloadsSupported;
@@ -149,7 +150,9 @@ class AppShell extends ConsumerWidget {
           final immersiveDesktop =
               showTitleBar && !mobile && immersiveRoute != null;
           final immersiveMobile =
-              immersiveRoute != null && mobile && backLocation == null;
+              immersiveRoute != null &&
+              mobile &&
+              (backLocation == null || immersiveRoutePath != null);
           final overlayHeader =
               immersiveMobile || (immersiveRoute != null && !showTitleBar);
           final titleBarInset = immersiveDesktop ? DesktopTitleBar.height : 0.0;
@@ -223,6 +226,25 @@ class AppShell extends ConsumerWidget {
             );
             final leading = !library && detailHeading != null
                 ? detailHeading
+                : !library && backLocation != null && immersiveDesktop
+                ? Row(
+                    children: [
+                      titleBarBackButton(),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: IgnorePointer(
+                          child: Builder(
+                            builder: (context) => DefaultTextStyle(
+                              style: context.theme.typography.body.lg.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              child: title,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
                 : mobile
                 ? Row(
                     children: [
@@ -521,7 +543,10 @@ class AppShell extends ConsumerWidget {
                                     ),
                                   ),
                                   childPad: false,
-                                  header: backLocation != null
+                                  header:
+                                      backLocation != null &&
+                                          !overlayHeader &&
+                                          !immersiveDesktop
                                       ? mobile && showTitleBar
                                             ? pageHeader()
                                             : FHeader.nested(
@@ -553,7 +578,22 @@ class AppShell extends ConsumerWidget {
                                               overArtworkTheme:
                                                   overArtworkTheme,
                                               // FHeader already applies the top safe area.
-                                              child: pageHeader(),
+                                              child:
+                                                  backLocation != null &&
+                                                      !showTitleBar
+                                                  ? FHeader.nested(
+                                                      title: Text(
+                                                        labels[shell
+                                                            .currentIndex],
+                                                      ),
+                                                      titleAlignment:
+                                                          AlignmentDirectional
+                                                              .centerStart,
+                                                      prefixes: [
+                                                        nestedBackButton(),
+                                                      ],
+                                                    )
+                                                  : pageHeader(),
                                             )
                                           : null,
                                       child: LibraryHeaderScope(

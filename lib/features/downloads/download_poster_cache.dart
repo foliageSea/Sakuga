@@ -9,12 +9,13 @@ import 'download_poster_cache_stub.dart'
 /// trip, and fall back to the artwork file service so all server protocols
 /// (Jellyfin, Emby, fnOS Media, UGREEN, WebDAV) work uniformly.
 abstract interface class DownloadPosterCache {
-  /// Ensures `poster.jpg` exists in [itemDirectory] and returns its file name,
-  /// or `null` when unavailable or cancelled.
+  /// Ensures [fileName] (default `poster.jpg`) exists in [itemDirectory] and
+  /// returns its file name, or `null` when unavailable or cancelled.
   Future<String?> cachePoster({
     required String url,
     required Map<String, String> headers,
     required String itemDirectory,
+    String fileName = 'poster.jpg',
     DownloadCancelToken? cancelToken,
   });
 }

@@ -43,9 +43,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         navigatorContainerBuilder: animatedBranchContainer,
         builder: (context, state, shell) => AppShell(
           shell: shell,
-          backLocation: state.fullPath == '/downloads/series/:seriesId'
+          backLocation:
+              state.fullPath == '/downloads/series/:seriesId' ||
+                  state.fullPath == '/downloads/item/:itemId'
               ? '/downloads'
               : null,
+          immersiveRoutePath: _offlineDetailImmersiveRoute(state),
           isHomeRoute: state.fullPath == '/home',
           isLibraryRootRoute: state.fullPath == '/library',
           detailBackgroundSpec: _detailBackgroundSpec(state),
@@ -88,6 +91,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                         OfflineSeriesDetailPage(
                           seriesId: Uri.decodeComponent(
                             state.pathParameters['seriesId'] ?? '',
+                          ),
+                        ),
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'item/:itemId',
+                      pageBuilder: (_, state) => _buildNestedFadeTransitionPage(
+                        state,
+                        OfflineMovieDetailPage(
+                          itemId: Uri.decodeComponent(
+                            state.pathParameters['itemId'] ?? '',
                           ),
                         ),
                       ),
@@ -174,6 +188,21 @@ CustomTransitionPage<void> _buildNestedFadeTransitionPage(
       ),
   child: child,
 );
+
+String? _offlineDetailImmersiveRoute(GoRouterState state) {
+  if (state.fullPath == '/downloads/series/:seriesId') {
+    final seriesId = state.pathParameters['seriesId'];
+    if (seriesId != null && seriesId.isNotEmpty) {
+      return '/downloads/series/$seriesId';
+    }
+  } else if (state.fullPath == '/downloads/item/:itemId') {
+    final itemId = state.pathParameters['itemId'];
+    if (itemId != null && itemId.isNotEmpty) {
+      return '/downloads/item/$itemId';
+    }
+  }
+  return null;
+}
 
 DetailBackgroundSpec? _detailBackgroundSpec(GoRouterState state) {
   if (state.fullPath != '/library/:itemId') return null;

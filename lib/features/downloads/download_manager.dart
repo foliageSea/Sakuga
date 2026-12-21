@@ -283,6 +283,8 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
         continue;
       }
       final poster = preferredDownloadPoster(item);
+      final thumbnail = preferredDownloadThumbnail(item);
+      final backdrop = preferredDownloadBackdrop(item);
       if (poster != null) {
         _ephemeralPosters[id] = poster;
         if (existing?.posterFileName == null) {
@@ -303,10 +305,18 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
             ? DownloadStatus.pausedWaitingWifi
             : DownloadStatus.queued,
         posterFileName: existing?.posterFileName,
+        thumbnailFileName: existing?.thumbnailFileName,
+        backdropFileName: existing?.backdropFileName,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         allowCellularOnce: allowCellularOnce,
       );
+      if (thumbnail != null && existing?.thumbnailFileName == null) {
+        unawaited(_cacheExtraArtworkIfNeeded(id, thumbnail, 'thumbnail.jpg', 600));
+      }
+      if (backdrop != null && existing?.backdropFileName == null) {
+        unawaited(_cacheExtraArtworkIfNeeded(id, backdrop, 'backdrop.jpg', 1280));
+      }
       added++;
     }
 
@@ -663,6 +673,8 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
           speedBytesPerSec: 0,
           mediaFileName: result.mediaFileName,
           posterFileName: result.posterFileName ?? r.posterFileName,
+          thumbnailFileName: result.thumbnailFileName ?? r.thumbnailFileName,
+          backdropFileName: result.backdropFileName ?? r.backdropFileName,
           subtitles: result.subtitles,
           clearError: true,
           updatedAt: DateTime.now().toUtc(),
@@ -739,6 +751,47 @@ class DownloadManagerNotifier extends Notifier<DownloadManagerState>
       await _persist();
     } catch (_) {
       // Non-fatal: poster caching will be retried when the transfer runs.
+    }
+  }
+
+  Future<void> _cacheExtraArtworkIfNeeded(
+    String id,
+    MediaImageResource image,
+    String targetFileName,
+    int width,
+  ) async {
+    if (!ref.mounted) return;
+    final record = state.records[id];
+    if (record == null) return;
+    final alreadyHas = targetFileName == 'thumbnail.jpg'
+        ? record.thumbnailFileName != null
+        : record.backdropFileName != null;
+    if (alreadyHas) return;
+    try {
+      final storage = ref.read(downloadStorageProvider);
+      final posterCache = ref.read(downloadPosterCacheProvider);
+      final itemDir = await storage.itemDirectoryPath(
+        record.serverId,
+        record.itemId,
+      );
+      final fileName = await posterCache.cachePoster(
+        url: image.url(width: width),
+        headers: image.headers,
+        itemDirectory: itemDir,
+        fileName: targetFileName,
+      );
+      if (fileName == null || !ref.mounted) return;
+      final current = state.records[id];
+      if (current == null) return;
+      _updateRecord(
+        id,
+        (r) => targetFileName == 'thumbnail.jpg'
+            ? r.copyWith(thumbnailFileName: fileName)
+            : r.copyWith(backdropFileName: fileName),
+      );
+      await _persist();
+    } catch (_) {
+      // Non-fatal: artwork caching will be retried when the transfer runs.
     }
   }
 

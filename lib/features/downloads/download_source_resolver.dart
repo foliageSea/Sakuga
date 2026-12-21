@@ -19,6 +19,13 @@ MediaImageResource? preferredDownloadPoster(MediaItem item) =>
         ? item.seriesPoster ?? item.poster
         : item.poster ?? item.seriesPoster;
 
+/// Picks the episode's own 16:9 still/thumbnail when available.
+MediaImageResource? preferredDownloadThumbnail(MediaItem item) =>
+    item.type == MediaType.episode ? item.poster : null;
+
+/// Picks the wide backdrop image when available.
+MediaImageResource? preferredDownloadBackdrop(MediaItem item) => item.backdrop;
+
 /// Resolves a direct or progressive-transcoded [DownloadSource] for [item].
 Future<DownloadSource> resolveDownloadSource({
   required MediaServerClient client,
@@ -30,20 +37,29 @@ Future<DownloadSource> resolveDownloadSource({
   final effectiveQuality =
       supportsTranscodeDownload(client.server) ? quality : DownloadQuality.original;
   var poster = preferredDownloadPoster(item);
-  if (poster == null) {
+  var thumbnail = preferredDownloadThumbnail(item);
+  var backdrop = preferredDownloadBackdrop(item);
+  final needsFreshItem =
+      poster == null ||
+      backdrop == null ||
+      (item.type == MediaType.episode && thumbnail == null);
+  if (needsFreshItem) {
     try {
       final fresh = await client.item(userId, item.id);
-      poster = preferredDownloadPoster(fresh);
+      poster ??= preferredDownloadPoster(fresh);
+      thumbnail ??= preferredDownloadThumbnail(fresh);
+      backdrop ??= preferredDownloadBackdrop(fresh);
     } catch (_) {
       // Non-fatal: continue downloading media even if artwork lookup fails.
     }
-    if (poster == null &&
+    if ((poster == null || backdrop == null) &&
         item.type == MediaType.episode &&
         item.seriesId != null &&
         item.seriesId!.isNotEmpty) {
       try {
         final series = await client.item(userId, item.seriesId!);
-        poster = preferredDownloadPoster(series);
+        poster ??= preferredDownloadPoster(series);
+        backdrop ??= preferredDownloadBackdrop(series);
       } catch (_) {}
     }
   }
@@ -65,6 +81,10 @@ Future<DownloadSource> resolveDownloadSource({
       session: playback.session,
       posterUrl: poster?.url(width: 600),
       posterHeaders: poster?.headers ?? const {},
+      thumbnailUrl: thumbnail?.url(width: 600),
+      thumbnailHeaders: thumbnail?.headers ?? const {},
+      backdropUrl: backdrop?.url(width: 1280),
+      backdropHeaders: backdrop?.headers ?? const {},
     );
   }
 
@@ -87,6 +107,10 @@ Future<DownloadSource> resolveDownloadSource({
     session: playback.session,
     posterUrl: poster?.url(width: 600),
     posterHeaders: poster?.headers ?? const {},
+    thumbnailUrl: thumbnail?.url(width: 600),
+    thumbnailHeaders: thumbnail?.headers ?? const {},
+    backdropUrl: backdrop?.url(width: 1280),
+    backdropHeaders: backdrop?.headers ?? const {},
   );
 }
 
