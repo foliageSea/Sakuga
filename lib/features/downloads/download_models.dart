@@ -59,7 +59,7 @@ enum DownloadQuality {
 
   static DownloadQuality fromId(String? value) => values.firstWhere(
         (q) => q.id == value,
-        orElse: () => DownloadQuality.p720,
+        orElse: () => DownloadQuality.original,
       );
 }
 

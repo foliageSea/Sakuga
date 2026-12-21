@@ -39,7 +39,7 @@ class AppSettings {
     this.seekForwardSeconds = 5,
     this.playbackBufferMiB = 32,
     this.longPressSpeed = 2,
-    this.downloadQuality = '720p',
+    this.downloadQuality = 'original',
     this.downloadWifiOnly = true,
     this.downloadMaxConcurrent = 2,
     this.downloadAutoClean = 'off',
@@ -223,7 +223,7 @@ class AppSettings {
     downloadQuality:
         ['original', '1080p', '720p', '480p'].contains(json['downloadQuality'])
         ? json['downloadQuality'] as String
-        : '720p',
+        : 'original',
     downloadWifiOnly: json['downloadWifiOnly'] != false,
     downloadMaxConcurrent: switch (json['downloadMaxConcurrent']) {
       int value when value >= 1 && value <= 3 => value,
