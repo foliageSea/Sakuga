@@ -585,15 +585,15 @@ h2 span {
 
 .server-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
 }
 
 .server-card {
-  padding: 26px 22px;
+  padding: 24px 18px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .server-logo {
@@ -611,6 +611,12 @@ h2 span {
   width: 40px;
   height: 40px;
   object-fit: contain;
+}
+
+.server-logo svg {
+  width: 34px;
+  height: 34px;
+  color: var(--cv-gold);
 }
 
 .server-card h3 {
@@ -922,8 +928,8 @@ h2 span {
 
 .specs-strip {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 28px 36px;
   padding-top: 32px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }

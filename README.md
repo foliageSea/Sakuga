@@ -13,11 +13,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="许可证：Apache 2.0"></a>
 </p>
 
-Sakuga 是 Jellyfin、Emby、飞牛影视和绿联影视的非官方客户端，提供跨平台原生应用与单容器自托管 Web 版。
+Sakuga 是 Jellyfin、Emby、飞牛影视、绿联影视与 WebDAV 的非官方客户端，提供跨平台原生应用与单容器自托管 Web 版。
 
-- **多服务器接入**：支持 Jellyfin、Emby、飞牛影视和绿联影视，统一浏览、搜索、选集与续播。
+- **多服务器接入**：支持 Jellyfin、Emby、飞牛影视、绿联影视和 WebDAV，统一浏览、搜索、选集与续播。
 - **实时画质增强**：原生端内置 **Anime4K**、**ArtCNN** 与 **FSRCNNX**（各含效率／质量档）；Web 端支持 **Anime4K WebGPU**（HTTPS / 本机）并在纯 HTTP 或无 WebGPU 时自动回退 **WebGL2** 锐化。
-- **播放与外观**：原生端基于 `media_kit` / `libmpv`，支持原生 ASS / SSA 字幕渲染；原生与 Web 均提供 5 种播放器样式、自定义快进快退快捷键与带字幕截图。
+- **播放与外观**：原生端基于 `media_kit` / `libmpv`，支持原生 ASS / SSA 字幕渲染；提供 5 种播放器样式、倍速与长按加速、Trickplay 缩略图预览与章节栏、实时播放诊断浮层（Stats for Nerds）、自定义快捷键与带字幕截图。
+- **离线下载（原生端）**：支持电影、单集与整季离线缓存（默认原画直链，Jellyfin / Emby 可选转码流），自动缓存封面、分集缩略图、背景图与外挂字幕，提供沉浸式离线详情页，联网后自动回写观看进度。
 - **单容器自托管**：Web 版由单个 Docker 镜像提供 Flutter Web 与同源 Dart 网关，无需额外 Nginx 或媒体服务器 CORS 配置。
 
 ## 下载与安装
@@ -166,13 +167,13 @@ docker run -d --name sakuga --restart unless-stopped \
 
 1. 打开 Sakuga 的「设置 → 服务器」，添加服务器并选择类型。
 2. 填写地址和认证信息，先「测试连接」，再「保存」。绿联影视需先在 NAS 上启用媒体库服务并创建专用账号；如使用自签名证书，请按[服务器指南](docs/servers.md)核对指纹。
-3. 保存后回到首页或媒体库，即可浏览并播放内容。搜索入口在媒体库内；当前不支持离线下载。
+3. 保存后回到首页或媒体库，即可浏览并播放内容。搜索入口在媒体库内；原生客户端支持在详情页或分集卡片发起离线下载，并在「下载」页管理与离线播放。
 
-Jellyfin 和 Emby 支持服务端转码、画质切换和外部字幕；飞牛影视和绿联影视以原画直播放为主。续播进度在 Jellyfin、Emby 和飞牛影视同步到服务器，绿联影视的进度由 Sakuga 保存（原生版在本机，Web 版在网关）。查看[完整功能对比、各服务器配置与迁移说明](docs/servers.md)。
+Jellyfin 和 Emby 支持服务端转码、画质切换、外部字幕和 Trickplay 预览；飞牛影视、绿联影视和 WebDAV 以原画直播放为主（WebDAV 支持目录树浏览及同目录 NFO / 封面 / 字幕自动识别）。续播进度在 Jellyfin、Emby 和飞牛影视同步到服务器（离线观看后联网自动回写），绿联影视和 WebDAV 的进度由 Sakuga 保存（原生版在本机，Web 版在网关）。查看[完整功能对比、各服务器配置与迁移说明](docs/servers.md)。
 
 ## 文档
 
-- [媒体服务器指南](docs/servers.md)：功能对比、四类服务器配置与备份迁移。
+- [媒体服务器指南](docs/servers.md)：功能对比、五类服务器配置（含 WebDAV）与备份迁移。
 - [Web 与 Native 功能对比](docs/platform-comparison.md)：浏览器版与原生客户端的能力差异。
 - [Web 自托管](docs/web.md)：Docker 部署、站点密码、上游白名单、WebGPU / WebGL2 超分与浏览器限制。
 - [播放器指南](docs/playback.md)：样式、快捷键、截图、画质、缓冲、字幕与视频超分。
