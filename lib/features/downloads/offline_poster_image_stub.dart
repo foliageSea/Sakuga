@@ -4,5 +4,8 @@ Widget buildOfflinePosterImage(
   BuildContext context, {
   required String? filePath,
   required Widget fallback,
-}) =>
-    fallback;
+  VoidCallback? onFrame,
+}) {
+  onFrame?.call();
+  return fallback;
+}

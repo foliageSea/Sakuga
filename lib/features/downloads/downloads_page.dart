@@ -12,6 +12,7 @@ import '../../data/media_server/media_models.dart';
 import '../../shared/immersive.dart';
 import '../../shared/localization.dart';
 import '../../shared/media_widgets.dart';
+import '../../shared/poster_background.dart';
 import '../../shared/poster_hover_frame.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
@@ -66,6 +67,59 @@ final _recordBackdropPathProvider = FutureProvider.family<
   if (record == null) return Future.value(null);
   return ref.watch(downloadStorageProvider).resolveBackdropPath(record);
 });
+
+/// Resolves the ambient window poster background for an offline detail route
+/// (`/downloads/series/:seriesId` or `/downloads/item/:itemId`).
+PosterBackground? watchOfflineDetailPosterBackground(
+  WidgetRef ref,
+  String? routePath,
+) {
+  if (routePath == null) return null;
+  final completed = ref.watch(downloadManagerProvider).completedRecords;
+  DownloadRecord? record;
+  const seriesPrefix = '/downloads/series/';
+  const itemPrefix = '/downloads/item/';
+  if (routePath.startsWith(seriesPrefix)) {
+    final seriesId = Uri.decodeComponent(
+      routePath.substring(seriesPrefix.length),
+    );
+    final matches = completed.where(
+      (r) => (r.seriesId ?? r.snapshot.seriesId) == seriesId,
+    );
+    record =
+        matches
+            .where((r) => r.posterFileName != null && r.posterFileName!.isNotEmpty)
+            .firstOrNull ??
+        matches.firstOrNull;
+  } else if (routePath.startsWith(itemPrefix)) {
+    final itemId = Uri.decodeComponent(routePath.substring(itemPrefix.length));
+    record = completed.where((r) => r.itemId == itemId).firstOrNull;
+  }
+  if (record == null) return null;
+  final posterPath = ref
+      .watch(
+        _recordPosterPathProvider((
+          recordId: record.id,
+          posterFileName: record.posterFileName,
+        )),
+      )
+      .value;
+  if (posterPath != null && posterPath.isNotEmpty) {
+    return PosterBackground.file(posterPath);
+  }
+  final backdropPath = ref
+      .watch(
+        _recordBackdropPathProvider((
+          recordId: record.id,
+          backdropFileName: record.backdropFileName,
+        )),
+      )
+      .value;
+  if (backdropPath != null && backdropPath.isNotEmpty) {
+    return PosterBackground.file(backdropPath);
+  }
+  return null;
+}
 
 Future<bool> _confirmDeleteDownloads(
   BuildContext context, {

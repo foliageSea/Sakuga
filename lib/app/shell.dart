@@ -13,6 +13,7 @@ import '../data/media_server/media_server_factory.dart';
 import '../features/detail/detail_page.dart';
 import '../features/downloads/download_manager.dart';
 import '../features/downloads/download_platform.dart';
+import '../features/downloads/downloads_page.dart';
 import '../features/downloads/offline_progress_sync.dart';
 import '../features/home/home_providers.dart';
 import '../features/library/library_providers.dart';
@@ -51,7 +52,10 @@ class AppShell extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final posterBackground = detailBackgroundSpec != null
         ? watchDetailPosterBackground(ref, detailBackgroundSpec)
-        : isHomeRoute || isLibraryRootRoute
+        : immersiveRoutePath != null
+        ? watchOfflineDetailPosterBackground(ref, immersiveRoutePath) ??
+              watchHomePosterBackground(ref)
+        : isHomeRoute || isLibraryRootRoute || isDownloadsRootRoute
         ? watchHomePosterBackground(ref)
         : null;
     final activeServer =
