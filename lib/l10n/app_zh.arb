@@ -483,6 +483,8 @@
   "downloadDeleteConfirmTitle": "删除已下载内容？",
   "downloadDeleteConfirmBody": "确定删除选中的 {count} 项离线缓存并释放 {size} 空间吗？",
   "@downloadDeleteConfirmBody": { "placeholders": { "count": { "type": "int" }, "size": { "type": "String" } } },
+  "downloadDeleteItemConfirmBody": "确定删除「{name}」并释放 {size} 空间吗？",
+  "@downloadDeleteItemConfirmBody": { "placeholders": { "name": { "type": "String" }, "size": { "type": "String" } } },
   "downloadDeleteWatched": "清理已看分集",
   "downloadClearAll": "清空全部下载",
   "downloadClearAllConfirm": "确定清空全部离线下载文件吗？此操作无法撤销。",

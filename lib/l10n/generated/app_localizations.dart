@@ -2846,6 +2846,12 @@ abstract class AppLocalizations {
   /// **'Delete {count} downloaded items and free {size}?'**
   String downloadDeleteConfirmBody(int count, String size);
 
+  /// No description provided for @downloadDeleteItemConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{name}\" and free {size}?'**
+  String downloadDeleteItemConfirmBody(String name, String size);
+
   /// No description provided for @downloadDeleteWatched.
   ///
   /// In en, this message translates to:

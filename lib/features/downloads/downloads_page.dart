@@ -39,6 +39,64 @@ final _localProgressTicksProvider =
           ),
     );
 
+Future<bool> _confirmDeleteDownloads(
+  BuildContext context, {
+  required String body,
+}) async {
+  final l = context.l10n;
+  final confirmed = await showFDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    builder: (context, style, animation) => FDialog(
+      constraints: const BoxConstraints(maxWidth: 400),
+      animation: animation,
+      builder: (context, style) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l.downloadDeleteConfirmTitle,
+              style: context.theme.typography.body.lg.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              body,
+              style: context.theme.typography.body.sm.copyWith(
+                color: context.theme.colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                FButton(
+                  variant: .ghost,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: () => Navigator.of(context).pop(false),
+                  child: Text(l.cancel),
+                ),
+                const SizedBox(width: 8),
+                FButton(
+                  variant: .destructive,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: () => Navigator.of(context).pop(true),
+                  child: Text(l.delete),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return confirmed == true;
+}
+
 class DownloadsPage extends ConsumerStatefulWidget {
   const DownloadsPage({super.key});
 
@@ -83,65 +141,18 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
 
   Future<void> _confirmDeleteSelected(DownloadManagerState dlState) async {
     if (_selectedIds.isEmpty) return;
-    final l = context.l10n;
     var bytes = 0;
     for (final id in _selectedIds) {
       bytes += dlState.records[id]?.totalBytes ?? 0;
     }
-    final confirmed = await showFDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      builder: (context, style, animation) => FDialog(
-        constraints: const BoxConstraints(maxWidth: 400),
-        animation: animation,
-        builder: (context, style) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l.downloadDeleteConfirmTitle,
-                style: context.theme.typography.body.lg.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l.downloadDeleteConfirmBody(
-                  _selectedIds.length,
-                  formatByteSize(bytes),
-                ),
-                style: context.theme.typography.body.sm.copyWith(
-                  color: context.theme.colors.mutedForeground,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  FButton(
-                    variant: .ghost,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: () => Navigator.of(context).pop(false),
-                    child: Text(l.cancel),
-                  ),
-                  const SizedBox(width: 8),
-                  FButton(
-                    variant: .destructive,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: () => Navigator.of(context).pop(true),
-                    child: Text(l.delete),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+    final confirmed = await _confirmDeleteDownloads(
+      context,
+      body: context.l10n.downloadDeleteConfirmBody(
+        _selectedIds.length,
+        formatByteSize(bytes),
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final ids = Set<String>.of(_selectedIds);
     setState(() {
       _selectedIds.clear();
@@ -1104,9 +1115,23 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
               record: ep,
               hasPendingSync: syncState.pendingItemIds.contains(ep.itemId),
               onPlay: () => context.push(playerLocation(ep.itemId)),
-              onDelete: () => ref
-                  .read(downloadManagerProvider.notifier)
-                  .deleteRecords([ep.id]),
+              onDelete: () async {
+                final epNum = ep.snapshot.indexNumber;
+                final title = epNum != null
+                    ? l.episodeTitle(epNum, ep.snapshot.name)
+                    : ep.snapshot.name;
+                final confirmed = await _confirmDeleteDownloads(
+                  context,
+                  body: l.downloadDeleteItemConfirmBody(
+                    title,
+                    formatByteSize(ep.totalBytes),
+                  ),
+                );
+                if (!confirmed || !context.mounted) return;
+                await ref
+                    .read(downloadManagerProvider.notifier)
+                    .deleteRecords([ep.id]);
+              },
             ),
           ),
       ],
@@ -1220,8 +1245,9 @@ class _OfflineEpisodeRow extends ConsumerWidget {
             FButton.icon(
               variant: .ghost,
               size: .sm,
+              semanticsLabel: l.delete,
               onPress: onDelete,
-              child: const Icon(FLucideIcons.trash2),
+              child: Icon(FLucideIcons.trash2, color: colors.destructive),
             ),
           ],
         ),
