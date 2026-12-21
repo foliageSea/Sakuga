@@ -1441,6 +1441,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String downloadDeleteItemConfirmBody(String name, String size) {
+    return '确定删除「$name」并释放 $size 空间吗？';
+  }
+
+  @override
   String get downloadDeleteWatched => '清理已看分集';
 
   @override

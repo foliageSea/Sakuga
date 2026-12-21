@@ -198,6 +198,12 @@ class _InMemoryDownloadStorage implements DownloadStorage {
   Future<String?> resolvePosterPath(DownloadRecord record) async => null;
 
   @override
+  Future<String?> resolveThumbnailPath(DownloadRecord record) async => null;
+
+  @override
+  Future<String?> resolveBackdropPath(DownloadRecord record) async => null;
+
+  @override
   Future<String?> resolveSubtitlePath(
     DownloadRecord record,
     OfflineSubtitleFile subtitle,
@@ -309,10 +315,11 @@ class _FakePosterCache implements DownloadPosterCache {
     required String url,
     required Map<String, String> headers,
     required String itemDirectory,
+    String fileName = 'poster.jpg',
     DownloadCancelToken? cancelToken,
   }) async {
     calls.add((url: url, headers: headers, dir: itemDirectory));
-    return result;
+    return result == null ? null : fileName;
   }
 }
 

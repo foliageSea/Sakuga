@@ -75,8 +75,7 @@ class HttpDownloadTransferRunner implements DownloadTransferRunner {
           itemDirectory: itemDirectory,
           cancelToken: cancelToken,
         );
-        final posterFileName = await _downloadPoster(
-          client: client,
+        final artwork = await _downloadArtwork(
           source: source,
           itemDirectory: itemDirectory,
           cancelToken: cancelToken,
@@ -84,7 +83,9 @@ class HttpDownloadTransferRunner implements DownloadTransferRunner {
         return DownloadTransferResult(
           mediaFileName: mediaFileName,
           totalBytes: length,
-          posterFileName: posterFileName,
+          posterFileName: artwork.posterFileName,
+          thumbnailFileName: artwork.thumbnailFileName,
+          backdropFileName: artwork.backdropFileName,
           subtitles: subtitles,
         );
       } else if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -145,8 +146,7 @@ class HttpDownloadTransferRunner implements DownloadTransferRunner {
         itemDirectory: itemDirectory,
         cancelToken: cancelToken,
       );
-      final posterFileName = await _downloadPoster(
-        client: client,
+      final artwork = await _downloadArtwork(
         source: source,
         itemDirectory: itemDirectory,
         cancelToken: cancelToken,
@@ -155,7 +155,9 @@ class HttpDownloadTransferRunner implements DownloadTransferRunner {
       return DownloadTransferResult(
         mediaFileName: mediaFileName,
         totalBytes: finalBytes,
-        posterFileName: posterFileName,
+        posterFileName: artwork.posterFileName,
+        thumbnailFileName: artwork.thumbnailFileName,
+        backdropFileName: artwork.backdropFileName,
         subtitles: subtitles,
       );
     } on SocketException {
@@ -219,19 +221,52 @@ class HttpDownloadTransferRunner implements DownloadTransferRunner {
     return saved;
   }
 
-  Future<String?> _downloadPoster({
-    required HttpClient client,
+  Future<
+    ({
+      String? posterFileName,
+      String? thumbnailFileName,
+      String? backdropFileName,
+    })
+  >
+  _downloadArtwork({
     required DownloadSource source,
     required String itemDirectory,
     required DownloadCancelToken cancelToken,
   }) async {
-    final url = source.posterUrl;
-    if (url == null || url.isEmpty || cancelToken.isCancelled) return null;
-    return _posterCache.cachePoster(
-      url: url,
-      headers: source.posterHeaders,
-      itemDirectory: itemDirectory,
-      cancelToken: cancelToken,
+    Future<String?> fetch(
+      String? url,
+      Map<String, String> headers,
+      String fileName,
+    ) async {
+      if (url == null || url.isEmpty || cancelToken.isCancelled) return null;
+      return _posterCache.cachePoster(
+        url: url,
+        headers: headers,
+        itemDirectory: itemDirectory,
+        fileName: fileName,
+        cancelToken: cancelToken,
+      );
+    }
+
+    final posterFileName = await fetch(
+      source.posterUrl,
+      source.posterHeaders,
+      'poster.jpg',
+    );
+    final thumbnailFileName = await fetch(
+      source.thumbnailUrl,
+      source.thumbnailHeaders,
+      'thumbnail.jpg',
+    );
+    final backdropFileName = await fetch(
+      source.backdropUrl,
+      source.backdropHeaders,
+      'backdrop.jpg',
+    );
+    return (
+      posterFileName: posterFileName,
+      thumbnailFileName: thumbnailFileName,
+      backdropFileName: backdropFileName,
     );
   }
 

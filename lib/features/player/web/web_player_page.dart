@@ -26,6 +26,7 @@ import '../controls/player_quality.dart';
 import '../controls/player_stats.dart';
 import '../controls/player_style.dart';
 import '../controls/player_super_resolution_effect.dart';
+import '../playback_progress_repository.dart';
 import '../player_route.dart';
 import '../subtitles/player_subtitle_selection.dart';
 import '../subtitles/player_subtitles.dart';
@@ -50,6 +51,8 @@ final _refreshPlaybackProvider = Provider((ref) {
     ref.invalidate(libraryItemsProvider);
     ref.invalidate(seriesEpisodesProvider);
     ref.invalidate(seriesSeasonsProvider);
+    ref.invalidate(localPlaybackProgressTicksProvider);
+    ref.invalidate(localPlaybackProgressEntriesProvider);
   };
 });
 

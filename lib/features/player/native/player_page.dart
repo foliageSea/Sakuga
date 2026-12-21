@@ -56,6 +56,8 @@ final _refreshPlaybackProvider = Provider((ref) {
     ref.invalidate(libraryItemsProvider);
     ref.invalidate(seriesEpisodesProvider);
     ref.invalidate(seriesSeasonsProvider);
+    ref.invalidate(localPlaybackProgressTicksProvider);
+    ref.invalidate(localPlaybackProgressEntriesProvider);
     if (userId != null && itemId != null) {
       ref.invalidate(libraryItemProvider((userId: userId, itemId: itemId)));
     }
@@ -689,6 +691,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
             pendingSync: true,
           );
           if (mounted) {
+            ref.invalidate(
+              localPlaybackProgressTicksProvider((
+                serverId: serverId,
+                userId: userId,
+                itemId: itemId,
+              )),
+            );
+            ref.invalidate(
+              localPlaybackProgressEntriesProvider((
+                serverId: serverId,
+                userId: userId,
+              )),
+            );
             unawaited(
               ref.read(offlineProgressSyncProvider.notifier).refreshPending(),
             );
@@ -749,6 +764,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           itemId: itemId,
           positionTicks: persistedTicks,
         );
+        if (mounted) {
+          ref.invalidate(
+            localPlaybackProgressTicksProvider((
+              serverId: serverId,
+              userId: userId,
+              itemId: itemId,
+            )),
+          );
+          ref.invalidate(
+            localPlaybackProgressEntriesProvider((
+              serverId: serverId,
+              userId: userId,
+            )),
+          );
+        }
       } catch (error, stackTrace) {
         debugPrint(
           'PLAYER_LOCAL_PROGRESS_WRITE_ERROR ${_errorForLog(error)}\n$stackTrace',
@@ -1100,6 +1130,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       }
       ref.invalidate(resumeItemsProvider);
       ref.invalidate(seriesEpisodesProvider);
+      ref.invalidate(localPlaybackProgressTicksProvider);
+      ref.invalidate(localPlaybackProgressEntriesProvider);
       _currentItemId.value = episode.id;
       setState(() {});
       await _openMedia();

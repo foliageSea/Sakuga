@@ -35,12 +35,16 @@ class DownloadTransferResult {
     required this.mediaFileName,
     required this.totalBytes,
     this.posterFileName,
+    this.thumbnailFileName,
+    this.backdropFileName,
     this.subtitles = const [],
   });
 
   final String mediaFileName;
   final int totalBytes;
   final String? posterFileName;
+  final String? thumbnailFileName;
+  final String? backdropFileName;
   final List<OfflineSubtitleFile> subtitles;
 }
 

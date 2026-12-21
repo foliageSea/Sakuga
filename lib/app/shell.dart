@@ -13,6 +13,7 @@ import '../data/media_server/media_server_factory.dart';
 import '../features/detail/detail_page.dart';
 import '../features/downloads/download_manager.dart';
 import '../features/downloads/download_platform.dart';
+import '../features/downloads/downloads_page.dart';
 import '../features/downloads/offline_progress_sync.dart';
 import '../features/home/home_providers.dart';
 import '../features/library/library_providers.dart';
@@ -31,15 +32,19 @@ class AppShell extends ConsumerWidget {
   const AppShell({
     required this.shell,
     this.backLocation,
+    this.immersiveRoutePath,
     this.isHomeRoute = false,
     this.isLibraryRootRoute = false,
+    this.isDownloadsRootRoute = false,
     this.detailBackgroundSpec,
     super.key,
   });
   final StatefulNavigationShell shell;
   final String? backLocation;
+  final String? immersiveRoutePath;
   final bool isHomeRoute;
   final bool isLibraryRootRoute;
+  final bool isDownloadsRootRoute;
   final DetailBackgroundSpec? detailBackgroundSpec;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,7 +52,10 @@ class AppShell extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final posterBackground = detailBackgroundSpec != null
         ? watchDetailPosterBackground(ref, detailBackgroundSpec)
-        : isHomeRoute || isLibraryRootRoute
+        : immersiveRoutePath != null
+        ? watchOfflineDetailPosterBackground(ref, immersiveRoutePath) ??
+              watchHomePosterBackground(ref)
+        : isHomeRoute || isLibraryRootRoute || isDownloadsRootRoute
         ? watchHomePosterBackground(ref)
         : null;
     final activeServer =
@@ -61,9 +69,8 @@ class AppShell extends ConsumerWidget {
     final detailSpec = detailBackgroundSpec;
     final immersiveRoute = detailSpec != null
         ? '/library/${detailSpec.itemId}'
-        : isHomeRoute && posterBackground != null
-        ? '/home'
-        : null;
+        : immersiveRoutePath ??
+              (isHomeRoute && posterBackground != null ? '/home' : null);
     final overArtworkTheme = ref.watch(appThemesProvider).dark;
     final l = context.l10n;
     final showDownloads = isOfflineDownloadsSupported;
@@ -93,12 +100,15 @@ class AppShell extends ConsumerWidget {
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) {
           final mobile = constraints.maxWidth < mobileBreakpoint;
-          // Keep the library navigator origin fixed across detail transitions.
-          // The library page reserves its own chrome space on narrow layouts.
+          // Keep the library/downloads navigator origin fixed across detail
+          // transitions so Hero poster flights never jump by the header height.
           final mobileLibrary =
               mobile &&
-              backLocation == null &&
-              (isLibraryRootRoute || detailBackgroundSpec != null);
+              ((backLocation == null &&
+                      (isLibraryRootRoute ||
+                          isDownloadsRootRoute ||
+                          detailBackgroundSpec != null)) ||
+                  immersiveRoutePath != null);
           final compact =
               constraints.maxWidth < 1024 || settings.compactSidebar;
           final sidebarWidth = mobile
@@ -149,7 +159,9 @@ class AppShell extends ConsumerWidget {
           final immersiveDesktop =
               showTitleBar && !mobile && immersiveRoute != null;
           final immersiveMobile =
-              immersiveRoute != null && mobile && backLocation == null;
+              immersiveRoute != null &&
+              mobile &&
+              (backLocation == null || immersiveRoutePath != null);
           final overlayHeader =
               immersiveMobile || (immersiveRoute != null && !showTitleBar);
           final titleBarInset = immersiveDesktop ? DesktopTitleBar.height : 0.0;
@@ -179,17 +191,26 @@ class AppShell extends ConsumerWidget {
                     ],
                   ),
                 );
+          void popBackLocation() {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(backLocation!);
+            }
+          }
           FHeaderAction nestedBackButton() => FHeaderAction.back(
             key: const ValueKey('appbar-back'),
             semanticsLabel: l.back,
             semanticsTooltip: l.back,
-            onPress: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go(backLocation!);
-              }
-            },
+            onPress: popBackLocation,
+          );
+          Widget titleBarBackButton() => FButton.icon(
+            key: const ValueKey('appbar-back'),
+            variant: .ghost,
+            size: .sm,
+            semanticsLabel: l.back,
+            onPress: popBackLocation,
+            child: const Icon(FLucideIcons.arrowLeft),
           );
           Widget? refreshAction(bool library) => library
               ? serverConfigured
@@ -214,10 +235,32 @@ class AppShell extends ConsumerWidget {
             );
             final leading = !library && detailHeading != null
                 ? detailHeading
+                : !library && backLocation != null && immersiveDesktop
+                ? Row(
+                    children: [
+                      titleBarBackButton(),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: IgnorePointer(
+                          child: Builder(
+                            builder: (context) => DefaultTextStyle(
+                              style: context.theme.typography.body.lg.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              child: title,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
                 : mobile
                 ? Row(
                     children: [
-                      if (backLocation != null) nestedBackButton(),
+                      if (backLocation != null) ...[
+                        titleBarBackButton(),
+                        const SizedBox(width: 4),
+                      ],
                       Expanded(
                         child: IgnorePointer(
                           child: Builder(
@@ -245,7 +288,8 @@ class AppShell extends ConsumerWidget {
                         start: mobile
                             ? (window.macOS
                                   ? 0
-                                  : leading == detailHeading
+                                  : leading == detailHeading ||
+                                          backLocation != null
                                   ? 8
                                   : pagePadding(context))
                             : 32,
@@ -508,7 +552,10 @@ class AppShell extends ConsumerWidget {
                                     ),
                                   ),
                                   childPad: false,
-                                  header: backLocation != null
+                                  header:
+                                      backLocation != null &&
+                                          !overlayHeader &&
+                                          !immersiveDesktop
                                       ? mobile && showTitleBar
                                             ? pageHeader()
                                             : FHeader.nested(
@@ -522,7 +569,8 @@ class AppShell extends ConsumerWidget {
                                               )
                                       : mobile &&
                                             !overlayHeader &&
-                                            !isLibraryRootRoute
+                                            !isLibraryRootRoute &&
+                                            !isDownloadsRootRoute
                                       ? pageHeader()
                                       : null,
                                   child: _BottomNavigationOverlay(
@@ -540,7 +588,22 @@ class AppShell extends ConsumerWidget {
                                               overArtworkTheme:
                                                   overArtworkTheme,
                                               // FHeader already applies the top safe area.
-                                              child: pageHeader(),
+                                              child:
+                                                  backLocation != null &&
+                                                      !showTitleBar
+                                                  ? FHeader.nested(
+                                                      title: Text(
+                                                        labels[shell
+                                                            .currentIndex],
+                                                      ),
+                                                      titleAlignment:
+                                                          AlignmentDirectional
+                                                              .centerStart,
+                                                      prefixes: [
+                                                        nestedBackButton(),
+                                                      ],
+                                                    )
+                                                  : pageHeader(),
                                             )
                                           : null,
                                       child: LibraryHeaderScope(
@@ -548,7 +611,7 @@ class AppShell extends ConsumerWidget {
                                             mobile && backLocation == null
                                             ? (toolbar) => pageHeader(
                                                 libraryToolbar: toolbar,
-                                                library: true,
+                                                library: isLibraryRootRoute,
                                               )
                                             : null,
                                         child: Stack(

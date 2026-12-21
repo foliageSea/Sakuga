@@ -8,26 +8,41 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../core/images/artwork_cache.dart';
+import '../features/downloads/offline_poster_image_stub.dart'
+    if (dart.library.io) '../features/downloads/offline_poster_image_io.dart'
+    as offline_img;
 
-/// Remote poster artwork used for the ambient window background on home and
-/// detail views.
+/// Remote or local-file poster artwork used for the ambient window background
+/// on home, library, downloads, and detail views.
 @immutable
 class PosterBackground {
-  const PosterBackground({required this.url, required this.headers});
+  const PosterBackground({
+    required this.url,
+    required this.headers,
+    this.filePath,
+  });
+
+  const PosterBackground.file(String path)
+    : url = '',
+      headers = const {},
+      filePath = path;
 
   final String url;
   final Map<String, String> headers;
+  final String? filePath;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is PosterBackground &&
           url == other.url &&
+          filePath == other.filePath &&
           mapEquals(headers, other.headers);
 
   @override
   int get hashCode => Object.hash(
     url,
+    filePath,
     Object.hashAllUnordered(
       headers.entries.map((entry) => Object.hash(entry.key, entry.value)),
     ),
@@ -375,7 +390,14 @@ class _PosterArtworkLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Transform.scale(
     scale: 1.1,
-    child: kIsWeb
+    child: background.filePath != null && background.filePath!.isNotEmpty
+        ? offline_img.buildOfflinePosterImage(
+            context,
+            filePath: background.filePath,
+            fallback: const SizedBox.expand(),
+            onFrame: onSettled,
+          )
+        : kIsWeb
         ? Image.network(
             background.url,
             fit: BoxFit.cover,

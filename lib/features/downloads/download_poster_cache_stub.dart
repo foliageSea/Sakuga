@@ -12,6 +12,7 @@ class _UnsupportedDownloadPosterCache implements DownloadPosterCache {
     required String url,
     required Map<String, String> headers,
     required String itemDirectory,
+    String fileName = 'poster.jpg',
     DownloadCancelToken? cancelToken,
   }) async =>
       null;

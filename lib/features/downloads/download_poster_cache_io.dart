@@ -20,6 +20,8 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
   }) : _fileService = fileService ?? ArtworkFileService();
 
   static const posterFileName = 'poster.jpg';
+  static const thumbnailFileName = 'thumbnail.jpg';
+  static const backdropFileName = 'backdrop.jpg';
 
   final FileService _fileService;
   final bool useCacheManager;
@@ -29,6 +31,7 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
     required String url,
     required Map<String, String> headers,
     required String itemDirectory,
+    String fileName = posterFileName,
     DownloadCancelToken? cancelToken,
   }) async {
     if (url.isEmpty || (cancelToken?.isCancelled ?? false)) return null;
@@ -38,9 +41,9 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
       await dir.create(recursive: true);
     }
     final sep = Platform.pathSeparator;
-    final target = File('$itemDirectory$sep$posterFileName');
+    final target = File('$itemDirectory$sep$fileName');
     if (await target.exists() && await target.length() > 0) {
-      return posterFileName;
+      return fileName;
     }
 
     if (useCacheManager) {
@@ -48,6 +51,7 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
         url: url,
         headers: headers,
         target: target,
+        fileName: fileName,
         cancelToken: cancelToken,
       );
       if (fromCache != null) return fromCache;
@@ -58,6 +62,7 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
       url: url,
       headers: headers,
       target: target,
+      fileName: fileName,
       cancelToken: cancelToken,
     );
   }
@@ -66,6 +71,7 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
     required String url,
     required Map<String, String> headers,
     required File target,
+    required String fileName,
     DownloadCancelToken? cancelToken,
   }) async {
     final temp = File('${target.path}.tmp');
@@ -86,7 +92,7 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
         await target.delete();
       }
       await temp.rename(target.path);
-      return posterFileName;
+      return fileName;
     } catch (_) {
       await _tryDelete(temp);
       return null;
@@ -97,6 +103,7 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
     required String url,
     required Map<String, String> headers,
     required File target,
+    required String fileName,
     DownloadCancelToken? cancelToken,
   }) async {
     final temp = File('${target.path}.tmp');
@@ -129,7 +136,7 @@ class ArtworkDownloadPosterCache implements DownloadPosterCache {
         await target.delete();
       }
       await temp.rename(target.path);
-      return posterFileName;
+      return fileName;
     } catch (_) {
       await _tryDelete(temp);
       return null;

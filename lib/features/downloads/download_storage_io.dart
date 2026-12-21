@@ -100,8 +100,21 @@ class FileDownloadStorage implements DownloadStorage {
   }
 
   @override
-  Future<String?> resolvePosterPath(DownloadRecord record) async {
-    final name = record.posterFileName;
+  Future<String?> resolvePosterPath(DownloadRecord record) =>
+      _resolveItemFile(record, record.posterFileName);
+
+  @override
+  Future<String?> resolveThumbnailPath(DownloadRecord record) =>
+      _resolveItemFile(record, record.thumbnailFileName);
+
+  @override
+  Future<String?> resolveBackdropPath(DownloadRecord record) =>
+      _resolveItemFile(record, record.backdropFileName);
+
+  Future<String?> _resolveItemFile(
+    DownloadRecord record,
+    String? name,
+  ) async {
     if (name == null || name.isEmpty) return null;
     final dir = await _itemDir(record.serverId, record.itemId);
     final file = File('${dir.path}${Platform.pathSeparator}$name');

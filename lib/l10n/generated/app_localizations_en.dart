@@ -1495,6 +1495,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String downloadDeleteItemConfirmBody(String name, String size) {
+    return 'Delete \"$name\" and free $size?';
+  }
+
+  @override
   String get downloadDeleteWatched => 'Clean watched episodes';
 
   @override

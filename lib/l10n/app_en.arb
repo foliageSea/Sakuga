@@ -501,6 +501,8 @@
   "downloadDeleteConfirmTitle": "Delete downloads?",
   "downloadDeleteConfirmBody": "Delete {count} downloaded items and free {size}?",
   "@downloadDeleteConfirmBody": { "placeholders": { "count": { "type": "int" }, "size": { "type": "String" } } },
+  "downloadDeleteItemConfirmBody": "Delete \"{name}\" and free {size}?",
+  "@downloadDeleteItemConfirmBody": { "placeholders": { "name": { "type": "String" }, "size": { "type": "String" } } },
   "downloadDeleteWatched": "Clean watched episodes",
   "downloadClearAll": "Clear all downloads",
   "downloadClearAllConfirm": "Remove all offline downloads? This cannot be undone.",

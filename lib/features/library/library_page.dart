@@ -845,7 +845,6 @@ class _DirectoryRowState extends State<_DirectoryRow> {
                   ? colors.hover(colors.secondary.withValues(alpha: 0.65))
                   : colors.secondary.withValues(alpha: 0.35),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: colors.border),
             ),
             child: Row(
               children: [
