@@ -1053,7 +1053,7 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
     return PageContent(
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             OfflinePosterImage(
               filePath: posterPath,
