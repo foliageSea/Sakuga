@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/media_server/media_models.dart';
 import '../../shared/localization.dart';
 import '../../shared/widgets.dart';
+import '../detail/detail_providers.dart';
 import '../player/playback_progress_repository.dart';
 import '../player/player_route.dart';
 import 'download_config_sheet.dart';
@@ -1051,6 +1052,36 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
           )),
         )
         .value;
+    final progressEntries =
+        ref
+            .watch(
+              localPlaybackProgressEntriesProvider((
+                serverId: first.serverId,
+                userId: first.userId,
+              )),
+            )
+            .value ??
+        const {};
+    final next = resolveNextEpisode([
+      for (final ep in episodes)
+        ep.snapshot.toMediaItem(
+          playbackPosition: switch (progressEntries[ep.itemId]?.positionTicks) {
+            final ticks? when ticks > 0 => Duration(microseconds: ticks ~/ 10),
+            _ => null,
+          },
+          played:
+              progressEntries[ep.itemId]?.positionTicks == 0 &&
+              progressEntries[ep.itemId]?.lastPlayedAt != null,
+          lastPlayedAt: progressEntries[ep.itemId]?.lastPlayedAt,
+        ),
+    ]);
+    final primaryEpisode = next?.episode ?? first.snapshot.toMediaItem();
+    final primaryNumber = primaryEpisode.indexNumber;
+    final primaryLabel = primaryNumber == null
+        ? l.playPlayback
+        : (next?.resume ?? false)
+        ? l.resumeEpisodeNumber(primaryNumber)
+        : l.playEpisodeNumber(primaryNumber);
 
     return PageContent(
       children: [
@@ -1086,12 +1117,9 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
                   FButton(
                     size: .sm,
                     prefix: const Icon(FLucideIcons.play),
-                    onPress: () => context.push(playerLocation(first.itemId)),
-                    child: Text(
-                      first.snapshot.indexNumber != null
-                          ? l.playEpisodeNumber(first.snapshot.indexNumber!)
-                          : l.playPlayback,
-                    ),
+                    onPress: () =>
+                        context.push(playerLocation(primaryEpisode.id)),
+                    child: Text(primaryLabel),
                   ),
                 ],
               ),

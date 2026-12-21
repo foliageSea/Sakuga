@@ -187,6 +187,7 @@ class OfflineMediaSnapshot {
   MediaItem toMediaItem({
     Duration? playbackPosition,
     bool played = false,
+    DateTime? lastPlayedAt,
     MediaImageResource? poster,
     MediaImageResource? seriesPoster,
   }) =>
@@ -209,6 +210,7 @@ class OfflineMediaSnapshot {
         genres: genres,
         playbackPosition: playbackPosition,
         played: played,
+        lastPlayedAt: lastPlayedAt,
       );
 
   Map<String, Object?> toJson() => {

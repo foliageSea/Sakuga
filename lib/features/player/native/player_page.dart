@@ -57,6 +57,7 @@ final _refreshPlaybackProvider = Provider((ref) {
     ref.invalidate(seriesEpisodesProvider);
     ref.invalidate(seriesSeasonsProvider);
     ref.invalidate(localPlaybackProgressTicksProvider);
+    ref.invalidate(localPlaybackProgressEntriesProvider);
     if (userId != null && itemId != null) {
       ref.invalidate(libraryItemProvider((userId: userId, itemId: itemId)));
     }
@@ -697,6 +698,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                 itemId: itemId,
               )),
             );
+            ref.invalidate(
+              localPlaybackProgressEntriesProvider((
+                serverId: serverId,
+                userId: userId,
+              )),
+            );
             unawaited(
               ref.read(offlineProgressSyncProvider.notifier).refreshPending(),
             );
@@ -763,6 +770,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               serverId: serverId,
               userId: userId,
               itemId: itemId,
+            )),
+          );
+          ref.invalidate(
+            localPlaybackProgressEntriesProvider((
+              serverId: serverId,
+              userId: userId,
             )),
           );
         }
@@ -1118,6 +1131,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       ref.invalidate(resumeItemsProvider);
       ref.invalidate(seriesEpisodesProvider);
       ref.invalidate(localPlaybackProgressTicksProvider);
+      ref.invalidate(localPlaybackProgressEntriesProvider);
       _currentItemId.value = episode.id;
       setState(() {});
       await _openMedia();

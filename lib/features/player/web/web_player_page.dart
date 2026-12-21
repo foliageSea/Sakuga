@@ -52,6 +52,7 @@ final _refreshPlaybackProvider = Provider((ref) {
     ref.invalidate(seriesEpisodesProvider);
     ref.invalidate(seriesSeasonsProvider);
     ref.invalidate(localPlaybackProgressTicksProvider);
+    ref.invalidate(localPlaybackProgressEntriesProvider);
   };
 });
 
