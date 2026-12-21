@@ -16,6 +16,9 @@ import 'download_models.dart';
 import 'offline_poster_image.dart';
 import 'offline_progress_sync.dart';
 
+const _kManageTransitionDuration = Duration(milliseconds: 220);
+const _kManageTransitionCurve = Curves.easeOutCubic;
+
 final _recordPosterPathProvider = FutureProvider.family<
     String?,
     ({String recordId, String? posterFileName})>((ref, args) {
@@ -218,7 +221,13 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                       _managing = !_managing;
                       if (!_managing) _selectedIds.clear();
                     }),
-                    child: Text(_managing ? l.downloadDone : l.downloadManage),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 150),
+                      child: Text(
+                        _managing ? l.downloadDone : l.downloadManage,
+                        key: ValueKey(_managing),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -386,25 +395,115 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                     ),
                 ],
               ),
-            if (_managing) const SizedBox(height: 76),
+            AnimatedContainer(
+              duration: _kManageTransitionDuration,
+              curve: _kManageTransitionCurve,
+              height: _managing ? 76 : 0,
+            ),
           ],
         ),
-        if (_managing && _selectedIds.isNotEmpty)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: PageBottomOverlay.insetOf(context) + 12,
-            child: FButton(
-              key: const ValueKey('downloads-delete-selected'),
-              variant: .destructive,
-              size: .lg,
-              onPress: () => _confirmDeleteSelected(dlState),
-              child: Text(
-                l.downloadDeleteSelected(formatByteSize(selectedBytes)),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: PageBottomOverlay.insetOf(context) + 12,
+          child: AnimatedSwitcher(
+            duration: _kManageTransitionDuration,
+            switchInCurve: _kManageTransitionCurve,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.35),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
               ),
             ),
+            child: _managing && _selectedIds.isNotEmpty
+                ? SizedBox(
+                    key: const ValueKey('downloads-delete-selected-wrap'),
+                    width: double.infinity,
+                    child: FButton(
+                      key: const ValueKey('downloads-delete-selected'),
+                      variant: .destructive,
+                      size: .lg,
+                      onPress: () => _confirmDeleteSelected(dlState),
+                      child: Text(
+                        l.downloadDeleteSelected(formatByteSize(selectedBytes)),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(
+                    key: ValueKey('downloads-delete-hidden'),
+                  ),
           ),
+        ),
       ],
+    );
+  }
+}
+
+class _ManageAnimatedSlot extends StatelessWidget {
+  const _ManageAnimatedSlot({
+    required this.visible,
+    required this.alignment,
+    required this.child,
+  });
+
+  final bool visible;
+  final AlignmentGeometry alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: AnimatedAlign(
+      duration: _kManageTransitionDuration,
+      curve: _kManageTransitionCurve,
+      alignment: alignment,
+      widthFactor: visible ? 1 : 0,
+      child: AnimatedOpacity(
+        duration: _kManageTransitionDuration,
+        curve: _kManageTransitionCurve,
+        opacity: visible ? 1 : 0,
+        child: ExcludeSemantics(
+          excluding: !visible,
+          child: IgnorePointer(ignoring: !visible, child: child),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SelectionIndicator extends StatelessWidget {
+  const _SelectionIndicator({
+    required this.visible,
+    required this.selected,
+  });
+
+  final bool visible;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return _ManageAnimatedSlot(
+      visible: visible,
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 10),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 150),
+          transitionBuilder: (child, animation) =>
+              ScaleTransition(scale: animation, child: child),
+          child: Icon(
+            selected ? FLucideIcons.circleCheck : FLucideIcons.circle,
+            key: ValueKey(selected),
+            size: 20,
+            color: selected ? colors.primary : colors.mutedForeground,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -519,7 +618,9 @@ class _OfflineSeriesCard extends ConsumerWidget {
       key: ValueKey('offline-series-${group.seriesId}'),
       onTap: managing ? onToggleSelect : onOpen,
       onLongPress: managing ? null : onToggleSelect,
-      child: Container(
+      child: AnimatedContainer(
+        duration: _kManageTransitionDuration,
+        curve: _kManageTransitionCurve,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: colors.card,
@@ -530,14 +631,7 @@ class _OfflineSeriesCard extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            if (managing) ...[
-              Icon(
-                selected ? FLucideIcons.circleCheck : FLucideIcons.circle,
-                size: 20,
-                color: selected ? colors.primary : colors.mutedForeground,
-              ),
-              const SizedBox(width: 10),
-            ],
+            _SelectionIndicator(visible: managing, selected: selected),
             OfflinePosterImage(
               filePath: posterPath,
               width: 56,
@@ -574,10 +668,14 @@ class _OfflineSeriesCard extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
             ],
-            Icon(
-              FLucideIcons.chevronRight,
-              size: 18,
-              color: colors.mutedForeground,
+            _ManageAnimatedSlot(
+              visible: !managing,
+              alignment: Alignment.centerRight,
+              child: Icon(
+                FLucideIcons.chevronRight,
+                size: 18,
+                color: colors.mutedForeground,
+              ),
             ),
           ],
         ),
@@ -632,7 +730,9 @@ class _OfflineMovieCard extends ConsumerWidget {
     return GestureDetector(
       key: ValueKey('offline-movie-${record.itemId}'),
       onTap: managing ? onToggleSelect : onPlay,
-      child: Container(
+      child: AnimatedContainer(
+        duration: _kManageTransitionDuration,
+        curve: _kManageTransitionCurve,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: colors.card,
@@ -643,14 +743,7 @@ class _OfflineMovieCard extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            if (managing) ...[
-              Icon(
-                selected ? FLucideIcons.circleCheck : FLucideIcons.circle,
-                size: 20,
-                color: selected ? colors.primary : colors.mutedForeground,
-              ),
-              const SizedBox(width: 10),
-            ],
+            _SelectionIndicator(visible: managing, selected: selected),
             OfflinePosterImage(
               filePath: posterPath,
               width: 56,
@@ -707,13 +800,16 @@ class _OfflineMovieCard extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
             ],
-            if (!managing)
-              FButton.icon(
+            _ManageAnimatedSlot(
+              visible: !managing,
+              alignment: Alignment.centerRight,
+              child: FButton.icon(
                 variant: .ghost,
                 size: .sm,
                 onPress: onPlay,
                 child: const Icon(FLucideIcons.play),
               ),
+            ),
           ],
         ),
       ),
@@ -777,7 +873,9 @@ class _QueueTaskCard extends ConsumerWidget {
     return GestureDetector(
       key: ValueKey('queue-task-${record.itemId}'),
       onTap: managing ? onToggleSelect : null,
-      child: Container(
+      child: AnimatedContainer(
+        duration: _kManageTransitionDuration,
+        curve: _kManageTransitionCurve,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: colors.card,
@@ -788,14 +886,7 @@ class _QueueTaskCard extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            if (managing) ...[
-              Icon(
-                selected ? FLucideIcons.circleCheck : FLucideIcons.circle,
-                size: 20,
-                color: selected ? colors.primary : colors.mutedForeground,
-              ),
-              const SizedBox(width: 10),
-            ],
+            _SelectionIndicator(visible: managing, selected: selected),
             OfflinePosterImage(
               filePath: posterPath,
               width: 44,
@@ -860,40 +951,47 @@ class _QueueTaskCard extends ConsumerWidget {
                 ],
               ),
             ),
-            if (!managing) ...[
-              const SizedBox(width: 8),
-              if (record.status.isActive)
-                FButton.icon(
-                  variant: .ghost,
-                  size: .sm,
-                  onPress: () => notifier.pauseTask(record.id),
-                  child: const Icon(FLucideIcons.pause),
-                )
-              else if (record.status == DownloadStatus.failed)
-                FButton.icon(
-                  variant: .ghost,
-                  size: .sm,
-                  onPress: () => notifier.retryTask(record.id),
-                  child: const Icon(FLucideIcons.rotateCw),
-                )
-              else
-                FButton.icon(
-                  variant: .ghost,
-                  size: .sm,
-                  onPress: () => notifier.resumeTask(
-                    record.id,
-                    allowCellularOnce:
-                        record.status == DownloadStatus.pausedWaitingWifi,
+            _ManageAnimatedSlot(
+              visible: !managing,
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 8),
+                  if (record.status.isActive)
+                    FButton.icon(
+                      variant: .ghost,
+                      size: .sm,
+                      onPress: () => notifier.pauseTask(record.id),
+                      child: const Icon(FLucideIcons.pause),
+                    )
+                  else if (record.status == DownloadStatus.failed)
+                    FButton.icon(
+                      variant: .ghost,
+                      size: .sm,
+                      onPress: () => notifier.retryTask(record.id),
+                      child: const Icon(FLucideIcons.rotateCw),
+                    )
+                  else
+                    FButton.icon(
+                      variant: .ghost,
+                      size: .sm,
+                      onPress: () => notifier.resumeTask(
+                        record.id,
+                        allowCellularOnce:
+                            record.status == DownloadStatus.pausedWaitingWifi,
+                      ),
+                      child: const Icon(FLucideIcons.play),
+                    ),
+                  FButton.icon(
+                    variant: .ghost,
+                    size: .sm,
+                    onPress: () => notifier.cancelTask(record.id),
+                    child: const Icon(FLucideIcons.x),
                   ),
-                  child: const Icon(FLucideIcons.play),
-                ),
-              FButton.icon(
-                variant: .ghost,
-                size: .sm,
-                onPress: () => notifier.cancelTask(record.id),
-                child: const Icon(FLucideIcons.x),
+                ],
               ),
-            ],
+            ),
           ],
         ),
       ),
