@@ -60,22 +60,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/library',
-                pageBuilder: (_, state) => CustomTransitionPage<void>(
-                  key: state.pageKey,
-                  transitionsBuilder:
-                      (context, animation, secondaryAnimation, child) =>
-                          FadeTransition(
-                            opacity: ReverseAnimation(
-                              CurvedAnimation(
-                                parent: secondaryAnimation,
-                                curve: Curves.easeOutCubic,
-                                reverseCurve: Curves.easeInCubic,
-                              ),
-                            ),
-                            child: child,
-                          ),
-                  child: const LibraryPage(),
-                ),
+                pageBuilder: (_, state) =>
+                    _buildBranchRootTransitionPage(state, const LibraryPage()),
                 routes: [
                   GoRoute(
                     path: ':itemId',
@@ -90,13 +76,19 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(
                   path: '/downloads',
-                  builder: (_, _) => const DownloadsPage(),
+                  pageBuilder: (_, state) => _buildBranchRootTransitionPage(
+                    state,
+                    const DownloadsPage(),
+                  ),
                   routes: [
                     GoRoute(
                       path: 'series/:seriesId',
-                      builder: (_, state) => OfflineSeriesDetailPage(
-                        seriesId: Uri.decodeComponent(
-                          state.pathParameters['seriesId'] ?? '',
+                      pageBuilder: (_, state) => _buildNestedFadeTransitionPage(
+                        state,
+                        OfflineSeriesDetailPage(
+                          seriesId: Uri.decodeComponent(
+                            state.pathParameters['seriesId'] ?? '',
+                          ),
                         ),
                       ),
                     ),
@@ -135,6 +127,53 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(router.dispose);
   return router;
 });
+
+CustomTransitionPage<void> _buildBranchRootTransitionPage(
+  GoRouterState state,
+  Widget child,
+) => CustomTransitionPage<void>(
+  key: state.pageKey,
+  transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+      FadeTransition(
+        opacity: ReverseAnimation(
+          CurvedAnimation(
+            parent: secondaryAnimation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ),
+        ),
+        child: child,
+      ),
+  child: child,
+);
+
+CustomTransitionPage<void> _buildNestedFadeTransitionPage(
+  GoRouterState state,
+  Widget child,
+) => CustomTransitionPage<void>(
+  key: state.pageKey,
+  transitionDuration: const Duration(milliseconds: 300),
+  reverseTransitionDuration: const Duration(milliseconds: 260),
+  transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+      FadeTransition(
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ),
+        child: FadeTransition(
+          opacity: ReverseAnimation(
+            CurvedAnimation(
+              parent: secondaryAnimation,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+  child: child,
+);
 
 DetailBackgroundSpec? _detailBackgroundSpec(GoRouterState state) {
   if (state.fullPath != '/library/:itemId') return null;
