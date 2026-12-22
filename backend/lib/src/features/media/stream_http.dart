@@ -149,9 +149,10 @@ Future<_Upstream> _openResource(
   var target = initial;
   final client = transfer.client!;
   var retriedAuth = false;
+  final activePolicy = group.policyOverride ?? service.policy;
   for (var hop = 0; hop <= 5; hop++) {
     transfer.check();
-    service.policy.requireAllowed(target, origin: group.origin);
+    activePolicy.requireAllowed(target, origin: group.origin);
     final upstream = await client.openUrl(method, target);
     try {
       transfer.check();
@@ -220,7 +221,7 @@ Future<_Upstream> _openResource(
         final location = response.headers.value(HttpHeaders.locationHeader);
         if (location == null || location.isEmpty)
           throw const FormatException('Missing redirect target');
-        target = service.policy.redirectTarget(
+        target = activePolicy.redirectTarget(
           target,
           location,
           origin: group.origin,
@@ -254,7 +255,7 @@ Future<void> _serveResource(
 ) async {
   final group = resource.group;
   transfer.client =
-      service.policy.createClient(
+      (group.policyOverride ?? service.policy).createClient(
           origin: group.origin,
           certificateSha256: group.pin,
         )

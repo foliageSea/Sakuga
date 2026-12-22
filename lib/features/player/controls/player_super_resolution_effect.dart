@@ -43,8 +43,8 @@ class _PlayerSuperResolutionOverlayState
   SuperResolutionTransitionEvent? _activeEvent;
   int? _lastHandledId;
 
-  static const _enableDuration = Duration(milliseconds: 920);
-  static const _switchDuration = Duration(milliseconds: 780);
+  static const _enableDuration = Duration(milliseconds: 1400);
+  static const _switchDuration = Duration(milliseconds: 1280);
   static const _disableDuration = Duration(milliseconds: 820);
   static const _reducedMotionDuration = Duration(milliseconds: 700);
 
@@ -107,10 +107,11 @@ class _PlayerSuperResolutionOverlayState
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final isOff = event.kind == SuperResolutionTransitionKind.disabled;
     final primary = context.theme.colors.primary;
-    final accent = isOff ? const Color(0xFFCBD5E1) : primary;
+    final resolvedAccent = _resolveAccentColor(primary);
+    final accent = isOff ? const Color(0xFFCBD5E1) : resolvedAccent;
     final glow = isOff
         ? const Color(0xFF94A3B8)
-        : _resolveGlowColor(primary);
+        : _resolveGlowColor(resolvedAccent);
 
     return IgnorePointer(
       child: RepaintBoundary(
@@ -138,7 +139,7 @@ class _PlayerSuperResolutionOverlayState
                     event: event,
                     progress: p,
                     reducedMotion: reducedMotion,
-                    accent: isOff ? const Color(0xFFA1A1AA) : primary,
+                    accent: isOff ? const Color(0xFFA1A1AA) : resolvedAccent,
                   ),
                 ),
               ],
@@ -218,8 +219,7 @@ class _PlayerSuperResolutionOverlayState
                         width: 32,
                         height: 32,
                         child: Center(
-                          child: Icon(
-                            FLucideIcons.sparkles,
+                          child: SuperResolutionIcon(
                             size: 18,
                             color: accent.withValues(alpha: isOff ? 0.65 : 1.0),
                           ),
@@ -265,12 +265,25 @@ class _PlayerSuperResolutionOverlayState
     );
   }
 
-  static Color _resolveGlowColor(Color primary) {
+  static Color _resolveAccentColor(Color primary) {
     final hsl = HSLColor.fromColor(primary);
+    // Neutral theme has near-black primary in light mode; keep the overlay
+    // crisp on top of dark video frames.
+    if (hsl.saturation < 0.12) {
+      return hsl.lightness < 0.5 ? const Color(0xFFE2E8F0) : primary;
+    }
+    if (hsl.lightness < 0.55) {
+      return hsl.withLightness(0.58).toColor();
+    }
+    return primary;
+  }
+
+  static Color _resolveGlowColor(Color accent) {
+    final hsl = HSLColor.fromColor(accent);
     // For the neutral theme (near-white primary), add a crisp cool highlight so
     // enabling still reads distinctly against the greyscale disable state.
     if (hsl.saturation < 0.12) return const Color(0xFFBAE6FD);
-    return Color.lerp(primary, const Color(0xFFFFFFFF), 0.42) ?? primary;
+    return Color.lerp(accent, const Color(0xFFFFFFFF), 0.32) ?? accent;
   }
 }
 
@@ -293,14 +306,14 @@ class _RadialFocusWavePainter extends CustomPainter {
 
     final isOff = kind == SuperResolutionTransitionKind.disabled;
     final isSwitch = kind == SuperResolutionTransitionKind.switched;
-    final waveSpan = isOff ? 0.70 : (isSwitch ? 0.66 : 0.72);
+    final waveSpan = isOff ? 0.70 : 0.86;
     final rp = (progress / waveSpan).clamp(0.0, 1.0);
     final env = math.sin(rp * math.pi);
     if (env <= 0.002) return;
 
     final eased = switch (kind) {
-      SuperResolutionTransitionKind.enabled => Curves.easeOutQuint.transform(rp),
-      SuperResolutionTransitionKind.switched => Curves.easeOutCubic.transform(
+      SuperResolutionTransitionKind.enabled ||
+      SuperResolutionTransitionKind.switched => Curves.easeOutQuad.transform(
         rp,
       ),
       SuperResolutionTransitionKind.disabled => Curves.easeInOutQuart.transform(
@@ -328,8 +341,9 @@ class _RadialFocusWavePainter extends CustomPainter {
     final midStop = (innerStop + (1.0 - innerStop) * 0.62).clamp(0.0, 0.97);
     final peakStop = (innerStop + (1.0 - innerStop) * 0.76).clamp(0.0, 0.99);
 
-    final bandAlpha = isOff ? 0.16 : (isSwitch ? 0.18 : 0.26);
-    final peakAlpha = isOff ? 0.30 : (isSwitch ? 0.34 : 0.48);
+    final bandAlpha = isOff ? 0.16 : (isSwitch ? 0.24 : 0.34);
+    final peakAlpha = isOff ? 0.30 : (isSwitch ? 0.40 : 0.52);
+    final peakColor = isOff ? const Color(0xFFFFFFFF) : glow;
 
     final glowPaint = Paint()
       ..shader = ui.Gradient.radial(
@@ -338,8 +352,8 @@ class _RadialFocusWavePainter extends CustomPainter {
         [
           accent.withValues(alpha: 0),
           accent.withValues(alpha: bandAlpha * env),
-          const Color(0xFFFFFFFF).withValues(alpha: peakAlpha * env),
-          glow.withValues(alpha: 0),
+          peakColor.withValues(alpha: peakAlpha * env),
+          accent.withValues(alpha: 0),
         ],
         [innerStop, midStop, peakStop, 1.0],
       );
@@ -349,9 +363,9 @@ class _RadialFocusWavePainter extends CustomPainter {
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = isOff ? 1.5 : (isSwitch ? 1.8 : 2.2)
-      ..color = const Color(
-        0xFFFFFFFF,
-      ).withValues(alpha: (isOff ? 0.50 : (isSwitch ? 0.72 : 0.88)) * env);
+      ..color = peakColor.withValues(
+        alpha: (isOff ? 0.50 : (isSwitch ? 0.78 : 0.90)) * env,
+      );
     canvas.drawCircle(center, radius, ringPaint);
 
     // 3. Trailing echo ring on enable / switch
@@ -360,7 +374,7 @@ class _RadialFocusWavePainter extends CustomPainter {
       final echoPaint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = isSwitch ? 1.0 : 1.25
-        ..color = accent.withValues(alpha: (isSwitch ? 0.34 : 0.46) * env);
+        ..color = accent.withValues(alpha: (isSwitch ? 0.42 : 0.56) * env);
       canvas.drawCircle(center, echoRadius, echoPaint);
     }
   }
@@ -371,4 +385,88 @@ class _RadialFocusWavePainter extends CustomPainter {
       oldDelegate.kind != kind ||
       oldDelegate.accent != accent ||
       oldDelegate.glow != glow;
+}
+
+/// Custom vector super-resolution glyph drawn on a 24×24 Lucide grid:
+/// a rounded 16:9 video frame containing crisp geometric "SR" lettering,
+/// matching the visual weight of adjacent player top-bar badges.
+class SuperResolutionIcon extends StatelessWidget {
+  const SuperResolutionIcon({
+    super.key,
+    this.size = 18,
+    required this.color,
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _SuperResolutionIconPainter(color)),
+  );
+}
+
+class _SuperResolutionIconPainter extends CustomPainter {
+  const _SuperResolutionIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.shortestSide / 24;
+    final framePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final letterPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // Outer 16:9 video badge frame (matches Lucide keyboard / stats weight).
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(2.5, 4.5, 19, 15),
+        const Radius.circular(2.4),
+      ),
+      framePaint,
+    );
+
+    // Geometric "S" (x: 6.5..10.5, y: 8.6..15.4).
+    final sPath = Path()
+      ..moveTo(10.3, 9.6)
+      ..cubicTo(10.0, 8.9, 9.3, 8.6, 8.4, 8.6)
+      ..cubicTo(7.2, 8.6, 6.5, 9.2, 6.5, 10.2)
+      ..cubicTo(6.5, 11.2, 7.2, 11.6, 8.5, 11.9)
+      ..cubicTo(9.8, 12.2, 10.5, 12.7, 10.5, 13.7)
+      ..cubicTo(10.5, 14.7, 9.7, 15.4, 8.4, 15.4)
+      ..cubicTo(7.4, 15.4, 6.7, 15.0, 6.4, 14.3);
+    canvas.drawPath(sPath, letterPaint);
+
+    // Geometric "R" (x: 13.6..17.5, y: 8.6..15.4).
+    final rPath = Path()
+      ..moveTo(13.6, 15.4)
+      ..lineTo(13.6, 8.6)
+      ..lineTo(15.9, 8.6)
+      ..cubicTo(17.1, 8.6, 17.5, 9.4, 17.5, 10.35)
+      ..cubicTo(17.5, 11.3, 17.1, 12.1, 15.9, 12.1)
+      ..lineTo(13.6, 12.1)
+      ..moveTo(15.7, 12.1)
+      ..lineTo(17.5, 15.4);
+    canvas.drawPath(rPath, letterPaint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SuperResolutionIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

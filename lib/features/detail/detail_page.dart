@@ -11,6 +11,7 @@ import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/media_server_factory.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/server_profile.dart';
+import '../../shared/app_toast.dart';
 import '../../shared/immersive.dart';
 import '../../shared/localization.dart';
 import '../../shared/media_preview_card.dart';
@@ -18,14 +19,21 @@ import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:sakuga_media/data/metadata/metadata_models.dart';
+import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
+
+import '../../data/gateway/gateway_metadata.dart';
 import '../downloads/download_config_sheet.dart';
 import '../downloads/download_manager.dart';
 import '../downloads/download_models.dart';
 import '../downloads/download_platform.dart';
+import '../metadata/metadata_match_dialog.dart';
 import '../library/library_providers.dart';
 import '../player/player_route.dart';
 import 'detail_providers.dart';
 import 'media_header.dart';
+import 'played_status_button.dart';
 
 /// Seed data carried from a tapped poster card so the detail header and
 /// poster [Hero] render on the first frame while full metadata loads.
@@ -722,27 +730,67 @@ class _Hero extends StatelessWidget {
           MediaMetaRow(item: item, center: true),
           if (playButton != null) ...[
             const SizedBox(height: 18),
-            if (isOfflineDownloadsSupported && !pending && userId != null)
+            if ((!pending &&
+                    userId != null &&
+                    (item.type == MediaType.movie || seriesDetail)) ||
+                (isOfflineDownloadsSupported && !pending && userId != null) ||
+                (!pending &&
+                    client.server.type.supportsDirectoryMetadata &&
+                    (item.type == MediaType.movie || seriesDetail)))
               Row(
                 children: [
                   Expanded(child: playButton),
-                  const SizedBox(width: 8),
-                  if (item.type == MediaType.movie)
-                    _MovieDownloadButton(
-                      server: client.server,
+                  if (!pending &&
+                      userId != null &&
+                      (item.type == MediaType.movie || seriesDetail)) ...[
+                    const SizedBox(width: 8),
+                    _DetailPlayedButton(
+                      client: client,
                       userId: userId!,
                       item: item,
-                    )
-                  else if (seriesDetail)
-                    _SeriesDownloadButton(
-                      server: client.server,
-                      userId: userId!,
                       seriesId: item.isSeries
                           ? item.id
                           : seriesId ?? item.seriesId ?? fallbackItem?.seriesId,
                       seasonId: item.isSeries ? seasonId : item.id,
-                      title: detailItemTitle(context, item),
+                      displayName: detailItemTitle(context, item),
                     ),
+                  ],
+                  if (isOfflineDownloadsSupported &&
+                      !pending &&
+                      userId != null) ...[
+                    const SizedBox(width: 8),
+                    if (item.type == MediaType.movie)
+                      _MovieDownloadButton(
+                        server: client.server,
+                        userId: userId!,
+                        item: item,
+                      )
+                    else if (seriesDetail)
+                      _SeriesDownloadButton(
+                        server: client.server,
+                        userId: userId!,
+                        seriesId: item.isSeries
+                            ? item.id
+                            : seriesId ??
+                                item.seriesId ??
+                                fallbackItem?.seriesId,
+                        seasonId: item.isSeries ? seasonId : item.id,
+                        title: detailItemTitle(context, item),
+                      ),
+                  ],
+                  if (!pending &&
+                      client.server.type.supportsDirectoryMetadata &&
+                      (item.type == MediaType.movie || seriesDetail)) ...[
+                    const SizedBox(width: 8),
+                    _WebDavMetadataMatchButton(
+                      server: client.server,
+                      item: item,
+                      seriesId: item.isSeries
+                          ? item.id
+                          : seriesId ?? item.seriesId ?? fallbackItem?.seriesId,
+                      displayName: detailItemTitle(context, item),
+                    ),
+                  ],
                 ],
               )
             else
@@ -811,34 +859,80 @@ class _Hero extends StatelessWidget {
                             _Overview(text: overview, maxLines: 3, wide: true),
                           ],
                         ];
+                        final showPlayed =
+                            !pending &&
+                            userId != null &&
+                            (item.type == MediaType.movie || seriesDetail);
+                        final showWebDavMatch =
+                            !pending &&
+                            client.server.type.supportsDirectoryMetadata &&
+                            (item.type == MediaType.movie || seriesDetail);
+                        final showDownloads =
+                            isOfflineDownloadsSupported &&
+                            !pending &&
+                            userId != null;
                         final actionRow = playButton == null
                             ? null
-                            : isOfflineDownloadsSupported &&
-                                  !pending &&
-                                  userId != null
+                            : (showPlayed || showDownloads || showWebDavMatch)
                             ? Row(
                                 children: [
                                   Expanded(child: playButton),
-                                  const SizedBox(width: 8),
-                                  if (item.type == MediaType.movie)
-                                    _MovieDownloadButton(
-                                      server: client.server,
+                                  if (showPlayed) ...[
+                                    const SizedBox(width: 8),
+                                    _DetailPlayedButton(
+                                      client: client,
                                       userId: userId!,
                                       item: item,
-                                    )
-                                  else if (seriesDetail)
-                                    _SeriesDownloadButton(
+                                      seriesId: item.isSeries
+                                          ? item.id
+                                          : seriesId ??
+                                                item.seriesId ??
+                                                fallbackItem?.seriesId,
+                                      seasonId: item.isSeries
+                                          ? seasonId
+                                          : item.id,
+                                      displayName: detailItemTitle(
+                                        context,
+                                        item,
+                                      ),
+                                    ),
+                                  ],
+                                  if (showDownloads) ...[
+                                    const SizedBox(width: 8),
+                                    if (item.type == MediaType.movie)
+                                      _MovieDownloadButton(
+                                        server: client.server,
+                                        userId: userId!,
+                                        item: item,
+                                      )
+                                    else if (seriesDetail)
+                                      _SeriesDownloadButton(
+                                        server: client.server,
+                                        userId: userId!,
+                                        seriesId: item.isSeries
+                                            ? item.id
+                                            : seriesId ??
+                                                item.seriesId ??
+                                                fallbackItem?.seriesId,
+                                        seasonId:
+                                            item.isSeries ? seasonId : item.id,
+                                        title: detailItemTitle(context, item),
+                                      ),
+                                  ],
+                                  if (showWebDavMatch) ...[
+                                    const SizedBox(width: 8),
+                                    _WebDavMetadataMatchButton(
                                       server: client.server,
-                                      userId: userId!,
+                                      item: item,
                                       seriesId: item.isSeries
                                           ? item.id
                                           : seriesId ??
                                               item.seriesId ??
                                               fallbackItem?.seriesId,
-                                      seasonId:
-                                          item.isSeries ? seasonId : item.id,
-                                      title: detailItemTitle(context, item),
+                                      displayName:
+                                          detailItemTitle(context, item),
                                     ),
+                                  ],
                                 ],
                               )
                             : playButton;
@@ -1111,6 +1205,7 @@ class _PlayButtonState extends ConsumerState<_PlayButton> {
 
   Widget _button(String label, VoidCallback? onPress) => FButton(
     key: const ValueKey('detail-play'),
+    builder: responsiveButtonContent,
     size: .lg,
     onPress: onPress,
     prefix: _busy
@@ -1646,6 +1741,9 @@ class _EpisodesState extends ConsumerState<_Episodes> {
             ),
           );
     final server = ref.watch(activeServerProvider);
+    final client =
+        ref.watch(libraryViewsProvider).value?.client ??
+        (server == null ? null : ref.watch(mediaServerClientProvider(server)));
     final header = Padding(
       padding: EdgeInsets.only(top: mobile ? 28 : 24, bottom: 12),
       child: Row(
@@ -1724,10 +1822,13 @@ class _EpisodesState extends ConsumerState<_Episodes> {
                     child: _EpisodeCard(
                       item: episode,
                       next: episode.id == nextId,
+                      client: client,
                       server: server,
                       userId: widget.userId,
                       seriesId: widget.seriesId,
                       seasonId: widget.seasonId,
+                      episodes: values,
+                      episodeIndex: index,
                     ),
                   ),
                 ],
@@ -1752,26 +1853,152 @@ class _EpisodesState extends ConsumerState<_Episodes> {
   }
 }
 
-class _EpisodeCard extends StatelessWidget {
+class _EpisodeCard extends ConsumerWidget {
   const _EpisodeCard({
     required this.item,
     this.next = false,
+    this.client,
     this.server,
     this.userId,
     this.seriesId,
     this.seasonId,
+    this.episodes = const [],
+    this.episodeIndex = 0,
   });
 
   final MediaItem item;
   final bool next;
+  final MediaServerClient? client;
   final ServerProfile? server;
   final String? userId;
   final String? seriesId;
   final String? seasonId;
+  final List<MediaItem> episodes;
+  final int episodeIndex;
+
+  Future<void> _showContextMenu(BuildContext context, WidgetRef ref) async {
+    final activeClient = client;
+    final activeUserId = userId;
+    if (activeClient == null || activeUserId == null) return;
+    final l = context.l10n;
+    final upToHere = episodes
+        .take(episodeIndex + 1)
+        .where((e) => !e.played)
+        .toList();
+    final title = item.indexNumber == null
+        ? item.name
+        : l.episodeTitle(item.indexNumber!, item.name);
+
+    final action = await showFSheet<String>(
+      context: context,
+      side: .btt,
+      useRootNavigator: true,
+      builder: (sheetContext) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: sheetContext.theme.colors.background,
+          border: Border(
+            top: BorderSide(color: sheetContext.theme.colors.border),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sheetContext.theme.typography.body.md.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FItemGroup(
+                  children: [
+                    FItem(
+                      key: ValueKey('episode-menu-toggle-${item.id}'),
+                      prefix: Icon(
+                        item.played ? FLucideIcons.undo2 : FLucideIcons.check,
+                      ),
+                      title: Text(
+                        item.played ? l.markAsUnplayed : l.markAsPlayed,
+                      ),
+                      onPress: () => Navigator.of(sheetContext).pop('toggle'),
+                    ),
+                    if (upToHere.isNotEmpty)
+                      FItem(
+                        key: ValueKey('episode-menu-up-to-here-${item.id}'),
+                        prefix: const Icon(FLucideIcons.listChecks),
+                        title: Text(l.markUpToHerePlayed),
+                        onPress: () =>
+                            Navigator.of(sheetContext).pop('up_to_here'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    if (action == 'toggle') {
+      try {
+        await setMediaItemsPlayed(
+          ref: ref,
+          client: activeClient,
+          userId: activeUserId,
+          itemIds: [item.id],
+          played: !item.played,
+        );
+      } catch (error) {
+        if (context.mounted) {
+          showAppToast(
+          context,
+          failureMessage(context, error),
+          type: AppToastType.error,
+        );
+        }
+      }
+      return;
+    }
+    if (action == 'up_to_here' && upToHere.isNotEmpty) {
+      final confirmed = await showPlayedConfirmDialog(
+        context,
+        title: l.markUpToHerePlayed,
+        message: l.markUpToHerePlayedConfirm(upToHere.length),
+        confirmLabel: l.markAsPlayed,
+      );
+      if (confirmed != true || !context.mounted) return;
+      try {
+        await setMediaItemsPlayed(
+          ref: ref,
+          client: activeClient,
+          userId: activeUserId,
+          itemIds: [for (final ep in upToHere) ep.id],
+          played: true,
+        );
+      } catch (error) {
+        if (context.mounted) {
+          showAppToast(
+          context,
+          failureMessage(context, error),
+          type: AppToastType.error,
+        );
+        }
+      }
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final number = item.indexNumber;
+    final activeClient = client;
+    final activeUserId = userId;
     return MediaPreviewCard(
       key: ValueKey('detail-episode-${item.id}'),
       item: item,
@@ -1781,9 +2008,21 @@ class _EpisodeCard extends StatelessWidget {
       playOnTap: true,
       highlighted: next,
       posterActionTrailing: true,
-      posterAction: isOfflineDownloadsSupported &&
-              server != null &&
-              userId != null
+      topLeftActionBuilder: activeClient != null && activeUserId != null
+          ? (context, hovered) => EpisodePlayedBadge(
+              key: ValueKey('detail-episode-played-toggle-${item.id}'),
+              client: activeClient,
+              userId: activeUserId,
+              item: item,
+              cardHovered: hovered,
+              playedKey: ValueKey('detail-episode-played-${item.id}'),
+            )
+          : null,
+      onContextMenu: activeClient != null && activeUserId != null
+          ? (_) => _showContextMenu(context, ref)
+          : null,
+      posterAction:
+          isOfflineDownloadsSupported && server != null && userId != null
           ? EpisodeDownloadBadge(
               server: server!,
               userId: userId!,
@@ -1798,6 +2037,172 @@ class _EpisodeCard extends StatelessWidget {
       playedKey: ValueKey('detail-episode-played-${item.id}'),
       highlightKey: ValueKey('detail-episode-next-${item.id}'),
       onTap: () => context.push(playerLocation(item.id)),
+    );
+  }
+}
+
+class _DetailPlayedButton extends ConsumerStatefulWidget {
+  const _DetailPlayedButton({
+    required this.client,
+    required this.userId,
+    required this.item,
+    required this.displayName,
+    this.seriesId,
+    this.seasonId,
+  });
+
+  final MediaServerClient client;
+  final String userId;
+  final MediaItem item;
+  final String displayName;
+  final String? seriesId;
+  final String? seasonId;
+
+  @override
+  ConsumerState<_DetailPlayedButton> createState() =>
+      _DetailPlayedButtonState();
+}
+
+class _DetailPlayedButtonState extends ConsumerState<_DetailPlayedButton> {
+  bool _busy = false;
+  bool _confirming = false;
+  bool? _playedOverride;
+
+  bool get _isContainer =>
+      widget.item.isSeries || widget.item.type == MediaType.season;
+
+  @override
+  void didUpdateWidget(covariant _DetailPlayedButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.client != widget.client ||
+        oldWidget.userId != widget.userId ||
+        oldWidget.item.id != widget.item.id ||
+        oldWidget.item.played != widget.item.played) {
+      _playedOverride = null;
+    }
+  }
+
+  bool _resolvePlayed(List<MediaItem>? episodes) {
+    if (_playedOverride != null) return _playedOverride!;
+    if (_isContainer && episodes != null && episodes.isNotEmpty) {
+      return episodes.every((e) => e.played);
+    }
+    return widget.item.played;
+  }
+
+  Future<void> _toggle(bool currentlyPlayed) async {
+    if (_busy || _confirming) return;
+    final client = widget.client;
+    final userId = widget.userId;
+    final item = widget.item;
+    final target = !currentlyPlayed;
+    if (_isContainer) {
+      setState(() => _confirming = true);
+      bool? confirmed;
+      try {
+        final l = context.l10n;
+        confirmed = await showPlayedConfirmDialog(
+          context,
+          title: target ? l.markAsPlayed : l.markAsUnplayed,
+          message: target
+              ? l.markAsPlayedConfirm(widget.displayName)
+              : l.markAsUnplayedConfirm(widget.displayName),
+          confirmLabel: target ? l.markAsPlayed : l.markAsUnplayed,
+        );
+      } finally {
+        if (mounted) setState(() => _confirming = false);
+      }
+      if (confirmed != true ||
+          !mounted ||
+          widget.client != client ||
+          widget.userId != userId ||
+          widget.item.id != item.id) {
+        return;
+      }
+    }
+    setState(() => _busy = true);
+    try {
+      var episodeIds = const <String>[];
+      if (_isContainer && widget.seriesId != null) {
+        try {
+          final query = (
+            userId: userId,
+            seriesId: widget.seriesId!,
+            seasonId: widget.seasonId,
+          );
+          final episodes = await ref.read(seriesEpisodesProvider(query).future);
+          episodeIds = [for (final ep in episodes) ep.id];
+        } catch (_) {
+          // Best-effort: still update the container item itself.
+        }
+      }
+      final remote = client.server.type.supportsRemotePlayed;
+      await setMediaItemsPlayed(
+        ref: ref,
+        client: client,
+        userId: userId,
+        itemIds: remote ? [item.id] : [item.id, ...episodeIds],
+        played: target,
+        clearLocalIds: remote ? episodeIds : const [],
+      );
+      if (mounted &&
+          widget.client == client &&
+          widget.userId == userId &&
+          widget.item.id == item.id) {
+        setState(() => _playedOverride = target);
+      }
+    } catch (error) {
+      if (mounted) {
+        showAppToast(
+          context,
+          failureMessage(context, error),
+          type: AppToastType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final query =
+        _isContainer && widget.seriesId != null && widget.seasonId != null
+        ? (
+            userId: widget.userId,
+            seriesId: widget.seriesId!,
+            seasonId: widget.seasonId,
+          )
+        : null;
+    if (query != null) {
+      ref.listen(seriesEpisodesProvider(query), (_, _) {
+        if (_playedOverride != null && mounted) {
+          setState(() => _playedOverride = null);
+        }
+      });
+    }
+    final episodes = query == null
+        ? null
+        : ref.watch(seriesEpisodesProvider(query)).value;
+    final played = _resolvePlayed(episodes);
+    final label = played ? l.markAsUnplayed : l.markAsPlayed;
+    return FTooltip(
+      tipBuilder: (context, controller) => Text(_busy ? l.saving : label),
+      child: FButton.icon(
+        key: const ValueKey('detail-played-status'),
+        variant: .outline,
+        style: detailOutlineButtonStyle(context),
+        size: .lg,
+        semanticsLabel: label,
+        onPress: _busy || _confirming ? null : () => _toggle(played),
+        child: _busy
+            ? const SizedBox(width: 16, height: 16, child: FCircularProgress())
+            : Icon(
+                played ? FLucideIcons.checkCheck : FLucideIcons.check,
+                color: played ? context.theme.colors.primary : null,
+              ),
+      ),
     );
   }
 }
@@ -1933,4 +2338,147 @@ class _SeriesDownloadButtonState extends ConsumerState<_SeriesDownloadButton> {
           : const Icon(FLucideIcons.download),
     );
   }
+}
+
+class _WebDavMetadataMatchButton extends ConsumerWidget {
+  const _WebDavMetadataMatchButton({
+    required this.server,
+    required this.item,
+    required this.displayName,
+    this.seriesId,
+  });
+
+  final ServerProfile server;
+  final MediaItem item;
+  final String? seriesId;
+  final String displayName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final targetId = item.type == MediaType.season
+        ? (seriesId ?? item.seriesId ?? item.id)
+        : item.id;
+    final codec = WebDavPathCodec();
+    final path = codec.decode(targetId);
+    if (path == null || path == '/') return const SizedBox.shrink();
+    final isDir = codec.isFolderId(targetId);
+    final mediaKind =
+        item.type == MediaType.series || item.type == MediaType.season
+        ? MetadataMediaKind.series
+        : MetadataMediaKind.movie;
+
+    return FButton.icon(
+      key: const ValueKey('detail-webdav-metadata-match'),
+      variant: .outline,
+      style: detailOutlineButtonStyle(context),
+      size: .lg,
+      semanticsLabel: l.metadataMatchAction,
+      onPress: () async {
+        final seasonNumber = item.type == MediaType.season
+            ? item.indexNumber
+            : null;
+        if (kIsWeb) {
+          final gateway = ref.read(gatewayMetadataClientProvider);
+          await showMetadataMatchDialog(
+            context,
+            serverId: server.id,
+            normalizedPath: path,
+            isDirectory: isDir,
+            mediaKind: mediaKind,
+            displayName: displayName,
+            seasonNumber: seasonNumber,
+            searchOverride: (query, {required kind, provider}) => gateway.search(
+              server.id,
+              query,
+              kind: kind,
+              provider: provider,
+            ),
+            applyOverride: (cand) => gateway.setManualBinding(
+              server.id,
+              path,
+              cand,
+              seasonNumber: seasonNumber,
+            ),
+            clearOverride: () => gateway.clearBinding(server.id, path),
+          );
+          return;
+        }
+        await showMetadataMatchDialog(
+          context,
+          serverId: server.id,
+          normalizedPath: path,
+          isDirectory: isDir,
+          mediaKind: mediaKind,
+          displayName: displayName,
+          seasonNumber: seasonNumber,
+        );
+      },
+      child: const _MetadataMatchIcon(),
+    );
+  }
+}
+
+/// Custom vector "metadata match / identify" glyph drawn on a 24×24 Lucide grid:
+/// a rounded metadata card with two title lines and an inset magnifying glass at
+/// the bottom-right corner.
+class _MetadataMatchIcon extends StatelessWidget {
+  const _MetadataMatchIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final iconTheme = IconTheme.of(context);
+    final size = iconTheme.size ?? 20;
+    final color = iconTheme.color ?? context.theme.colors.foreground;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _MetadataMatchIconPainter(color)),
+    );
+  }
+}
+
+class _MetadataMatchIconPainter extends CustomPainter {
+  const _MetadataMatchIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.shortestSide / 24;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // Rounded metadata card frame, open at the bottom-right for the search lens.
+    final card = Path()
+      ..moveTo(10.5, 20)
+      ..lineTo(5.2, 20)
+      ..quadraticBezierTo(3, 20, 3, 17.8)
+      ..lineTo(3, 5.2)
+      ..quadraticBezierTo(3, 3, 5.2, 3)
+      ..lineTo(16.8, 3)
+      ..quadraticBezierTo(19, 3, 19, 5.2)
+      ..lineTo(19, 10);
+    canvas.drawPath(card, paint);
+
+    // Two metadata title / info lines inside the card.
+    canvas.drawLine(const Offset(7, 8), const Offset(14.5, 8), paint);
+    canvas.drawLine(const Offset(7, 12), const Offset(11, 12), paint);
+
+    // Magnifying glass (search / fix match) at bottom-right.
+    canvas.drawCircle(const Offset(16.5, 16.5), 3.5, paint);
+    canvas.drawLine(const Offset(19.0, 19.0), const Offset(21.2, 21.2), paint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MetadataMatchIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

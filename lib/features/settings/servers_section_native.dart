@@ -16,12 +16,15 @@ import '../../data/media_server/server_config.dart';
 import '../../data/media_server/server_probe.dart';
 import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
+import '../../data/openlist/openlist_auth.dart';
 import '../../data/ugreen/ugreen_auth.dart';
 import '../../data/ugreen/ugreen_transport.dart';
 import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import '../home/home_providers.dart';
+import '../metadata/metadata_providers.dart';
 import 'server_config_dialogs.dart';
 import 'server_config_files.dart';
 import 'server_secret_field.dart';
@@ -328,6 +331,13 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
     );
     if (confirmed == true) {
       await ref.read(serversProvider.notifier).remove(server.id);
+      if (server.type.supportsDirectoryMetadata) {
+        ref.read(metadataStoreProvider)?.clearServer(server.id);
+        ref
+            .read(metadataScrapeQueueProvider)
+            .resetCompletedForServer(server.id);
+        ref.read(metadataCacheRevisionProvider.notifier).bump();
+      }
     }
   }
 }
@@ -350,8 +360,11 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   late MediaServerType _type;
   bool get _isUgreen => _type == MediaServerType.ugreen;
   bool get _isWebDav => _type == MediaServerType.webdav;
+  bool get _isOpenList => _type == MediaServerType.openlist;
+  bool get _isDirectoryServer => _type.supportsDirectoryMetadata;
   late bool _secure;
   late bool _account;
+  late WebDavMetadataMode _webDavMetadataMode;
   bool _identityReset = false;
   bool _busy = false;
   bool _fetchingFingerprint = false;
@@ -378,6 +391,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     _type = server?.type ?? MediaServerType.jellyfin;
     _account = server?.usesAccount ?? true;
     _secure = isSecureBaseUrl(server?.baseUrl ?? '');
+    _webDavMetadataMode = server?.webDavMetadataMode ?? WebDavMetadataMode.off;
     for (final controller in [
       _name,
       _url,
@@ -534,14 +548,25 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         (account && old.username != username);
     final needsLogin = _isWebDav
         ? (identityChanged || _sessionRejected || password.isNotEmpty)
+        : _isOpenList
+        ? (account &&
+              (identityChanged ||
+                  _sessionRejected ||
+                  password.isNotEmpty ||
+                  (username.isNotEmpty && old.accessToken.isEmpty) ||
+                  old.userId.isEmpty))
         : (account &&
               (identityChanged ||
                   _sessionRejected ||
                   password.isNotEmpty ||
                   old.accessToken.isEmpty ||
                   old.userId.isEmpty));
-    if (needsLogin && !_isWebDav && username.isEmpty) {
+    if (needsLogin && !_type.allowsAnonymousAccount && username.isEmpty) {
       reportFailure(l.serverUsernameRequired);
+      return;
+    }
+    if (_isOpenList && !account && _apiKey.text.trim().isEmpty) {
+      reportFailure(l.serverLoginRequired);
       return;
     }
     setState(() {
@@ -571,6 +596,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         deviceId: account && !identityChanged ? old.deviceId : '',
         remoteServerId: account && !identityChanged ? old.remoteServerId : '',
         certificateFingerprint: fingerprint,
+        webDavMetadataMode: _isDirectoryServer
+            ? _webDavMetadataMode
+            : WebDavMetadataMode.off,
       );
       if (needsLogin) {
         if (_authenticated != null) {
@@ -581,6 +609,25 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
               .createClient(profile)
               .users();
           if (!_acceptsResponse(revision)) return;
+          _authenticated = profile;
+        } else if (_isOpenList) {
+          final result = await ref
+              .read(openListAuthProvider)
+              .authenticate(
+                baseUrl: baseUrl,
+                username: username,
+                password: password,
+              );
+          if (!_acceptsResponse(revision)) return;
+          profile = profile.copyWith(
+            accessToken: result.accessToken,
+            userId: result.userId,
+            username: result.username,
+            remoteServerId: result.remoteServerId,
+          );
+          testedServer = result.version.isEmpty
+              ? result.serverName
+              : '${result.serverName} ${result.version}';
           _authenticated = profile;
         } else if (_isUgreen) {
           final deviceId = await ref.read(ugreenDeviceIdProvider.future);
@@ -787,14 +834,15 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   value: _type,
                   onChanged: _busy ? null : _selectServerType,
                 ),
-                if (_type == MediaServerType.jellyfin) ...[
+                if (_type.supportsApiKeyAuth) ...[
                   const SizedBox(height: 12),
                   FSelect<bool>.rich(
                     key: const ValueKey('server-auth-method'),
                     label: Text(l.serverAuthMethod),
                     enabled: !_saving,
-                    format: (value) =>
-                        value ? l.serverAccountPassword : l.apiKey,
+                    format: (value) => value
+                        ? l.serverAccountPassword
+                        : (_isOpenList ? l.openlistToken : l.apiKey),
                     control: .lifted(
                       value: _account,
                       onChange: (value) {
@@ -807,7 +855,10 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                         title: Text(l.serverAccountPassword),
                         value: true,
                       ),
-                      FSelectItem(title: Text(l.apiKey), value: false),
+                      FSelectItem(
+                        title: Text(_isOpenList ? l.openlistToken : l.apiKey),
+                        value: false,
+                      ),
                     ],
                   ),
                 ],
@@ -828,6 +879,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     MediaServerType.ugreen => '192.168.1.2:9443',
                     MediaServerType.fnmovie => '192.168.1.2',
                     MediaServerType.webdav => '192.168.1.2:5244/dav',
+                    MediaServerType.openlist => '192.168.1.2:5244',
                     _ => '192.168.1.2:8096',
                   },
                   keyboardType: TextInputType.url,
@@ -853,20 +905,172 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   Text(
                     _isWebDav
                         ? l.webdavAccountHelp
+                        : _isOpenList
+                        ? l.openlistAccountHelp
                         : _isUgreen
                         ? l.ugreenAccountHelp
                         : l.serverPasswordHelp,
                     style: context.theme.typography.body.sm,
                   ),
-                ] else
+                ] else ...[
                   FTextField.password(
                     style: serverSecretFieldStyle,
                     suffixBuilder: buildServerSecretToggle,
                     key: const ValueKey('server-api-key'),
                     enabled: !_saving,
                     control: .managed(controller: _apiKey),
-                    label: Text(l.apiKey),
+                    label: Text(_isOpenList ? l.openlistToken : l.apiKey),
                   ),
+                  if (_isOpenList) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l.openlistTokenHelp,
+                      style: context.theme.typography.body.sm,
+                    ),
+                  ],
+                ],
+                if (_isDirectoryServer) ...[
+                  const SizedBox(height: 12),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _saving
+                        ? null
+                        : () => setState(() {
+                            _webDavMetadataMode =
+                                _webDavMetadataMode == WebDavMetadataMode.off
+                                ? WebDavMetadataMode.auto
+                                : WebDavMetadataMode.off;
+                          }),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              l.metadataScrapingEnable,
+                              style: context.theme.typography.body.sm,
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.75,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FSwitch(
+                            key: const ValueKey('webdav-metadata-switch'),
+                            semanticsLabel: l.metadataScrapingEnable,
+                            enabled: !_saving,
+                            value:
+                                _webDavMetadataMode != WebDavMetadataMode.off,
+                            onChange: (value) => setState(() {
+                              _webDavMetadataMode = value
+                                  ? WebDavMetadataMode.auto
+                                  : WebDavMetadataMode.off;
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_webDavMetadataMode != WebDavMetadataMode.off) ...[
+                    const SizedBox(height: 12),
+                    FSelect<WebDavMetadataMode>.rich(
+                      key: const ValueKey('webdav-metadata-source-select'),
+                      label: Text(l.metadataSourceMode),
+                      enabled: !_saving,
+                      format: (mode) => switch (mode) {
+                        WebDavMetadataMode.bangumi => l.metadataSourceBangumi,
+                        WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                        _ => l.metadataSourceAuto,
+                      },
+                      control: .lifted(
+                        value: _webDavMetadataMode,
+                        onChange: (value) {
+                          if (value != null) {
+                            setState(() => _webDavMetadataMode = value);
+                          }
+                        },
+                      ),
+                      children: [
+                        for (final mode in const [
+                          WebDavMetadataMode.auto,
+                          WebDavMetadataMode.bangumi,
+                          WebDavMetadataMode.tmdb,
+                        ])
+                          FSelectItem(
+                            key: ValueKey('webdav-metadata-${mode.name}'),
+                            title: Text(switch (mode) {
+                              WebDavMetadataMode.bangumi =>
+                                l.metadataSourceBangumi,
+                              WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                              _ => l.metadataSourceAuto,
+                            }),
+                            value: mode,
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (widget.server case final existing?
+                      when existing.type.supportsDirectoryMetadata) ...[
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (context) {
+                        ref.watch(metadataCacheRevisionProvider);
+                        final store = ref.watch(metadataStoreProvider);
+                        final serverStats =
+                            store?.statsForServer(existing.id);
+                        final count = serverStats?.bindings ?? 0;
+                        return Row(
+                          spacing: 12,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l.metadataCacheSummary(
+                                  serverStats?.entities ?? 0,
+                                  count,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.theme.typography.body.sm
+                                    .copyWith(
+                                      color: context
+                                          .theme
+                                          .colors
+                                          .mutedForeground,
+                                    ),
+                              ),
+                            ),
+                            FButton(
+                              key: const ValueKey(
+                                'webdav-server-clear-metadata-cache',
+                              ),
+                              builder: responsiveButtonContent,
+                              size: .sm,
+                              variant: .outline,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: _saving || count == 0
+                                  ? null
+                                  : () {
+                                      store?.clearServer(existing.id);
+                                      ref
+                                          .read(metadataScrapeQueueProvider)
+                                          .resetCompletedForServer(existing.id);
+                                      ref
+                                          .read(
+                                            metadataCacheRevisionProvider
+                                                .notifier,
+                                          )
+                                          .bump();
+                                      refreshHome(ref);
+                                    },
+                              child: Text(l.metadataClearCache),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 8),
                 if (_isUgreen) ...[
                   FTextField(
@@ -911,16 +1115,42 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     ),
                   ],
                 ] else
-                  FSwitch(
-                    key: const ValueKey('server-secure'),
-                    value: _secure,
-                    label: Text(l.secureConnection),
-                    onChange: _saving
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _saving
                         ? null
-                        : (value) {
-                            _secure = value;
+                        : () {
+                            _secure = !_secure;
                             _inputsChanged();
                           },
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              l.secureConnection,
+                              style: context.theme.typography.body.sm,
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.75,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FSwitch(
+                            key: const ValueKey('server-secure'),
+                            semanticsLabel: l.secureConnection,
+                            value: _secure,
+                            enabled: !_saving,
+                            onChange: (value) {
+                              _secure = value;
+                              _inputsChanged();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),

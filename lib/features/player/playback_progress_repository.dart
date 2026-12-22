@@ -2,11 +2,16 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/database/sakuga_database.dart';
 import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
+import 'sqlite_playback_progress_repository_stub.dart'
+    if (dart.library.io) 'sqlite_playback_progress_repository.dart'
+    as sqlite_progress;
 
 typedef SavedPlaybackProgress = ({
   int positionTicks,
+  bool played,
   DateTime? lastPlayedAt,
 });
 
@@ -35,6 +40,12 @@ abstract interface class PlaybackProgressRepository {
     required String itemId,
   });
 
+  Future<SavedPlaybackProgress?> loadEntry({
+    required String serverId,
+    required String userId,
+    required String itemId,
+  });
+
   Future<Map<String, int>> loadAll({
     required String serverId,
     required String userId,
@@ -50,8 +61,15 @@ abstract interface class PlaybackProgressRepository {
     required String userId,
     required String itemId,
     required int positionTicks,
-    bool played = false,
+    bool? played,
     bool pendingSync = false,
+  });
+
+  Future<void> setPlayedBatch({
+    required String serverId,
+    required String userId,
+    required Iterable<String> itemIds,
+    required bool played,
   });
 
   Future<void> clearIfMatches({
@@ -82,10 +100,19 @@ class PreferencesPlaybackProgressRepository
     required String serverId,
     required String userId,
     required String itemId,
+  }) async =>
+      (await loadEntry(serverId: serverId, userId: userId, itemId: itemId))
+          ?.positionTicks;
+
+  @override
+  Future<SavedPlaybackProgress?> loadEntry({
+    required String serverId,
+    required String userId,
+    required String itemId,
   }) async {
     final key = _key(serverId, userId, itemId);
     final values = await preferences.getAll(allowList: {key});
-    return _decode(values[key])?.positionTicks;
+    return _decode(values[key]);
   }
 
   @override
@@ -119,19 +146,35 @@ class PreferencesPlaybackProgressRepository
     required String userId,
     required String itemId,
     required int positionTicks,
-    bool played = false,
+    bool? played,
     bool pendingSync = false,
   }) async {
     final micros = DateTime.now().microsecondsSinceEpoch;
+    final isPlayed = played ?? (positionTicks <= 0);
     await preferences.setString(
       _key(serverId, userId, itemId),
-      '$positionTicks:$micros',
+      '$positionTicks:$micros:${isPlayed ? 1 : 0}',
     );
     if (pendingSync) {
       await preferences.setString(
         _syncKey(serverId, userId, itemId),
-        '$positionTicks:$micros:${played ? 1 : 0}',
+        '$positionTicks:$micros:${isPlayed ? 1 : 0}',
       );
+    }
+  }
+
+  @override
+  Future<void> setPlayedBatch({
+    required String serverId,
+    required String userId,
+    required Iterable<String> itemIds,
+    required bool played,
+  }) async {
+    final micros = DateTime.now().microsecondsSinceEpoch;
+    final encoded = '0:$micros:${played ? 1 : 0}';
+    for (final itemId in itemIds.toSet()) {
+      await preferences.setString(_key(serverId, userId, itemId), encoded);
+      await preferences.remove(_syncKey(serverId, userId, itemId));
     }
   }
 
@@ -207,15 +250,19 @@ class PreferencesPlaybackProgressRepository
   static SavedPlaybackProgress? _decode(Object? value) {
     // Older releases wrote only ticks. Keep those positions without inventing
     // a last-played date for them.
-    if (value is int) return (positionTicks: value, lastPlayedAt: null);
+    if (value is int) {
+      return (positionTicks: value, played: value <= 0, lastPlayedAt: null);
+    }
     if (value is! String) return null;
     final parts = value.split(':');
-    if (parts.length != 2) return null;
-    final ticks = int.tryParse(parts.first);
-    final micros = int.tryParse(parts.last);
+    if (parts.length != 2 && parts.length != 3) return null;
+    final ticks = int.tryParse(parts[0]);
+    final micros = int.tryParse(parts[1]);
     if (ticks == null || micros == null) return null;
+    final played = parts.length == 3 ? parts[2] == '1' : ticks <= 0;
     return (
       positionTicks: ticks,
+      played: played,
       lastPlayedAt: DateTime.fromMicrosecondsSinceEpoch(micros, isUtc: true),
     );
   }
@@ -249,6 +296,13 @@ class _GatewayPlaybackProgressRepository implements PlaybackProgressRepository {
   }) async => null;
 
   @override
+  Future<SavedPlaybackProgress?> loadEntry({
+    required String serverId,
+    required String userId,
+    required String itemId,
+  }) async => null;
+
+  @override
   Future<Map<String, int>> loadAll({
     required String serverId,
     required String userId,
@@ -266,8 +320,16 @@ class _GatewayPlaybackProgressRepository implements PlaybackProgressRepository {
     required String userId,
     required String itemId,
     required int positionTicks,
-    bool played = false,
+    bool? played,
     bool pendingSync = false,
+  }) async {}
+
+  @override
+  Future<void> setPlayedBatch({
+    required String serverId,
+    required String userId,
+    required Iterable<String> itemIds,
+    required bool played,
   }) async {}
 
   @override
@@ -293,7 +355,10 @@ class _GatewayPlaybackProgressRepository implements PlaybackProgressRepository {
 final playbackProgressRepositoryProvider = Provider<PlaybackProgressRepository>(
   (ref) => kIsWeb
       ? const _GatewayPlaybackProgressRepository()
-      : PreferencesPlaybackProgressRepository(ref.watch(preferencesProvider)),
+      : sqlite_progress.createNativePlaybackProgressRepository(
+          databaseProvider: ref.watch(sakugaDatabaseProvider),
+          legacyPreferences: ref.watch(preferencesProvider),
+        ),
 );
 
 final localPlaybackProgressTicksProvider = FutureProvider.autoDispose.family<
@@ -353,19 +418,38 @@ extension PlaybackProgressOverlay on PlaybackProgressRepository {
     }
   }
 
+  Future<SavedPlaybackProgress?> tryLoadEntry({
+    required String serverId,
+    required String userId,
+    required String itemId,
+  }) async {
+    try {
+      return await loadEntry(
+        serverId: serverId,
+        userId: userId,
+        itemId: itemId,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<MediaItem> overlayItem(
     MediaItem item, {
     required String serverId,
     required String userId,
   }) async {
-    final ticks = await tryLoad(
+    final entry = await tryLoadEntry(
       serverId: serverId,
       userId: userId,
       itemId: item.id,
     );
-    return ticks == null
+    return entry == null
         ? item
-        : item.withPlaybackPosition(Duration(microseconds: ticks ~/ 10));
+        : item.withPlaybackPosition(
+            Duration(microseconds: entry.positionTicks ~/ 10),
+            played: entry.played,
+          );
   }
 
   Future<List<MediaItem>> overlayItems(
@@ -374,12 +458,15 @@ extension PlaybackProgressOverlay on PlaybackProgressRepository {
     required String userId,
   }) async {
     if (items.isEmpty) return items;
-    final pending = await tryLoadAll(serverId: serverId, userId: userId);
+    final pending = await tryLoadAllEntries(serverId: serverId, userId: userId);
     if (pending.isEmpty) return items;
     return [
       for (final item in items)
-        if (pending[item.id] case final ticks?)
-          item.withPlaybackPosition(Duration(microseconds: ticks ~/ 10))
+        if (pending[item.id] case final entry?)
+          item.withPlaybackPosition(
+            Duration(microseconds: entry.positionTicks ~/ 10),
+            played: entry.played,
+          )
         else
           item,
     ];

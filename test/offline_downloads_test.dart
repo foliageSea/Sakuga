@@ -235,6 +235,13 @@ class _InMemoryProgressRepo implements PlaybackProgressRepository {
       null;
 
   @override
+  Future<SavedPlaybackProgress?> loadEntry({
+    required String serverId,
+    required String userId,
+    required String itemId,
+  }) async => null;
+
+  @override
   Future<Map<String, int>> loadAll({
     required String serverId,
     required String userId,
@@ -249,12 +256,20 @@ class _InMemoryProgressRepo implements PlaybackProgressRepository {
       const {};
 
   @override
+  Future<void> setPlayedBatch({
+    required String serverId,
+    required String userId,
+    required Iterable<String> itemIds,
+    required bool played,
+  }) async {}
+
+  @override
   Future<void> save({
     required String serverId,
     required String userId,
     required String itemId,
     required int positionTicks,
-    bool played = false,
+    bool? played,
     bool pendingSync = false,
   }) async {
     if (pendingSync) {
@@ -263,7 +278,7 @@ class _InMemoryProgressRepo implements PlaybackProgressRepository {
         userId: userId,
         itemId: itemId,
         positionTicks: positionTicks,
-        played: played,
+        played: played ?? (positionTicks <= 0),
         updatedAt: DateTime.now().toUtc(),
       );
     }

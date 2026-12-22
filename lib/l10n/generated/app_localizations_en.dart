@@ -248,6 +248,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markAsUnplayed => 'Mark as unplayed';
 
   @override
+  String markAsUnplayedConfirm(String name) {
+    return 'Mark “$name” as unplayed?';
+  }
+
+  @override
+  String get markUpToHerePlayed => 'Mark up to here as played';
+
+  @override
+  String markUpToHerePlayedConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count episodes',
+      one: '1 episode',
+    );
+    return 'Mark $_temp0 up to here as played?';
+  }
+
+  @override
   String libraryDuration(int count) {
     return '$count min';
   }
@@ -1576,4 +1595,92 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webdavEmptyFolder => 'No videos or subfolders in this directory';
+
+  @override
+  String get openlistAccountHelp =>
+      'Leave username and password blank for guest access. Only the session token is saved; re-enter your password if the session expires.';
+
+  @override
+  String get openlistToken => 'Static Token';
+
+  @override
+  String get openlistTokenHelp =>
+      'Copy the permanent token from OpenList / AList Settings → Other → Token to avoid token expiration.';
+
+  @override
+  String get metadataSettingsTitle => 'Online Metadata (WebDAV / OpenList)';
+
+  @override
+  String get metadataScrapingEnable => 'Auto-match online metadata';
+
+  @override
+  String get metadataScrapingEnableHelp =>
+      'Off by default. Sends cleaned WebDAV folder/file names to Bangumi or TMDB to fetch posters and synopses. Local NFO and artwork always take priority.';
+
+  @override
+  String get metadataSourceMode => 'Source';
+
+  @override
+  String get metadataSourceAuto => 'Auto';
+
+  @override
+  String get metadataSourceBangumi => 'Bangumi';
+
+  @override
+  String get metadataSourceTmdb => 'TMDB';
+
+  @override
+  String get metadataConfigureSources => 'Tokens & proxy';
+
+  @override
+  String get metadataTmdbToken => 'TMDB API Key / Token (optional)';
+
+  @override
+  String get metadataTmdbTokenPlaceholder => 'Leave blank to use Bangumi only';
+
+  @override
+  String get metadataTmdbApiBaseUrl => 'TMDB API proxy URL (optional)';
+
+  @override
+  String get metadataTmdbImageBaseUrl => 'TMDB image proxy URL (optional)';
+
+  @override
+  String get metadataBangumiToken => 'Bangumi Access Token (optional)';
+
+  @override
+  String metadataCacheSummary(int entities, int bindings) {
+    return '$entities titles · $bindings paths cached';
+  }
+
+  @override
+  String get metadataClearCache => 'Clear cache';
+
+  @override
+  String get metadataClearCacheConfirm =>
+      'Clear all locally cached online metadata?';
+
+  @override
+  String get metadataMatchAction => 'Fix match';
+
+  @override
+  String get metadataClearMatchAction => 'Clear match';
+
+  @override
+  String get metadataMatchDialogTitle => 'Match metadata';
+
+  @override
+  String get metadataMatchSearchPlaceholder => 'Search title';
+
+  @override
+  String get metadataMatchEmpty =>
+      'No matching titles found. Try another keyword or source.';
+
+  @override
+  String get metadataMatchProviderAll => 'All';
+
+  @override
+  String get metadataMatchApplied => 'Metadata match updated';
+
+  @override
+  String get metadataMatchCleared => 'Match cleared; restored local info';
 }

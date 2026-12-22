@@ -35,6 +35,11 @@ class GatewayServerRecord {
         userId: json['configured'] == true ? json['userId'] as String : '',
         certificateFingerprint:
             (json['certificateFingerprint'] as String?) ?? '',
+        webDavMetadataMode:
+            WebDavMetadataMode.values
+                .where((m) => m.name == json['webDavMetadataMode'])
+                .firstOrNull ??
+            WebDavMetadataMode.off,
       ),
       accountMode: authMode == 'account',
       revision: json['revision'] as int,
@@ -53,6 +58,7 @@ class GatewayServerDraft {
     this.apiKey,
     this.userId,
     this.fingerprint,
+    this.webDavMetadataMode = WebDavMetadataMode.off,
   });
 
   final String name;
@@ -64,6 +70,7 @@ class GatewayServerDraft {
   final String? apiKey;
   final String? userId;
   final String? fingerprint;
+  final WebDavMetadataMode webDavMetadataMode;
 
   Map<String, Object?> toJson({
     GatewayServerRecord? existing,
@@ -78,6 +85,8 @@ class GatewayServerDraft {
     'apiKey': ?apiKey,
     'userId': ?userId,
     'certificateFingerprint': ?fingerprint,
+    if (type.supportsDirectoryMetadata)
+      'webDavMetadataMode': webDavMetadataMode.name,
     'revision': ?existing?.revision,
     if (test) 'id': ?existing?.profile.id,
   };

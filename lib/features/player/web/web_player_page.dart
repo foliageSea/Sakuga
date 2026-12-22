@@ -881,7 +881,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
             enabled: enabled,
             onChanged: (quality) => _setQuality(active, quality),
           ),
-        PlayerSubtitleStyleButton(style: controlStyle),
         PlayerShortcutsButton(style: controlStyle),
         PlayerStatsButton(
           active: _showStats,
@@ -993,6 +992,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
           icon: FLucideIcons.captions,
           enabled: enabled,
           style: controlStyle,
+          showSubtitleStyle: true,
           choices: [
             _WebTrackChoice(
               key: const ValueKey('web-subtitle-auto'),
@@ -1207,6 +1207,7 @@ class _WebTrackMenu extends StatelessWidget {
     required this.enabled,
     required this.choices,
     this.style = PlayerControlStyle.classic,
+    this.showSubtitleStyle = false,
   });
 
   final Key controlKey;
@@ -1215,13 +1216,14 @@ class _WebTrackMenu extends StatelessWidget {
   final bool enabled;
   final List<_WebTrackChoice> choices;
   final PlayerControlStyle style;
+  final bool showSubtitleStyle;
 
   @override
   Widget build(BuildContext context) => FPopoverMenu(
     maxHeight: 420,
     menuAnchor: .bottomRight,
     childAnchor: .topRight,
-    menuBuilder: (_, controller, _) => [
+    menuBuilder: (context, controller, _) => [
       FItemGroup(
         children: [
           for (final choice in choices)
@@ -1245,6 +1247,20 @@ class _WebTrackMenu extends StatelessWidget {
             ),
         ],
       ),
+      if (showSubtitleStyle)
+        FItemGroup(
+          children: [
+            FItem(
+              key: const ValueKey('subtitle-style'),
+              title: Text(context.l10n.subtitleStyle),
+              prefix: const Icon(FLucideIcons.slidersHorizontal, size: 16),
+              onPress: () {
+                controller.hide();
+                unawaited(showSubtitleStyleDialog(context));
+              },
+            ),
+          ],
+        ),
     ],
     builder: (_, controller, _) => PlayerControlButton(
       key: controlKey,
@@ -1329,8 +1345,7 @@ class _WebSuperResolutionMenu extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              FLucideIcons.sparkles,
+            SuperResolutionIcon(
               size: 18,
               color: mode == WebSuperResolutionMode.off
                   ? const Color(0xFFFFFFFF)

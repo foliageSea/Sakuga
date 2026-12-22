@@ -13,6 +13,9 @@ import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/media_server_client.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/media_server/server_probe.dart';
+import 'package:sakuga_media/data/metadata/metadata_store.dart';
+import 'package:sakuga_media/data/openlist/openlist_auth.dart';
+import 'package:sakuga_media/data/openlist/openlist_client.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_auth.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_client.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
@@ -54,6 +57,8 @@ class BoundServer {
     'userId': userId,
     if (profile.type == MediaServerType.ugreen)
       'certificateFingerprint': profile.certificateFingerprint,
+    if (profile.type.supportsDirectoryMetadata)
+      'webDavMetadataMode': profile.webDavMetadataMode.name,
   };
 
   String toStorage() => jsonEncode({
@@ -84,19 +89,31 @@ class AdapterScope {
 }
 
 class ServerDirectory {
-  ServerDirectory._(this._store, this._policy, this._resources, this._servers);
+  ServerDirectory._(
+    this._store,
+    this._policy,
+    this._resources,
+    this._servers, {
+    MetadataStore? metadataStore,
+    String Function()? metadataLanguage,
+  }) : _metadataStore = metadataStore,
+       _metadataLanguage = metadataLanguage;
 
   static Future<ServerDirectory> open(
     EncryptedStore store,
     OutboundPolicy policy,
-    ResourceService resources,
-  ) async {
+    ResourceService resources, {
+    MetadataStore? metadataStore,
+    String Function()? metadataLanguage,
+  }) async {
     final saved = await store.loadAll('servers');
     final directory = ServerDirectory._(
       store,
       policy,
       resources,
       saved.map((id, value) => MapEntry(id, BoundServer.fromStorage(value))),
+      metadataStore: metadataStore,
+      metadataLanguage: metadataLanguage,
     );
     if (policy.webAuthorizationEnabled) {
       final savedOrigins = await store.loadAll(_originsNamespace);
@@ -112,6 +129,8 @@ class ServerDirectory {
   final EncryptedStore _store;
   final OutboundPolicy _policy;
   final ResourceService _resources;
+  final MetadataStore? _metadataStore;
+  final String Function()? _metadataLanguage;
   final Map<String, BoundServer> _servers;
   final _browsers = <String, AdapterScope>{};
   static const _originsNamespace = 'authorizedOrigins';
@@ -200,6 +219,18 @@ class ServerDirectory {
         startPlayback: owner == null
             ? null
             : _resources.webDavStarter(owner: owner, profile: profile),
+        metadataStore: _metadataStore,
+        metadataLanguage: _metadataLanguage?.call() ?? 'zh-CN',
+      ),
+      MediaServerType.openlist => OpenListClient(
+        server: profile,
+        dio: dio,
+        preferSameOriginProxy: true,
+        startPlayback: owner == null
+            ? null
+            : _resources.openListStarter(owner: owner, profile: profile),
+        metadataStore: _metadataStore,
+        metadataLanguage: _metadataLanguage?.call() ?? 'zh-CN',
       ),
     }, dio);
   }
@@ -379,7 +410,7 @@ class ServerDirectory {
     if (name.isEmpty && !test) throw ApiError.invalid;
     final mode = str(input, 'authMode') ?? prior?.authMode ?? 'account';
     if (mode != 'account' && mode != 'apiKey' ||
-        mode == 'apiKey' && type != MediaServerType.jellyfin) {
+        mode == 'apiKey' && !type.supportsApiKeyAuth) {
       throw ApiError.invalid;
     }
     final account = mode == 'account';
@@ -396,7 +427,7 @@ class ServerDirectory {
               .trim();
     if (requestedUser.isNotEmpty) identifier(requestedUser);
     if (account &&
-            ((username.isEmpty && type != MediaServerType.webdav) ||
+            ((username.isEmpty && !type.allowsAnonymousAccount) ||
                 key.isNotEmpty) ||
         !account && password?.isNotEmpty == true) {
       throw ApiError.invalid;
@@ -413,6 +444,19 @@ class ServerDirectory {
         : '';
     if (type != MediaServerType.ugreen && pinInput?.isNotEmpty == true)
       throw ApiError.invalid;
+    final metaModeRaw = str(input, 'webDavMetadataMode', max: 32);
+    WebDavMetadataMode metaMode = WebDavMetadataMode.off;
+    if (type.supportsDirectoryMetadata) {
+      if (metaModeRaw != null) {
+        final parsedMode = WebDavMetadataMode.values
+            .where((m) => m.name == metaModeRaw)
+            .firstOrNull;
+        if (parsedMode == null) throw ApiError.invalid;
+        metaMode = parsedMode;
+      } else if (previous?.type.supportsDirectoryMetadata == true) {
+        metaMode = previous!.webDavMetadataMode;
+      }
+    }
     final same =
         prior != null &&
         previous != null &&
@@ -422,7 +466,8 @@ class ServerDirectory {
         previous.certificateFingerprint == pin &&
         (account
             ? previous.username == username
-            : prior.userId == requestedUser);
+            : (type == MediaServerType.openlist ||
+                  prior.userId == requestedUser));
     var profile = ServerProfile(
       id: prior?.id ?? newToken(),
       name: name,
@@ -430,6 +475,7 @@ class ServerDirectory {
       type: type,
       username: username,
       certificateFingerprint: pin,
+      webDavMetadataMode: metaMode,
       deviceId: same ? previous.deviceId : newToken(),
       apiKey: account
           ? ''
@@ -439,24 +485,49 @@ class ServerDirectory {
           : (account && same ? previous.accessToken : ''),
       userId: type == MediaServerType.webdav
           ? 'webdav'
+          : (type == MediaServerType.openlist && account && username.isEmpty)
+          ? (same && previous.userId.isNotEmpty ? previous.userId : 'openlist')
           : (account && same ? previous.userId : ''),
       remoteServerId: same ? previous.remoteServerId : '',
     );
     if (type == MediaServerType.webdav) {
       // Verified below via WebDavClient.users() -> PROPFIND probe.
+    } else if (type == MediaServerType.openlist &&
+        account &&
+        username.isEmpty) {
+      // Guest / anonymous OpenList mode: verified below via /api/me + root list.
     } else if (account && password != null) {
       profile = await _login(profile, password);
     } else if (account ? profile.accessToken.isEmpty : profile.apiKey.isEmpty) {
       throw ApiError.invalid;
     }
-    if (!account && requestedUser.isEmpty && !test) throw ApiError.invalid;
+    if (!account &&
+        type == MediaServerType.jellyfin &&
+        requestedUser.isEmpty &&
+        !test) {
+      throw ApiError.invalid;
+    }
     // Only probe the configured service with the credentials intended for it;
     // using a public System/Info endpoint would not verify the binding.
     final scoped = _openAdapter(profile);
     try {
       final users = await scoped.client.users();
-      final id = account ? profile.userId : requestedUser;
-      if (users.isEmpty || id.isNotEmpty && !users.any((u) => u.id == id)) {
+      if (users.isEmpty) {
+        throw const ApiError(403, 'auth');
+      }
+      final id = switch (type) {
+        MediaServerType.openlist when !account => users.first.id,
+        MediaServerType.openlist when account && username.isEmpty =>
+          users.first.id,
+        _ => account ? profile.userId : requestedUser,
+      };
+      if (type == MediaServerType.openlist &&
+          account &&
+          username.isEmpty &&
+          profile.userId != id) {
+        profile = profile.copyWith(userId: identifier(id));
+      }
+      if (id.isNotEmpty && !users.any((u) => u.id == id)) {
         throw const ApiError(403, 'auth');
       }
       if (id.isNotEmpty) {
@@ -495,6 +566,19 @@ class ServerDirectory {
           userId: profile.id,
         );
       }
+      if (profile.type == MediaServerType.openlist) {
+        final auth = await OpenListAuthService(dio: dio).authenticate(
+          baseUrl: profile.baseUrl,
+          username: profile.username,
+          password: password,
+        );
+        return profile.copyWith(
+          accessToken: auth.accessToken,
+          userId: identifier(auth.userId),
+          username: auth.username,
+          remoteServerId: auth.remoteServerId,
+        );
+      }
       final result = await switch (profile.type) {
         MediaServerType.jellyfin => JellyfinAuthService(dio: dio).authenticate(
           baseUrl: profile.baseUrl,
@@ -515,8 +599,9 @@ class ServerDirectory {
           deviceId: profile.deviceId,
           fingerprint: profile.certificateFingerprint,
         ),
-        MediaServerType.fnmovie || MediaServerType.webdav =>
-          throw StateError('unreachable'),
+        MediaServerType.fnmovie ||
+        MediaServerType.webdav ||
+        MediaServerType.openlist => throw StateError('unreachable'),
       };
       return profile.copyWith(
         accessToken: result.accessToken,

@@ -119,9 +119,9 @@ class HomePage extends ConsumerWidget {
                         title: l.recentlyAdded,
                         showEmpty:
                             data.client.server.type == MediaServerType.ugreen ||
-                            data.client.server.type == MediaServerType.webdav,
+                            data.client.server.type.supportsDirectoryBrowsing,
                         emptyAction:
-                            data.client.server.type == MediaServerType.webdav
+                            data.client.server.type.supportsDirectoryBrowsing
                             ? FButton(
                                 builder: responsiveButtonContent,
                                 mainAxisSize: MainAxisSize.min,
@@ -593,7 +593,7 @@ class _CarouselSlide extends StatelessWidget {
   final bool hasMultiple;
   final double? immersiveInset;
 
-  Widget _artwork() {
+  Widget _artwork({bool blurPosterFallback = true}) {
     final backdrop = item.backdrop;
     final poster = item.poster;
     if (backdrop != null) {
@@ -603,6 +603,9 @@ class _CarouselSlide extends StatelessWidget {
       );
     }
     if (poster == null) return const MediaPlaceholder();
+    if (!blurPosterFallback) {
+      return MediaImage(url: poster.url(), headers: poster.headers);
+    }
     return ClipRect(
       child: ImageFiltered(
         imageFilter: ImageFilter.blur(
@@ -645,7 +648,7 @@ class _CarouselSlide extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              BannerBottomFade(child: _artwork()),
+              BannerBottomFade(child: _artwork(blurPosterFallback: false)),
               if (immersiveInset case final inset?)
                 BannerChromeScrim(inset: inset),
               Positioned(

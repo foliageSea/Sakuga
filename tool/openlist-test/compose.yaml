@@ -1,0 +1,16 @@
+services:
+  openlist:
+    image: openlistteam/openlist:latest
+    container_name: sakuga-openlist-test
+    user: "${OPENLIST_UID:-1000}:${OPENLIST_GID:-1000}"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15244:5244"
+    environment:
+      - UMASK=022
+      - TZ=Asia/Shanghai
+      - ADMIN_PASSWORD=${OPENLIST_ADMIN_PASSWORD:-sakuga123}
+      - OPENLIST_ADMIN_PASSWORD=${OPENLIST_ADMIN_PASSWORD:-sakuga123}
+    volumes:
+      - ./data:/opt/openlist/data
+      - ${OPENLIST_MEDIA_DIR:-./media}:/srv/media:ro

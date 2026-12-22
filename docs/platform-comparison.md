@@ -6,10 +6,11 @@ Web 和 Native 共用主要的媒体库功能。两端的差异集中在**播放
 
 | 功能 | Web | Native |
 | --- | --- | --- |
-| 支持的媒体服务器 | Jellyfin、Emby、飞牛影视、绿联影视、WebDAV | 同 Web |
-| 媒体库浏览、分页、搜索、海报、详情、季／集 | 支持，与 Native 共用页面（WebDAV 为目录树浏览与面包屑） | 支持 |
-| 高级筛选与排序 | Jellyfin／Emby 支持；绿联仅按类型筛选；飞牛与 WebDAV 不支持高级筛选与排序 | 同 Web |
-| 手动标记已看／未看 | Jellyfin／Emby 支持；飞牛／绿联／WebDAV 不支持 | 同 Web |
+| 支持的媒体服务器 | Jellyfin、Emby、飞牛影视、绿联影视、WebDAV、OpenList / AList | 同 Web |
+| 媒体库浏览、分页、搜索、海报、详情、季／集 | 支持，与 Native 共用页面（WebDAV / OpenList 为目录树浏览与面包屑，OpenList 优先调用服务端原生搜索） | 支持 |
+| WebDAV / OpenList 在线元数据刮削 | 支持（默认关闭，按服务器独立开启）；网关 SQLite 缓存、加密令牌与同源图片代理，支持手动修正与单服清缓存 | 支持（默认关闭，按服务器独立开启）；本机 SQLite 缓存、Bangumi / TMDB 双源与手动修正，跟随应用语言 |
+| 高级筛选与排序 | Jellyfin／Emby 支持；绿联仅按类型筛选；飞牛、WebDAV 与 OpenList 不支持高级筛选与排序 | 同 Web |
+| 手动标记已看／未看 | 全服务器支持（Jellyfin／Emby 同步到上游；飞牛／绿联／WebDAV／OpenList 保存在网关，支持电影、剧集、季、单集及标记至本集已看） | 全服务器支持（Jellyfin／Emby 同步到上游；飞牛／绿联／WebDAV／OpenList 保存在本机） |
 | 添加、测试、编辑、切换服务器 | 支持；配置由网关保存，当前选择由各浏览器独立保存 | 支持；配置和当前选择保存在本机 |
 | 登录 | 先用共享站点密码登录 Sakuga，再配置上游认证；没有独立的站点用户空间 | 无 Sakuga 站点登录，直接配置上游认证 |
 | 配置备份与迁移 | 备份 Docker 数据卷及其存储密钥；不会自动读取 Native 配置 | 设置页支持导入／导出 JSON；默认不导出凭据 |
@@ -20,7 +21,7 @@ Web 和 Native 共用主要的媒体库功能。两端的差异集中在**播放
 | 功能 | Web | Native |
 | --- | --- | --- |
 | 播放、拖动、续播、播放器内选集 | 支持 | 支持 |
-| 续播进度 | Jellyfin／Emby／飞牛同步到上游；绿联与 WebDAV 保存在网关，同一站点共享 | Jellyfin／Emby／飞牛同步到上游（离线播放联网自动回写）；绿联与 WebDAV 保存在本机 |
+| 续播进度 | Jellyfin／Emby／飞牛同步到上游；绿联、WebDAV 与 OpenList 保存在网关，同一站点共享 | Jellyfin／Emby／飞牛同步到上游（离线播放联网自动回写）；绿联、WebDAV 与 OpenList 保存在本机 |
 | 原画直放 | 取决于浏览器的容器和编码支持；H.264 + AAC 的 MP4 或 HLS 通常最稳妥 | 使用 media_kit／libmpv，通常支持更多容器和编码 |
 | 服务端转码与画质切换 | Jellyfin／Emby 支持；直放遇到特定解码或格式错误时可尝试自动回退到上游转码。网关本身不转码 | Jellyfin／Emby 支持手动切换画质；直放失败不会自动重试转码 |
 | 外挂及内嵌文本字幕 | Jellyfin／Emby 支持上游提供或可提取的 SRT／WebVTT；SRT 由网关转成 WebVTT | 支持 SRT／VTT 等文本字幕，普通文本字幕可调整样式 |

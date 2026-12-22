@@ -223,15 +223,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryWatched => '已观看';
 
   @override
-  String get markAsPlayed => '标为已播放';
+  String get markAsPlayed => '标为已看';
 
   @override
   String markAsPlayedConfirm(String name) {
-    return '确定将《$name》标记为已播放吗？';
+    return '确定将《$name》标为已看吗？';
   }
 
   @override
-  String get markAsUnplayed => '标为未播放';
+  String get markAsUnplayed => '标为未看';
+
+  @override
+  String markAsUnplayedConfirm(String name) {
+    return '确定将《$name》标为未看吗？';
+  }
+
+  @override
+  String get markUpToHerePlayed => '标记至本集已看';
+
+  @override
+  String markUpToHerePlayedConfirm(int count) {
+    return '确定将前 $count 集标为已看吗？';
+  }
 
   @override
   String libraryDuration(int count) {
@@ -1518,4 +1531,90 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get webdavEmptyFolder => '此目录暂无视频或子目录';
+
+  @override
+  String get openlistAccountHelp =>
+      '游客访问可将用户名和密码留空。登录后仅保存访问令牌，不保存明文密码；会话过期可重新输入密码登录。';
+
+  @override
+  String get openlistToken => '静态令牌（Token）';
+
+  @override
+  String get openlistTokenHelp =>
+      '可在 OpenList / AList 后台「设置 → 其他 → 令牌」获取永久令牌，无需频繁重新登录。';
+
+  @override
+  String get metadataSettingsTitle => '在线元数据刮削（WebDAV / OpenList）';
+
+  @override
+  String get metadataScrapingEnable => '启用自动匹配元数据';
+
+  @override
+  String get metadataScrapingEnableHelp =>
+      '默认关闭。开启后将清洗后的 WebDAV 文件夹/文件名发送至 Bangumi 或 TMDB 补充海报与简介（本地 NFO 与封面优先）。';
+
+  @override
+  String get metadataSourceMode => '刮削源';
+
+  @override
+  String get metadataSourceAuto => '自动';
+
+  @override
+  String get metadataSourceBangumi => 'Bangumi';
+
+  @override
+  String get metadataSourceTmdb => 'TMDB';
+
+  @override
+  String get metadataConfigureSources => '令牌与反代';
+
+  @override
+  String get metadataTmdbToken => 'TMDB API Key / Token（选填）';
+
+  @override
+  String get metadataTmdbTokenPlaceholder => '留空仅使用 Bangumi';
+
+  @override
+  String get metadataTmdbApiBaseUrl => 'TMDB API 反代地址（选填）';
+
+  @override
+  String get metadataTmdbImageBaseUrl => 'TMDB 图片反代地址（选填）';
+
+  @override
+  String get metadataBangumiToken => 'Bangumi Access Token（选填）';
+
+  @override
+  String metadataCacheSummary(int entities, int bindings) {
+    return '已缓存 $entities 部作品 · $bindings 条路径';
+  }
+
+  @override
+  String get metadataClearCache => '清空缓存';
+
+  @override
+  String get metadataClearCacheConfirm => '确定清空本地元数据缓存吗？';
+
+  @override
+  String get metadataMatchAction => '修正匹配';
+
+  @override
+  String get metadataClearMatchAction => '清除匹配';
+
+  @override
+  String get metadataMatchDialogTitle => '匹配元数据';
+
+  @override
+  String get metadataMatchSearchPlaceholder => '输入影片或番剧名称';
+
+  @override
+  String get metadataMatchEmpty => '未找到匹配条目，可尝试更换关键词或切换数据源。';
+
+  @override
+  String get metadataMatchProviderAll => '全部';
+
+  @override
+  String get metadataMatchApplied => '已更新元数据匹配';
+
+  @override
+  String get metadataMatchCleared => '已清除匹配，恢复为本地信息';
 }

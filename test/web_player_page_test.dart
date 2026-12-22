@@ -444,7 +444,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(video.subtitleStyles.single.fontSize, 41);
 
-    await _tap(tester, const ValueKey('player-subtitle-style'));
+    await _tap(tester, _subtitles);
+    await _tap(tester, const ValueKey('subtitle-style'));
     expect(find.text('Subtitle style'), findsOneWidget);
     for (final (name, value) in [
       ('font-size', 2 / 3),

@@ -41,3 +41,22 @@ typedef WebDavPlaybackStarter = Future<WebDavPlaybackResource> Function({
   required String username,
   required String password,
 });
+
+typedef OpenListSubtitleTarget = ({
+  Uri uri,
+  Map<String, String> headers,
+  Uri? fallbackUri,
+  String title,
+  String? language,
+  String extension,
+});
+
+typedef OpenListPlaybackStarter = Future<WebDavPlaybackResource> Function({
+  required Uri base,
+  required Uri upstream,
+  required Map<String, String> upstreamHeaders,
+  Uri? fallbackUpstream,
+  required String fileExtension,
+  required List<OpenListSubtitleTarget> subtitles,
+  required String token,
+});

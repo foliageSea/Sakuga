@@ -7,7 +7,7 @@ services:
       - "127.0.0.1:18080:80"
     volumes:
       - ./httpd-webdav.conf:/usr/local/apache2/conf/extra/webdav.conf:ro
-      - ${WEBDAV_MEDIA_DIR:-../emby-test/media}:/srv/media:ro
+      - ${WEBDAV_MEDIA_DIR:-./media}:/srv/media:ro
     command:
       - /bin/sh
       - -c

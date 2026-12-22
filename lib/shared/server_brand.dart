@@ -11,6 +11,7 @@ String serverTypeLabel(BuildContext context, MediaServerType type) =>
       MediaServerType.fnmovie => context.l10n.serverTypeFnMovie,
       MediaServerType.ugreen => context.l10n.serverTypeUgreen,
       MediaServerType.webdav => 'WebDAV',
+      MediaServerType.openlist => 'OpenList / AList',
     };
 
 class ServerTypeIcon extends StatelessWidget {

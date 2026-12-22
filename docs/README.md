@@ -7,6 +7,7 @@
 | 比较 Web 与 Native 的功能 | [Web 与 Native 功能对比](platform-comparison.md) |
 | 通过 Docker 部署浏览器版 | [Web 自托管](web.md) · [Web 网关接口](web-api.md) |
 | 比较不同服务器、添加或迁移服务器 | [媒体服务器指南](servers.md) |
+| 了解 WebDAV / OpenList 在线元数据刮削与本地缓存 | [WebDAV / OpenList 元数据刮削与本地缓存](metadata-scraping.md) |
 | 调整播放样式、画质、倍速、Trickplay、缓冲、字幕、离线下载或视频超分 | [播放器指南](playback.md) |
 | 了解 ASS / SSA 渲染及验收方法 | [ASS / SSA 原生字幕](ass-subtitles.md) |
 | 运行项目、执行测试、搭建联调环境 | [本地开发与测试](development.md) |

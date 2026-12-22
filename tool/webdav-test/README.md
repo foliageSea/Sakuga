@@ -1,19 +1,29 @@
 # WebDAV 测试服务器（Docker）
 
-基于官方 `httpd:2.4-alpine`（Apache `mod_dav`）的只读本地测试容器，默认挂载 `../emby-test/media`（包含电影、剧集、`movie.nfo` / `tvshow.nfo` / 分集 `.nfo`、封面图与中英外挂字幕），同时提供 **Basic**、**Digest** 和 **匿名** 三个端点。
+基于官方 `httpd:2.4-alpine`（Apache `mod_dav`）的只读本地测试容器，默认挂载 `./media`（由 `generate_fixtures.sh` 生成，覆盖无 NFO 番剧/电影刮削、多季目录回溯、本地 NFO 优先级、负缓存测试及外挂字幕），同时提供 **Basic**、**Digest** 和 **匿名** 三个端点。
 
-## 启动与停止
+## 生成测试素材并启动
 
 ```sh
-# 启动（默认挂载 ../emby-test/media）
-docker compose -f tool/webdav-test/compose.yaml up -d
+# 1. 生成测试素材到 tool/webdav-test/media（优先硬链接已有测试视频，零额外磁盘占用）
+bash tool/webdav-test/generate_fixtures.sh
 
-# 如需挂载自定义媒体目录
-WEBDAV_MEDIA_DIR=/path/to/your/media docker compose -f tool/webdav-test/compose.yaml up -d
+# 2. 启动（默认挂载 ./media）
+docker compose -f tool/webdav-test/compose.yaml up -d --force-recreate
+
+# 如需改回挂载 Emby 测试目录或自定义目录
+WEBDAV_MEDIA_DIR=../emby-test/media docker compose -f tool/webdav-test/compose.yaml up -d --force-recreate
 
 # 停止并移除容器
 docker compose -f tool/webdav-test/compose.yaml down
 ```
+
+### 内置测试素材目录说明
+
+- `Anime/`：无 NFO / 无封面，含字幕组命名（`葬送的芙莉莲 (2023)`、`孤独摇滚！ (2022)`）及多季数字集号目录（`進撃の巨人/Season 1/01.mkv`），用于验证 **Bangumi 开箱即用刮削 + TMDB 背景图补全 + 分集标题匹配**。
+- `Movies/`：无 NFO 电影（`Dune.Part.Two.2024...`、`君の名は。 (2016)`、`Interstellar (2014)`），用于验证 **TMDB 影视路由 + 手动修正匹配**。
+- `WithNFO/`：含本地 `tvshow.nfo` 与 `poster.png`，用于验证优先级（本地 NFO > 自动刮削，手动修正 > 本地 NFO）。
+- `Misc/`：无法匹配的杂项目录（`2026_Family_Trip_Clip_9999`），用于验证 **负缓存（7 天 TTL）**。
 
 ## 连接信息
 

@@ -15,6 +15,8 @@ class FileDownloadStorage implements DownloadStorage {
   final Future<Directory> Function()? rootDirectoryProvider;
   Directory? _cachedRoot;
 
+  Future<Directory> downloadsRootDirectory() => _rootDir();
+
   Future<Directory> _rootDir() async {
     if (_cachedRoot case final dir?) return dir;
     final base = rootDirectoryProvider != null
@@ -141,13 +143,17 @@ class FileDownloadStorage implements DownloadStorage {
     }
   }
 
-  @override
-  Future<void> clearAllFiles() async {
+  Future<void> deleteAllDownloadedItemFiles() async {
     final root = await _rootDir();
     final itemsDir = Directory('${root.path}${Platform.pathSeparator}items');
     if (await itemsDir.exists()) {
       await itemsDir.delete(recursive: true);
     }
+  }
+
+  @override
+  Future<void> clearAllFiles() async {
+    await deleteAllDownloadedItemFiles();
     await saveRecords(const []);
   }
 

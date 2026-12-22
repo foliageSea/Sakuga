@@ -536,6 +536,24 @@ abstract class AppLocalizations {
   /// **'Mark as unplayed'**
   String get markAsUnplayed;
 
+  /// No description provided for @markAsUnplayedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark “{name}” as unplayed?'**
+  String markAsUnplayedConfirm(String name);
+
+  /// No description provided for @markUpToHerePlayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark up to here as played'**
+  String get markUpToHerePlayed;
+
+  /// No description provided for @markUpToHerePlayedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark {count, plural, =1{1 episode} other{{count} episodes}} up to here as played?'**
+  String markUpToHerePlayedConfirm(int count);
+
   /// No description provided for @libraryDuration.
   ///
   /// In en, this message translates to:
@@ -2989,6 +3007,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No videos or subfolders in this directory'**
   String get webdavEmptyFolder;
+
+  /// No description provided for @openlistAccountHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave username and password blank for guest access. Only the session token is saved; re-enter your password if the session expires.'**
+  String get openlistAccountHelp;
+
+  /// No description provided for @openlistToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Static Token'**
+  String get openlistToken;
+
+  /// No description provided for @openlistTokenHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the permanent token from OpenList / AList Settings → Other → Token to avoid token expiration.'**
+  String get openlistTokenHelp;
+
+  /// No description provided for @metadataSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Online Metadata (WebDAV / OpenList)'**
+  String get metadataSettingsTitle;
+
+  /// No description provided for @metadataScrapingEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-match online metadata'**
+  String get metadataScrapingEnable;
+
+  /// No description provided for @metadataScrapingEnableHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. Sends cleaned WebDAV folder/file names to Bangumi or TMDB to fetch posters and synopses. Local NFO and artwork always take priority.'**
+  String get metadataScrapingEnableHelp;
+
+  /// No description provided for @metadataSourceMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get metadataSourceMode;
+
+  /// No description provided for @metadataSourceAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get metadataSourceAuto;
+
+  /// No description provided for @metadataSourceBangumi.
+  ///
+  /// In en, this message translates to:
+  /// **'Bangumi'**
+  String get metadataSourceBangumi;
+
+  /// No description provided for @metadataSourceTmdb.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB'**
+  String get metadataSourceTmdb;
+
+  /// No description provided for @metadataConfigureSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens & proxy'**
+  String get metadataConfigureSources;
+
+  /// No description provided for @metadataTmdbToken.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB API Key / Token (optional)'**
+  String get metadataTmdbToken;
+
+  /// No description provided for @metadataTmdbTokenPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to use Bangumi only'**
+  String get metadataTmdbTokenPlaceholder;
+
+  /// No description provided for @metadataTmdbApiBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB API proxy URL (optional)'**
+  String get metadataTmdbApiBaseUrl;
+
+  /// No description provided for @metadataTmdbImageBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB image proxy URL (optional)'**
+  String get metadataTmdbImageBaseUrl;
+
+  /// No description provided for @metadataBangumiToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Bangumi Access Token (optional)'**
+  String get metadataBangumiToken;
+
+  /// No description provided for @metadataCacheSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{entities} titles · {bindings} paths cached'**
+  String metadataCacheSummary(int entities, int bindings);
+
+  /// No description provided for @metadataClearCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get metadataClearCache;
+
+  /// No description provided for @metadataClearCacheConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all locally cached online metadata?'**
+  String get metadataClearCacheConfirm;
+
+  /// No description provided for @metadataMatchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix match'**
+  String get metadataMatchAction;
+
+  /// No description provided for @metadataClearMatchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear match'**
+  String get metadataClearMatchAction;
+
+  /// No description provided for @metadataMatchDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Match metadata'**
+  String get metadataMatchDialogTitle;
+
+  /// No description provided for @metadataMatchSearchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search title'**
+  String get metadataMatchSearchPlaceholder;
+
+  /// No description provided for @metadataMatchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching titles found. Try another keyword or source.'**
+  String get metadataMatchEmpty;
+
+  /// No description provided for @metadataMatchProviderAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get metadataMatchProviderAll;
+
+  /// No description provided for @metadataMatchApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata match updated'**
+  String get metadataMatchApplied;
+
+  /// No description provided for @metadataMatchCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Match cleared; restored local info'**
+  String get metadataMatchCleared;
 }
 
 class _AppLocalizationsDelegate

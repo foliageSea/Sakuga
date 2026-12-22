@@ -28,6 +28,7 @@ import '../player/controls/player_shortcuts.dart';
 import 'player_style_choices.dart';
 import 'runtime_environment_section.dart';
 import 'live_logs_section.dart';
+import 'metadata_settings_section.dart';
 import 'servers_section.dart';
 import 'theme_choices.dart';
 
@@ -151,10 +152,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _fillTab(Widget child) => LayoutBuilder(
     builder: (context, constraints) {
       final minHeight = MediaQuery.textScalerOf(context).scale(640);
-      final bottomInset = PageBottomOverlay.insetOf(context);
-      final availableHeight = constraints.maxHeight - bottomInset;
+      final bottomPadding =
+          pagePadding(context) + PageBottomOverlay.insetOf(context);
+      final availableHeight = constraints.maxHeight - bottomPadding;
       return SingleChildScrollView(
-        padding: EdgeInsets.only(bottom: bottomInset),
+        padding: EdgeInsets.only(bottom: bottomPadding),
         child: SizedBox(
           height: availableHeight < minHeight ? minHeight : availableHeight,
           child: child,
@@ -304,6 +306,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             final downloads = isOfflineDownloadsSupported
                 ? _downloadsSettings(context, settings, padding)
                 : null;
+            final metadata = MetadataSettingsSection(
+              settings: settings,
+              padding: padding,
+              saving: _saving,
+              onUpdate: _update,
+            );
             if (wide) {
               return Row(
                 spacing: 16,
@@ -316,14 +324,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       children: [language, avatars, ?downloads],
                     ),
                   ),
-                  Expanded(child: playback),
+                  Expanded(
+                    child: Column(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [playback, metadata],
+                    ),
+                  ),
                 ],
               );
             }
             return Column(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [language, avatars, ?downloads, playback],
+              children: [language, avatars, ?downloads, playback, metadata],
             );
           },
         ),
@@ -1006,13 +1020,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final settings = ref.watch(settingsProvider);
-    final bottomInset = PageBottomOverlay.insetOf(context);
+    final bottomPadding =
+        pagePadding(context) + PageBottomOverlay.insetOf(context);
     Widget tab(Widget child) => SingleChildScrollView(
-      padding: EdgeInsets.only(bottom: bottomInset),
+      padding: EdgeInsets.only(bottom: bottomPadding),
       child: child,
     );
     return PageContent(
       fill: true,
+      extendToBottom: true,
       children: [
         PageHeading(l.settings, hideTitleOnMobile: true),
         if (_error != null) ...[
