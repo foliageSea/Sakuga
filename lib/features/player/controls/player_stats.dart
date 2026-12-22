@@ -483,10 +483,64 @@ class PlayerStatsButton extends StatelessWidget {
     style: playerOverlayButtonStyleFor(style),
     semanticsLabel: context.l10n.playerStats,
     onPress: onPressed,
-    child: Icon(
-      FLucideIcons.activity,
+    child: _PlayerStatsIcon(
       size: 18,
       color: active ? context.theme.colors.primary : const Color(0xFFFFFFFF),
     ),
   );
+}
+
+/// Custom vector playback-stats / diagnostics monitor glyph drawn on a 24×24
+/// Lucide grid: a rounded monitor frame containing three telemetry bars.
+class _PlayerStatsIcon extends StatelessWidget {
+  const _PlayerStatsIcon({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _PlayerStatsIconPainter(color)),
+  );
+}
+
+class _PlayerStatsIconPainter extends CustomPainter {
+  const _PlayerStatsIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.shortestSide / 24;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // Outer telemetry frame matching Lucide keyboard / display-mode weight.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(3, 4.5, 18, 15),
+        const Radius.circular(2.4),
+      ),
+      paint,
+    );
+
+    // Three vertical telemetry metric bars inside the panel.
+    canvas.drawLine(const Offset(7.5, 15.5), const Offset(7.5, 12.2), paint);
+    canvas.drawLine(const Offset(12, 15.5), const Offset(12, 8.5), paint);
+    canvas.drawLine(const Offset(16.5, 15.5), const Offset(16.5, 10.8), paint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PlayerStatsIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

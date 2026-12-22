@@ -218,8 +218,7 @@ class _PlayerSuperResolutionOverlayState
                         width: 32,
                         height: 32,
                         child: Center(
-                          child: Icon(
-                            FLucideIcons.sparkles,
+                          child: SuperResolutionIcon(
                             size: 18,
                             color: accent.withValues(alpha: isOff ? 0.65 : 1.0),
                           ),
@@ -371,4 +370,88 @@ class _RadialFocusWavePainter extends CustomPainter {
       oldDelegate.kind != kind ||
       oldDelegate.accent != accent ||
       oldDelegate.glow != glow;
+}
+
+/// Custom vector super-resolution glyph drawn on a 24×24 Lucide grid:
+/// a rounded 16:9 video frame containing crisp geometric "SR" lettering,
+/// matching the visual weight of adjacent player top-bar badges.
+class SuperResolutionIcon extends StatelessWidget {
+  const SuperResolutionIcon({
+    super.key,
+    this.size = 18,
+    required this.color,
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _SuperResolutionIconPainter(color)),
+  );
+}
+
+class _SuperResolutionIconPainter extends CustomPainter {
+  const _SuperResolutionIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.shortestSide / 24;
+    final framePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final letterPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // Outer 16:9 video badge frame (matches Lucide keyboard / stats weight).
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(2.5, 4.5, 19, 15),
+        const Radius.circular(2.4),
+      ),
+      framePaint,
+    );
+
+    // Geometric "S" (x: 6.5..10.5, y: 8.6..15.4).
+    final sPath = Path()
+      ..moveTo(10.3, 9.6)
+      ..cubicTo(10.0, 8.9, 9.3, 8.6, 8.4, 8.6)
+      ..cubicTo(7.2, 8.6, 6.5, 9.2, 6.5, 10.2)
+      ..cubicTo(6.5, 11.2, 7.2, 11.6, 8.5, 11.9)
+      ..cubicTo(9.8, 12.2, 10.5, 12.7, 10.5, 13.7)
+      ..cubicTo(10.5, 14.7, 9.7, 15.4, 8.4, 15.4)
+      ..cubicTo(7.4, 15.4, 6.7, 15.0, 6.4, 14.3);
+    canvas.drawPath(sPath, letterPaint);
+
+    // Geometric "R" (x: 13.6..17.5, y: 8.6..15.4).
+    final rPath = Path()
+      ..moveTo(13.6, 15.4)
+      ..lineTo(13.6, 8.6)
+      ..lineTo(15.9, 8.6)
+      ..cubicTo(17.1, 8.6, 17.5, 9.4, 17.5, 10.35)
+      ..cubicTo(17.5, 11.3, 17.1, 12.1, 15.9, 12.1)
+      ..lineTo(13.6, 12.1)
+      ..moveTo(15.7, 12.1)
+      ..lineTo(17.5, 15.4);
+    canvas.drawPath(rPath, letterPaint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SuperResolutionIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

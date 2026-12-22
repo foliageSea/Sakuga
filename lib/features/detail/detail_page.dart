@@ -2059,7 +2059,71 @@ class _WebDavMetadataMatchButton extends ConsumerWidget {
           seasonNumber: seasonNumber,
         );
       },
-      child: const Icon(FLucideIcons.sparkles),
+      child: const _MetadataMatchIcon(),
     );
   }
+}
+
+/// Custom vector "metadata match / identify" glyph drawn on a 24×24 Lucide grid:
+/// a rounded metadata card with two title lines and an inset magnifying glass at
+/// the bottom-right corner.
+class _MetadataMatchIcon extends StatelessWidget {
+  const _MetadataMatchIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final iconTheme = IconTheme.of(context);
+    final size = iconTheme.size ?? 20;
+    final color = iconTheme.color ?? context.theme.colors.foreground;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _MetadataMatchIconPainter(color)),
+    );
+  }
+}
+
+class _MetadataMatchIconPainter extends CustomPainter {
+  const _MetadataMatchIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.shortestSide / 24;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // Rounded metadata card frame, open at the bottom-right for the search lens.
+    final card = Path()
+      ..moveTo(10.5, 20)
+      ..lineTo(5.2, 20)
+      ..quadraticBezierTo(3, 20, 3, 17.8)
+      ..lineTo(3, 5.2)
+      ..quadraticBezierTo(3, 3, 5.2, 3)
+      ..lineTo(16.8, 3)
+      ..quadraticBezierTo(19, 3, 19, 5.2)
+      ..lineTo(19, 10);
+    canvas.drawPath(card, paint);
+
+    // Two metadata title / info lines inside the card.
+    canvas.drawLine(const Offset(7, 8), const Offset(14.5, 8), paint);
+    canvas.drawLine(const Offset(7, 12), const Offset(11, 12), paint);
+
+    // Magnifying glass (search / fix match) at bottom-right.
+    canvas.drawCircle(const Offset(16.5, 16.5), 3.5, paint);
+    canvas.drawLine(const Offset(19.0, 19.0), const Offset(21.2, 21.2), paint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MetadataMatchIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

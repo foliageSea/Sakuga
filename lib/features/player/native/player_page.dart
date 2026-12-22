@@ -1376,7 +1376,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               onChanged: (quality) => _setQuality(quality, generation),
             ),
           ),
-        PlayerSubtitleStyleButton(style: controlStyle),
         PlayerShortcutsButton(style: controlStyle),
         PlayerStatsButton(
           active: _showStats,
@@ -1546,8 +1545,7 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            FLucideIcons.sparkles,
+          SuperResolutionIcon(
             size: 18,
             color: mode == SuperResolutionMode.off
                 ? const Color(0xFFFFFFFF)
