@@ -64,14 +64,15 @@ CREATE INDEX idx_progress_recent
 
 -- 2. 离线下载索引（替代 downloads/index.json）
 CREATE TABLE download_records (
+  id            TEXT PRIMARY KEY,
   server_id     TEXT NOT NULL,
+  user_id       TEXT NOT NULL,
   item_id       TEXT NOT NULL,
   series_id     TEXT,
   status        TEXT NOT NULL,
   created_at    INTEGER NOT NULL,
   updated_at    INTEGER NOT NULL,
-  payload_json  TEXT NOT NULL,
-  PRIMARY KEY (server_id, item_id)
+  payload_json  TEXT NOT NULL
 );
 CREATE INDEX idx_downloads_series
   ON download_records (server_id, series_id);

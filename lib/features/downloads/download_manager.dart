@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/sakuga_database.dart';
 import '../../core/logging.dart';
 import '../../core/settings/settings.dart';
+import 'sqlite_download_storage_stub.dart'
+    if (dart.library.io) 'sqlite_download_storage.dart'
+    as sqlite_downloads;
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/media_server_factory.dart';
@@ -26,7 +30,9 @@ typedef DownloadSourceResolverFn = Future<DownloadSource> Function({
 });
 
 final downloadStorageProvider = Provider<DownloadStorage>(
-  (ref) => createDefaultDownloadStorage(),
+  (ref) => sqlite_downloads.createSqliteDownloadStorage(
+    databaseProvider: ref.watch(sakugaDatabaseProvider),
+  ),
 );
 
 final downloadTransferRunnerProvider = Provider<DownloadTransferRunner>(

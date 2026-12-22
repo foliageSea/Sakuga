@@ -2,8 +2,12 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/database/sakuga_database.dart';
 import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
+import 'sqlite_playback_progress_repository_stub.dart'
+    if (dart.library.io) 'sqlite_playback_progress_repository.dart'
+    as sqlite_progress;
 
 typedef SavedPlaybackProgress = ({
   int positionTicks,
@@ -293,7 +297,10 @@ class _GatewayPlaybackProgressRepository implements PlaybackProgressRepository {
 final playbackProgressRepositoryProvider = Provider<PlaybackProgressRepository>(
   (ref) => kIsWeb
       ? const _GatewayPlaybackProgressRepository()
-      : PreferencesPlaybackProgressRepository(ref.watch(preferencesProvider)),
+      : sqlite_progress.createNativePlaybackProgressRepository(
+          databaseProvider: ref.watch(sakugaDatabaseProvider),
+          legacyPreferences: ref.watch(preferencesProvider),
+        ),
 );
 
 final localPlaybackProgressTicksProvider = FutureProvider.autoDispose.family<
