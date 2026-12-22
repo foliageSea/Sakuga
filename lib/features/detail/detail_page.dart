@@ -18,9 +18,11 @@ import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
 
+import '../../data/gateway/gateway_metadata.dart';
 import '../downloads/download_config_sheet.dart';
 import '../downloads/download_manager.dart';
 import '../downloads/download_models.dart';
@@ -2018,6 +2020,35 @@ class _WebDavMetadataMatchButton extends ConsumerWidget {
       size: .lg,
       semanticsLabel: l.metadataMatchAction,
       onPress: () async {
+        final seasonNumber = item.type == MediaType.season
+            ? item.indexNumber
+            : null;
+        if (kIsWeb) {
+          final gateway = ref.read(gatewayMetadataClientProvider);
+          await showMetadataMatchDialog(
+            context,
+            serverId: server.id,
+            normalizedPath: path,
+            isDirectory: isDir,
+            mediaKind: mediaKind,
+            displayName: displayName,
+            seasonNumber: seasonNumber,
+            searchOverride: (query, {required kind, provider}) => gateway.search(
+              server.id,
+              query,
+              kind: kind,
+              provider: provider,
+            ),
+            applyOverride: (cand) => gateway.setManualBinding(
+              server.id,
+              path,
+              cand,
+              seasonNumber: seasonNumber,
+            ),
+            clearOverride: () => gateway.clearBinding(server.id, path),
+          );
+          return;
+        }
         await showMetadataMatchDialog(
           context,
           serverId: server.id,
@@ -2025,7 +2056,7 @@ class _WebDavMetadataMatchButton extends ConsumerWidget {
           isDirectory: isDir,
           mediaKind: mediaKind,
           displayName: displayName,
-          seasonNumber: item.type == MediaType.season ? item.indexNumber : null,
+          seasonNumber: seasonNumber,
         );
       },
       child: const Icon(FLucideIcons.sparkles),

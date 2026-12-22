@@ -44,6 +44,7 @@ class RegisteredPlayback implements WebDavPlaybackResource {
 class ResourceService {
   ResourceService({
     required this.policy,
+    this.metadataImagePolicy,
     this.manifestLimit = 2 * 1024 * 1024,
     this.subtitleLimit = 2 * 1024 * 1024,
     this.idleTimeout = const Duration(hours: 12),
@@ -57,6 +58,7 @@ class ResourceService {
        assert(maxGroupResources > 0);
 
   final OutboundPolicy policy;
+  final OutboundPolicy? Function(Uri target)? metadataImagePolicy;
   final int manifestLimit;
   final int subtitleLimit;
   final Duration idleTimeout;
@@ -72,12 +74,53 @@ class ResourceService {
   final _images = <(String, String, Uri), _ResourceGroup>{};
   bool _closed = false;
 
+  String? registerExternalImage({
+    required String owner,
+    required String url,
+    String scopeId = 'metadata',
+  }) {
+    try {
+      final target = Uri.parse(url);
+      final metaPolicy = metadataImagePolicy?.call(target);
+      if (metaPolicy == null) return null;
+      final origin = Uri(
+        scheme: target.scheme,
+        host: target.host,
+        port: target.port,
+      );
+      final validated = metaPolicy.requireAllowed(target, origin: origin);
+      final key = (owner, 'meta:$scopeId', validated);
+      final existing = _images[key];
+      if (existing != null && _usable(existing)) {
+        return _touch(existing).root.url;
+      }
+      final group = _registerExternal(
+        owner,
+        scopeId,
+        origin,
+        validated,
+        metaPolicy,
+        imageKey: key,
+      );
+      return group.root.url;
+    } catch (_) {
+      return null;
+    }
+  }
+
   String? registerImage({
     required String owner,
     required ServerProfile profile,
     required MediaImageResource image,
     int width = 600,
   }) {
+    if (image.cacheKey.startsWith('meta:')) {
+      return registerExternalImage(
+        owner: owner,
+        url: image.url(width: width.clamp(1, 2048)),
+        scopeId: profile.id,
+      );
+    }
     try {
       final origin = _origin(profile);
       var target = _target(origin, image.url(width: width.clamp(1, 2048)));
@@ -495,8 +538,45 @@ class ResourceService {
     return group;
   }
 
+  _ResourceGroup _registerExternal(
+    String owner,
+    String scopeId,
+    Uri origin,
+    Uri target,
+    OutboundPolicy externalPolicy, {
+    (String, String, Uri)? imageKey,
+  }) {
+    if (_closed || owner.isEmpty) {
+      throw const FormatException('Resource service unavailable');
+    }
+    final now = DateTime.now();
+    while (_groups.isNotEmpty &&
+        (_groups.length >= maxGroups ||
+            now.difference(_groups.values.first.touched) > idleTimeout)) {
+      _remove(_groups.values.first);
+    }
+    final id = _token();
+    final group = _ResourceGroup(
+      id,
+      owner,
+      'meta:$scopeId',
+      origin,
+      now,
+      headers: const {},
+      imageKey: imageKey,
+      policyOverride: externalPolicy,
+    );
+    group.root = _child(group, target, _ResourceKind.image);
+    _groups[id] = group;
+    if (imageKey != null) _images[imageKey] = group;
+    return group;
+  }
+
   _Resource _child(_ResourceGroup group, Uri target, _ResourceKind kind) {
-    policy.requireAllowed(target, origin: group.origin);
+    (group.policyOverride ?? policy).requireAllowed(
+      target,
+      origin: group.origin,
+    );
     if (group.revoked) throw const FormatException('Expired media reference');
     final previous = group.children[(target, kind)];
     if (previous != null) return previous;
@@ -562,12 +642,14 @@ class _ResourceGroup {
     this.fallback,
     this.pin,
     this.webDavAuth,
+    this.policyOverride,
   });
   final String id, owner, profileId;
   final Uri origin;
   final Map<String, String> headers;
   final String? fnToken, pin;
   final WebDavAuthManager? webDavAuth;
+  final OutboundPolicy? policyOverride;
   final Uri? fallback;
   final (String, String, Uri)? imageKey;
   final children = <(Uri, _ResourceKind), _Resource>{};

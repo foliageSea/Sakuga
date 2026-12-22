@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sakuga_media/data/metadata/metadata_models.dart';
 
 import '../../core/settings/settings.dart';
+import '../../data/gateway/gateway_metadata.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
@@ -27,8 +29,22 @@ class MetadataSettingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final stats = ref.watch(metadataCacheStatsProvider);
-    final hasTmdb = settings.tmdbReadAccessToken.trim().isNotEmpty;
+    final webState = kIsWeb ? ref.watch(gatewayMetadataSettingsProvider) : null;
+    final webSettings = webState?.value;
+    final busy = saving || (kIsWeb && (webState?.isLoading ?? false));
+
+    final enabled = kIsWeb
+        ? (webSettings?.enabled ?? false)
+        : settings.metadataScrapingEnabled;
+    final sourceMode = kIsWeb
+        ? (webSettings?.sourceMode ?? 'auto')
+        : settings.metadataSourceMode;
+    final hasTmdb = kIsWeb
+        ? (webSettings?.hasTmdbToken ?? false)
+        : settings.tmdbReadAccessToken.trim().isNotEmpty;
+    final stats = kIsWeb
+        ? (webSettings?.stats ?? MetadataCacheStats.empty)
+        : ref.watch(metadataCacheStatsProvider);
 
     String sourceLabel(String mode) => switch (mode) {
       'bangumi' => l.metadataSourceBangumi,
@@ -52,22 +68,34 @@ class MetadataSettingsSection extends ConsumerWidget {
             key: const ValueKey('metadata-scraping-enable-switch'),
             label: Text(l.metadataScrapingEnable),
             description: Text(l.metadataScrapingEnableHelp),
-            enabled: !saving,
-            value: settings.metadataScrapingEnabled,
-            onChange: (value) =>
-                onUpdate((s) => s.copyWith(metadataScrapingEnabled: value)),
+            enabled: !busy,
+            value: enabled,
+            onChange: (value) async {
+              if (kIsWeb) {
+                await ref
+                    .read(gatewayMetadataSettingsProvider.notifier)
+                    .updateSettings(enabled: value);
+              } else {
+                await onUpdate((s) => s.copyWith(metadataScrapingEnabled: value));
+              }
+            },
           ),
           const Divider(height: 24),
           FSelect<String>.rich(
             key: const ValueKey('metadata-source-mode-select'),
             label: Text(l.metadataSourceMode),
-            enabled: !saving,
+            enabled: !busy,
             format: sourceLabel,
             control: .lifted(
-              value: settings.metadataSourceMode,
-              onChange: (value) {
-                if (value != null && value != settings.metadataSourceMode) {
-                  onUpdate((s) => s.copyWith(metadataSourceMode: value));
+              value: sourceMode,
+              onChange: (value) async {
+                if (value == null || value == sourceMode) return;
+                if (kIsWeb) {
+                  await ref
+                      .read(gatewayMetadataSettingsProvider.notifier)
+                      .updateSettings(sourceMode: value);
+                } else {
+                  await onUpdate((s) => s.copyWith(metadataSourceMode: value));
                 }
               },
             ),
@@ -99,48 +127,65 @@ class MetadataSettingsSection extends ConsumerWidget {
                 size: .sm,
                 variant: .outline,
                 mainAxisSize: MainAxisSize.min,
-                onPress: saving
+                onPress: busy
                     ? null
-                    : () => _showTokensDialog(context, settings),
+                    : () => _showTokensDialog(
+                        context,
+                        ref,
+                        kIsWeb
+                            ? settings.copyWith(
+                                tmdbReadAccessToken: '',
+                                bangumiAccessToken: '',
+                                tmdbApiBaseUrl:
+                                    webSettings?.tmdbApiBaseUrl ?? '',
+                                tmdbImageBaseUrl:
+                                    webSettings?.tmdbImageBaseUrl ?? '',
+                              )
+                            : settings,
+                      ),
                 child: Text(l.metadataTmdbToken),
               ),
             ],
           ),
-          if (!kIsWeb) ...[
-            const Divider(height: 24),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l.metadataCacheSummary(stats.entities, stats.bindings),
-                  style: context.theme.typography.body.sm.copyWith(
-                    color: context.theme.colors.mutedForeground,
-                  ),
+          const Divider(height: 24),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l.metadataCacheSummary(stats.entities, stats.bindings),
+                style: context.theme.typography.body.sm.copyWith(
+                  color: context.theme.colors.mutedForeground,
                 ),
-                FButton(
-                  key: const ValueKey('metadata-clear-cache-button'),
-                  builder: responsiveButtonContent,
-                  size: .sm,
-                  variant: .outline,
-                  mainAxisSize: MainAxisSize.min,
-                  onPress: stats.totalRecords == 0
-                      ? null
-                      : () async {
+              ),
+              FButton(
+                key: const ValueKey('metadata-clear-cache-button'),
+                builder: responsiveButtonContent,
+                size: .sm,
+                variant: .outline,
+                mainAxisSize: MainAxisSize.min,
+                onPress: busy || stats.totalRecords == 0
+                    ? null
+                    : () async {
+                        if (kIsWeb) {
+                          await ref
+                              .read(gatewayMetadataSettingsProvider.notifier)
+                              .clearCache();
+                        } else {
                           final store = ref.read(metadataStoreProvider);
                           if (store == null) return;
                           store.clearAll();
-                          ref
-                              .read(metadataCacheRevisionProvider.notifier)
-                              .bump();
-                        },
-                  child: Text(l.metadataClearCache),
-                ),
-              ],
-            ),
-          ],
+                        }
+                        ref
+                            .read(metadataCacheRevisionProvider.notifier)
+                            .bump();
+                      },
+                child: Text(l.metadataClearCache),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -148,6 +193,7 @@ class MetadataSettingsSection extends ConsumerWidget {
 
   Future<void> _showTokensDialog(
     BuildContext context,
+    WidgetRef ref,
     AppSettings current,
   ) async {
     final result = await showFDialog<
@@ -168,6 +214,21 @@ class MetadataSettingsSection extends ConsumerWidget {
       ),
     );
     if (result == null) return;
+    if (kIsWeb) {
+      await ref
+          .read(gatewayMetadataSettingsProvider.notifier)
+          .updateSettings(
+            tmdbReadAccessToken: result.tmdbToken.isEmpty
+                ? null
+                : result.tmdbToken,
+            tmdbApiBaseUrl: result.tmdbApiBaseUrl,
+            tmdbImageBaseUrl: result.tmdbImageBaseUrl,
+            bangumiAccessToken: result.bangumiToken.isEmpty
+                ? null
+                : result.bangumiToken,
+          );
+      return;
+    }
     await onUpdate(
       (s) => s.copyWith(
         tmdbReadAccessToken: result.tmdbToken,

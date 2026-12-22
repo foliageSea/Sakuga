@@ -12,6 +12,7 @@ import '../core/http/api_error.dart';
 import '../core/logging.dart' show backendApiLoggerName;
 import '../core/security/security.dart';
 import '../features/media/resources.dart';
+import '../features/metadata/metadata_service.dart';
 import '../features/playback/playback.dart';
 import '../features/playback/progress_store.dart';
 import '../features/servers/server_directory.dart';
@@ -27,12 +28,15 @@ class Gateway {
     this._progress,
     this._resources,
     this._playback,
+    this._metadata,
   );
 
   static Future<Gateway> open({
     required SiteAuth auth,
     required EncryptedStore store,
     required OutboundPolicy policy,
+    String? metadataDatabasePath,
+    MetadataService? metadataService,
     Duration playbackTtl = const Duration(minutes: 30),
     Duration sweepInterval = const Duration(minutes: 1),
     DateTime Function()? clock,
@@ -40,8 +44,23 @@ class Gateway {
     if (playbackTtl <= Duration.zero || sweepInterval <= Duration.zero) {
       throw ArgumentError('Playback timeouts must be positive');
     }
-    final resources = ResourceService(policy: policy);
-    final directory = await ServerDirectory.open(store, policy, resources);
+    final metadata =
+        metadataService ??
+        await MetadataService.open(
+          encryptedStore: store,
+          databasePath: metadataDatabasePath,
+        );
+    final resources = ResourceService(
+      policy: policy,
+      metadataImagePolicy: metadata.imagePolicyFor,
+    );
+    final directory = await ServerDirectory.open(
+      store,
+      policy,
+      resources,
+      metadataStore: metadata.store,
+      metadataLanguage: () => metadata.config.language,
+    );
     final progress = ProgressStore(store);
     final playback = PlaybackManager(
       directory: directory,
@@ -52,7 +71,7 @@ class Gateway {
       sweepInterval: sweepInterval,
       now: clock ?? DateTime.now,
     );
-    return Gateway._(auth, directory, progress, resources, playback);
+    return Gateway._(auth, directory, progress, resources, playback, metadata);
   }
 
   final SiteAuth _auth;
@@ -60,6 +79,7 @@ class Gateway {
   final ProgressStore _progress;
   final ResourceService _resources;
   final PlaybackManager _playback;
+  final MetadataService _metadata;
   final _requests = <Future<void>>{};
   bool _closed = false;
 
@@ -214,8 +234,57 @@ class Gateway {
           invalidate: _playback.revokeServer,
         );
         return _restResponse(204);
+      case ['metadata', 'settings'] when method == 'GET':
+        return _restResponse(200, _metadata.publicSettings());
+      case ['metadata', 'settings'] when method == 'PUT':
+        final body = await _readRestJson(shelfRequest);
+        checkOwner();
+        final updated = await _metadata.updateSettings(body);
+        return _restResponse(200, updated);
+      case ['metadata', 'cache'] when method == 'DELETE':
+        checkOwner();
+        final preserveManual = query.boolean('preserveManual') ?? false;
+        _metadata.clearCache(preserveManual: preserveManual);
+        return _restResponse(204);
       case ['servers', final id, ...final subpath] when subpath.isNotEmpty:
         final server = _directory.server(identifier(id));
+        if (subpath case ['metadata', 'search'] when method == 'POST') {
+          if (server.profile.type != MediaServerType.webdav) {
+            throw ApiError.unsupported;
+          }
+          final body = await _readRestJson(shelfRequest);
+          checkOwner();
+          final results = await _metadata.search(
+            server.id,
+            body,
+            registerPreviewImage: (url) => _resources.registerExternalImage(
+              owner: owner,
+              url: url,
+              scopeId: server.id,
+            ),
+          );
+          checkOwner();
+          return _restResponse(200, results);
+        }
+        if (subpath case ['metadata', 'binding'] when method == 'PUT') {
+          if (server.profile.type != MediaServerType.webdav) {
+            throw ApiError.unsupported;
+          }
+          final body = await _readRestJson(shelfRequest);
+          checkOwner();
+          await _metadata.setManualBinding(server.id, body);
+          return _restResponse(204);
+        }
+        if (subpath case ['metadata', 'binding'] when method == 'DELETE') {
+          if (server.profile.type != MediaServerType.webdav) {
+            throw ApiError.unsupported;
+          }
+          final rawPath = query.string('path');
+          if (rawPath == null || rawPath.isEmpty) throw ApiError.invalid;
+          checkOwner();
+          _metadata.clearBinding(server.id, rawPath);
+          return _restResponse(204);
+        }
         if (subpath case ['items', final itemId, 'playback']
             when method == 'POST') {
           final body = await _readRestJson(shelfRequest);
@@ -370,6 +439,9 @@ class Gateway {
             ? <String, ProgressEntry>{}
             : await _progress.entries(server);
         fence();
+        if (server.profile.type == MediaServerType.webdav) {
+          _metadata.enqueueWebDavItems(server.id, page.items);
+        }
         return _restResponse(
           200,
           GatewayCodec.encodePage(
@@ -390,6 +462,13 @@ class Gateway {
         final item = await client.item(user, id);
         final pending = await _progress.entry(server, id);
         fence();
+        if (server.profile.type == MediaServerType.webdav) {
+          _metadata.enqueueWebDavItems(
+            server.id,
+            [item],
+            fetchEpisodes: item.type == MediaType.series,
+          );
+        }
         return _restResponse(
           200,
           encode(pending?.apply(item) ?? item, banner: true),
@@ -494,6 +573,7 @@ class Gateway {
     await Future.wait(_requests.toList());
     await _playback.close();
     await _directory.close();
+    _metadata.close();
   }
 }
 

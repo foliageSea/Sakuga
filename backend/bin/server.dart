@@ -82,7 +82,12 @@ Future<void> main(List<String> args) async {
       keyFile: keyFile,
     );
     stage = _StartupStage.gateway;
-    gateway = await Gateway.open(auth: auth, store: store, policy: policy);
+    gateway = await Gateway.open(
+      auth: auth,
+      store: store,
+      policy: policy,
+      metadataDatabasePath: '$dataDir/metadata.sqlite3',
+    );
     stage = _StartupStage.bind;
     server = await HttpServer.bind(host, port);
     server

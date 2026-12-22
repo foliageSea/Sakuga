@@ -13,6 +13,7 @@ import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/media_server_client.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/media_server/server_probe.dart';
+import 'package:sakuga_media/data/metadata/metadata_store.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_auth.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_client.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_transport.dart';
@@ -84,19 +85,31 @@ class AdapterScope {
 }
 
 class ServerDirectory {
-  ServerDirectory._(this._store, this._policy, this._resources, this._servers);
+  ServerDirectory._(
+    this._store,
+    this._policy,
+    this._resources,
+    this._servers, {
+    MetadataStore? metadataStore,
+    String Function()? metadataLanguage,
+  }) : _metadataStore = metadataStore,
+       _metadataLanguage = metadataLanguage;
 
   static Future<ServerDirectory> open(
     EncryptedStore store,
     OutboundPolicy policy,
-    ResourceService resources,
-  ) async {
+    ResourceService resources, {
+    MetadataStore? metadataStore,
+    String Function()? metadataLanguage,
+  }) async {
     final saved = await store.loadAll('servers');
     final directory = ServerDirectory._(
       store,
       policy,
       resources,
       saved.map((id, value) => MapEntry(id, BoundServer.fromStorage(value))),
+      metadataStore: metadataStore,
+      metadataLanguage: metadataLanguage,
     );
     if (policy.webAuthorizationEnabled) {
       final savedOrigins = await store.loadAll(_originsNamespace);
@@ -112,6 +125,8 @@ class ServerDirectory {
   final EncryptedStore _store;
   final OutboundPolicy _policy;
   final ResourceService _resources;
+  final MetadataStore? _metadataStore;
+  final String Function()? _metadataLanguage;
   final Map<String, BoundServer> _servers;
   final _browsers = <String, AdapterScope>{};
   static const _originsNamespace = 'authorizedOrigins';
@@ -200,6 +215,8 @@ class ServerDirectory {
         startPlayback: owner == null
             ? null
             : _resources.webDavStarter(owner: owner, profile: profile),
+        metadataStore: _metadataStore,
+        metadataLanguage: _metadataLanguage?.call() ?? 'zh-CN',
       ),
     }, dio);
   }
