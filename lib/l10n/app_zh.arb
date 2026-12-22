@@ -518,7 +518,7 @@
   "metadataSourceBangumi": "Bangumi",
   "metadataSourceTmdb": "TMDB",
   "metadataConfigureSources": "令牌与反代",
-  "metadataTmdbToken": "TMDB Read Access Token（选填）",
+  "metadataTmdbToken": "TMDB API Key / Token（选填）",
   "metadataTmdbTokenPlaceholder": "留空仅使用 Bangumi",
   "metadataTmdbApiBaseUrl": "TMDB API 反代地址（选填）",
   "metadataTmdbImageBaseUrl": "TMDB 图片反代地址（选填）",

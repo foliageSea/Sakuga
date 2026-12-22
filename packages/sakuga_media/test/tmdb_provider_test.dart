@@ -145,7 +145,7 @@ void main() {
         });
 
       final provider = TmdbProvider(
-        readAccessToken: 'tmdb-secret-token',
+        readAccessToken: 'eyJhbGci.payload.signature',
         dio: dio,
         apiBaseUrl: 'https://tmdb-proxy.example/3',
         imageBaseUrl: 'https://tmdb-img.example/t/p',
@@ -156,7 +156,7 @@ void main() {
         kind: MetadataMediaKind.series,
         year: 2023,
       );
-      expect(seenAuth, 'Bearer tmdb-secret-token');
+      expect(seenAuth, 'Bearer eyJhbGci.payload.signature');
       expect(seenUris.first.host, 'tmdb-proxy.example');
       expect(hits, hasLength(1));
       expect(hits.first.externalId, 'tv:209867');
@@ -192,6 +192,52 @@ void main() {
         episodes.first.stillUrl,
         'https://tmdb-img.example/t/p/w780/ep1.jpg',
       );
+    });
+
+    test('supports 32-char v3 API key via query param, auto /3 suffix, and year-less fallback', () async {
+      final seenUris = <Uri>[];
+      String? seenAuth;
+      final dio = Dio()
+        ..httpClientAdapter = _StubAdapter((options) async {
+          seenUris.add(options.uri);
+          seenAuth = options.headers['Authorization']?.toString();
+          if (options.uri.queryParameters.containsKey('first_air_date_year')) {
+            return _json({'results': []});
+          }
+          return _json({
+            'results': [
+              {
+                'id': 85937,
+                'name': '鬼灭之刃',
+                'original_name': '鬼滅の刃',
+                'first_air_date': '2019-04-06',
+                'poster_path': '/knY.jpg',
+              },
+            ],
+          });
+        });
+
+      final provider = TmdbProvider(
+        readAccessToken: '0123456789abcdef0123456789abcdef',
+        dio: dio,
+        apiBaseUrl: 'https://tmdb-mirror.example',
+      );
+
+      final hits = await provider.search(
+        '鬼灭之刃',
+        kind: MetadataMediaKind.series,
+        year: 2021,
+      );
+      expect(seenAuth, isNull);
+      expect(seenUris, hasLength(2));
+      expect(seenUris.first.path, '/3/search/tv');
+      expect(
+        seenUris.first.queryParameters['api_key'],
+        '0123456789abcdef0123456789abcdef',
+      );
+      expect(seenUris.last.queryParameters.containsKey('first_air_date_year'), isFalse);
+      expect(hits, hasLength(1));
+      expect(hits.first.externalId, 'tv:85937');
     });
   });
 

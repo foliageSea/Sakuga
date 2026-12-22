@@ -1603,7 +1603,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataConfigureSources => 'Tokens & proxy';
 
   @override
-  String get metadataTmdbToken => 'TMDB Read Access Token (optional)';
+  String get metadataTmdbToken => 'TMDB API Key / Token (optional)';
 
   @override
   String get metadataTmdbTokenPlaceholder => 'Leave blank to use Bangumi only';

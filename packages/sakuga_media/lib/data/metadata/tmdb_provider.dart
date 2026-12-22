@@ -38,9 +38,14 @@ class TmdbProvider implements MetadataProvider {
     final trimmed = apiBaseUrl.trim().isEmpty
         ? MetadataConfig.defaultTmdbApiBaseUrl
         : apiBaseUrl.trim();
-    return trimmed.endsWith('/')
+    final noSlash = trimmed.endsWith('/')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;
+    final uri = Uri.tryParse(noSlash);
+    if (uri != null && (uri.path.isEmpty || uri.path == '/')) {
+      return '$noSlash/3';
+    }
+    return noSlash;
   }
 
   String get _imageBase {
@@ -52,9 +57,19 @@ class TmdbProvider implements MetadataProvider {
         : trimmed;
   }
 
+  /// v4 Read Access Tokens are JWTs containing `.`; v3 API Keys are 32-char
+  /// hex strings passed via `api_key` query parameter.
+  bool get _isV4BearerToken => readAccessToken.trim().contains('.');
+
   Map<String, String> get _headers => {
-    'Authorization': 'Bearer ${readAccessToken.trim()}',
+    if (_isV4BearerToken) 'Authorization': 'Bearer ${readAccessToken.trim()}',
     'Accept': 'application/json',
+  };
+
+  Map<String, Object> _withAuthQuery(Map<String, Object> params) => {
+    if (!_isV4BearerToken && readAccessToken.trim().isNotEmpty)
+      'api_key': readAccessToken.trim(),
+    ...params,
   };
 
   String? _imageUrl(String? path, String size) {
@@ -90,57 +105,68 @@ class TmdbProvider implements MetadataProvider {
 
     final isTv = kind == MetadataMediaKind.series;
     final endpoint = isTv ? '/search/tv' : '/search/movie';
-    final params = <String, Object>{
-      'query': trimmed,
-      'language': language,
-      'include_adult': false,
-      if (year != null && year >= 1900 && year <= 2035)
-        (isTv ? 'first_air_date_year' : 'year'): year,
-    };
+    final hasValidYear = year != null && year >= 1900 && year <= 2035;
 
-    final response = await _dio.get<dynamic>(
-      '$_apiBase$endpoint',
-      queryParameters: params,
-      options: Options(headers: _headers),
-    );
-    final body = response.data;
-    if (body is! Map) return const [];
-    final results = body['results'];
-    if (results is! List) return const [];
+    Future<List<MetadataSearchCandidate>> runQuery(bool includeYear) async {
+      final params = _withAuthQuery({
+        'query': trimmed,
+        'language': language,
+        'include_adult': false,
+        if (includeYear && hasValidYear)
+          (isTv ? 'first_air_date_year' : 'year'): year,
+      });
+      final response = await _dio.get<dynamic>(
+        '$_apiBase$endpoint',
+        queryParameters: params,
+        options: Options(headers: _headers),
+      );
+      final body = response.data;
+      if (body is! Map) return const [];
+      final results = body['results'];
+      if (results is! List) return const [];
 
-    final candidates = <MetadataSearchCandidate>[];
-    for (final raw in results.take(limit.clamp(1, 20))) {
-      if (raw is! Map) continue;
-      final id = raw['id']?.toString();
-      if (id == null || id.isEmpty) continue;
-      final title = _nonEmpty(
-        (isTv ? raw['name'] : raw['title'])?.toString(),
-      );
-      if (title == null) continue;
-      final original = _nonEmpty(
-        (isTv ? raw['original_name'] : raw['original_title'])?.toString(),
-      );
-      final dateStr = (isTv ? raw['first_air_date'] : raw['release_date'])
-          ?.toString();
-      final rawVote = raw['vote_average'];
-      final rating = rawVote is num && rawVote > 0 ? rawVote.toDouble() : null;
+      final candidates = <MetadataSearchCandidate>[];
+      for (final raw in results.take(limit.clamp(1, 20))) {
+        if (raw is! Map) continue;
+        final id = raw['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final title = _nonEmpty(
+          (isTv ? raw['name'] : raw['title'])?.toString(),
+        );
+        if (title == null) continue;
+        final original = _nonEmpty(
+          (isTv ? raw['original_name'] : raw['original_title'])?.toString(),
+        );
+        final dateStr = (isTv ? raw['first_air_date'] : raw['release_date'])
+            ?.toString();
+        final rawVote = raw['vote_average'];
+        final rating = rawVote is num && rawVote > 0
+            ? rawVote.toDouble()
+            : null;
 
-      candidates.add(
-        MetadataSearchCandidate(
-          provider: MetadataProviderKind.tmdb,
-          externalId: '${isTv ? 'tv' : 'movie'}:$id',
-          mediaKind: isTv ? MetadataMediaKind.series : MetadataMediaKind.movie,
-          title: title,
-          originalTitle: original != title ? original : null,
-          year: _extractYear(dateStr),
-          posterUrl: _imageUrl(raw['poster_path']?.toString(), 'w500'),
-          backdropUrl: _imageUrl(raw['backdrop_path']?.toString(), 'w1280'),
-          overview: _nonEmpty(raw['overview']?.toString()),
-          rating: rating,
-        ),
-      );
+        candidates.add(
+          MetadataSearchCandidate(
+            provider: MetadataProviderKind.tmdb,
+            externalId: '${isTv ? 'tv' : 'movie'}:$id',
+            mediaKind: isTv ? MetadataMediaKind.series : MetadataMediaKind.movie,
+            title: title,
+            originalTitle: original != title ? original : null,
+            year: _extractYear(dateStr),
+            posterUrl: _imageUrl(raw['poster_path']?.toString(), 'w500'),
+            backdropUrl: _imageUrl(raw['backdrop_path']?.toString(), 'w1280'),
+            overview: _nonEmpty(raw['overview']?.toString()),
+            rating: rating,
+          ),
+        );
+      }
+      return candidates;
     }
-    return candidates;
+
+    final initial = await runQuery(true);
+    if (initial.isNotEmpty || !hasValidYear) return initial;
+    // Season folders or regional releases often carry a different year from
+    // TMDB's first_air_date; retry without the year filter on empty results.
+    return runQuery(false);
   }
 
   @override
@@ -158,11 +184,11 @@ class TmdbProvider implements MetadataProvider {
     final langPrefix = language.split('-').first.toLowerCase();
     final response = await _dio.get<dynamic>(
       '$_apiBase$endpoint',
-      queryParameters: {
+      queryParameters: _withAuthQuery({
         'language': language,
         'append_to_response': 'credits,images',
         'include_image_language': '$langPrefix,zh,en,ja,null',
-      },
+      }),
       options: Options(headers: _headers),
     );
     final body = response.data;
@@ -276,9 +302,9 @@ class TmdbProvider implements MetadataProvider {
         : '/movie/${parsed.rawId}/images';
     final response = await _dio.get<dynamic>(
       '$_apiBase$endpoint',
-      queryParameters: {
+      queryParameters: _withAuthQuery({
         'include_image_language': '$langPrefix,zh,en,ja,null',
-      },
+      }),
       options: Options(headers: _headers),
     );
     return _pickBestLogoUrl(response.data, preferredLanguage: langPrefix);
@@ -341,7 +367,7 @@ class TmdbProvider implements MetadataProvider {
     final season = seasonNumber ?? 1;
     final response = await _dio.get<dynamic>(
       '$_apiBase/tv/${parsed.rawId}/season/$season',
-      queryParameters: {'language': language},
+      queryParameters: _withAuthQuery({'language': language}),
       options: Options(headers: _headers),
     );
     final body = response.data;

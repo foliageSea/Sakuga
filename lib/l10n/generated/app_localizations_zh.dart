@@ -1545,7 +1545,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get metadataConfigureSources => '令牌与反代';
 
   @override
-  String get metadataTmdbToken => 'TMDB Read Access Token（选填）';
+  String get metadataTmdbToken => 'TMDB API Key / Token（选填）';
 
   @override
   String get metadataTmdbTokenPlaceholder => '留空仅使用 Bangumi';

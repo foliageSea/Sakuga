@@ -464,30 +464,38 @@ class MetadataEnricher {
     final provider = tmdb;
     if (provider == null) return (backdropUrl: null, logoUrl: null);
     try {
-      final query = entity.originalTitle ?? entity.title;
-      final candidates = await _searchRateLimited(
-        provider,
-        query,
-        kind: mediaKind,
-        year: entity.year ?? parsed.year,
-        limit: 5,
-      );
+      final queries = <String>[
+        if (entity.originalTitle != null && entity.originalTitle!.isNotEmpty)
+          entity.originalTitle!,
+        if (entity.title.isNotEmpty && entity.title != entity.originalTitle)
+          entity.title,
+      ];
       MetadataSearchCandidate? best;
-      final ref = ParsedMediaName(
-        cleanTitle: query,
-        rawName: query,
-        year: entity.year ?? parsed.year,
-        animeScore: 1,
-      );
-      for (final c in candidates) {
-        final scored = c.withScore(
-          scoreMetadataCandidate(
-            parsed: ref,
-            candidate: c,
-            targetKind: mediaKind,
-          ),
+      for (final query in queries) {
+        final candidates = await _searchRateLimited(
+          provider,
+          query,
+          kind: mediaKind,
+          year: entity.year ?? parsed.year,
+          limit: 5,
         );
-        if (best == null || scored.score > best.score) best = scored;
+        final ref = ParsedMediaName(
+          cleanTitle: query,
+          rawName: query,
+          year: entity.year ?? parsed.year,
+          animeScore: 1,
+        );
+        for (final c in candidates) {
+          final scored = c.withScore(
+            scoreMetadataCandidate(
+              parsed: ref,
+              candidate: c,
+              targetKind: mediaKind,
+            ),
+          );
+          if (best == null || scored.score > best.score) best = scored;
+        }
+        if (best != null && best.score >= 0.65) break;
       }
       if (best != null && best.score >= 0.65) {
         String? logoUrl;

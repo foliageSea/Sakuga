@@ -536,7 +536,7 @@
   "metadataSourceBangumi": "Bangumi",
   "metadataSourceTmdb": "TMDB",
   "metadataConfigureSources": "Tokens & proxy",
-  "metadataTmdbToken": "TMDB Read Access Token (optional)",
+  "metadataTmdbToken": "TMDB API Key / Token (optional)",
   "metadataTmdbTokenPlaceholder": "Leave blank to use Bangumi only",
   "metadataTmdbApiBaseUrl": "TMDB API proxy URL (optional)",
   "metadataTmdbImageBaseUrl": "TMDB image proxy URL (optional)",

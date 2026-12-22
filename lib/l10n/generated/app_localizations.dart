@@ -3041,7 +3041,7 @@ abstract class AppLocalizations {
   /// No description provided for @metadataTmdbToken.
   ///
   /// In en, this message translates to:
-  /// **'TMDB Read Access Token (optional)'**
+  /// **'TMDB API Key / Token (optional)'**
   String get metadataTmdbToken;
 
   /// No description provided for @metadataTmdbTokenPlaceholder.
