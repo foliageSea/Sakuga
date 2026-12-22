@@ -52,19 +52,22 @@ class MediaTitleArt extends StatelessWidget {
     final theme = context.theme;
     final mobile = isMobileLayout(context);
     final alignment = center ? Alignment.bottomCenter : Alignment.bottomLeft;
+    final baseStyle = mobile
+        ? theme.typography.display.xl2
+        : theme.typography.display.xl4;
     final title = Text(
       detailItemTitle(context, item),
       key: ValueKey('$keyPrefix-banner-title'),
       textAlign: center ? TextAlign.center : TextAlign.start,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style:
-          (mobile ? theme.typography.display.sm : theme.typography.display.xl)
-              .copyWith(
-                color: onDark
-                    ? const Color(0xFFFFFFFF)
-                    : theme.colors.foreground,
-              ),
+      style: baseStyle.copyWith(
+        fontSize: mobile ? 26 : 36,
+        fontWeight: FontWeight.w700,
+        height: 1.15,
+        letterSpacing: mobile ? -0.2 : -0.4,
+        color: onDark ? const Color(0xFFFFFFFF) : theme.colors.foreground,
+      ),
     );
     final logo = item.logo ?? fallbackItem?.logo;
     if (center && logo == null) {
