@@ -7,6 +7,8 @@ import '../media_server/media_models.dart';
 import '../media_server/media_server_client.dart';
 import '../media_server/playback_models.dart';
 import '../media_server/server_profile.dart';
+import '../search/pinyin_matcher.dart';
+import '../search/pinyin_title_index.dart';
 import 'media_browser_mapper.dart';
 import 'media_browser_playback_session.dart';
 
@@ -866,12 +868,43 @@ abstract class MediaBrowserClient implements MediaServerClient {
     return _parseItems(response.data);
   }
 
-  /// Server-side search across movies, series and videos.
+  final _pinyinIndex = PinyinTitleIndex();
+
+  /// Server-side search across movies, series and videos, augmented with
+  /// local Pinyin index matching for Latin-letter queries.
   @override
   Future<List<MediaItem>> search(
     String userId,
     String term, {
     int limit = 60,
+  }) async {
+    final trimmed = term.trim();
+    if (trimmed.isEmpty || limit <= 0) return const [];
+    if (!PinyinMatcher.isPinyinQuery(trimmed)) {
+      return _serverSearch(userId, trimmed, limit: limit);
+    }
+    final results = await Future.wait([
+      _serverSearch(userId, trimmed, limit: limit),
+      _pinyinIndex
+          .search(
+            userId,
+            trimmed,
+            limit: limit,
+            loader: () => _loadPinyinIndexItems(userId),
+          )
+          .catchError((_) => const <MediaItem>[]),
+    ]);
+    return mergeSearchResults(
+      primary: results[0],
+      secondary: results[1],
+      limit: limit,
+    );
+  }
+
+  Future<List<MediaItem>> _serverSearch(
+    String userId,
+    String term, {
+    required int limit,
   }) async {
     final response = await _dio.get<Map<String, dynamic>>(
       emby ? '/Users/$userId/Items' : '/Items',
@@ -889,6 +922,38 @@ abstract class MediaBrowserClient implements MediaServerClient {
       },
     );
     return _parseItems(response.data);
+  }
+
+  Future<List<MediaItem>> _loadPinyinIndexItems(String userId) async {
+    const pageSize = 1000;
+    final all = <MediaItem>[];
+    var startIndex = 0;
+    while (all.length < _pinyinIndex.maxItems) {
+      final response = await _dio.get<Map<String, dynamic>>(
+        emby ? '/Users/$userId/Items' : '/Items',
+        queryParameters: {
+          'userId': userId,
+          'recursive': true,
+          'includeItemTypes': 'Movie,Series,Video',
+          'sortBy': 'SortName',
+          'sortOrder': 'Ascending',
+          'fields': _itemFields,
+          'enableImageTypes': _itemImageTypes,
+          'imageTypeLimit': 1,
+          'startIndex': startIndex,
+          'limit': pageSize,
+        },
+      );
+      final page = _parseItemsPage(response.data);
+      if (page.items.isEmpty) break;
+      all.addAll(page.items);
+      startIndex += page.items.length;
+      if (startIndex >= (page.totalRecordCount ?? 0) ||
+          page.items.length < pageSize) {
+        break;
+      }
+    }
+    return all;
   }
 
   List<MediaLibrary> _parseViews(Map<String, dynamic>? data) {

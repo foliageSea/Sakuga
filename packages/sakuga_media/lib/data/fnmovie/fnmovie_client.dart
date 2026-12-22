@@ -8,6 +8,8 @@ import '../media_server/media_server_client.dart';
 import '../media_server/playback_models.dart';
 import '../media_server/playback_resource.dart';
 import '../media_server/server_profile.dart';
+import '../search/pinyin_matcher.dart';
+import '../search/pinyin_title_index.dart';
 import 'fnmovie_api.dart';
 import 'fnmovie_mapper.dart';
 import 'fnmovie_playback_proxy.dart';
@@ -331,6 +333,8 @@ class FnMovieClient implements MediaServerClient {
     return episodes;
   }
 
+  final _pinyinIndex = PinyinTitleIndex();
+
   @override
   Future<List<MediaItem>> search(
     String userId,
@@ -338,12 +342,67 @@ class FnMovieClient implements MediaServerClient {
     int limit = 60,
   }) async {
     _check(userId);
-    if (term.trim().isEmpty || limit <= 0) return const [];
-    final data = await _api.get('search/list', query: {'q': term.trim()});
+    final trimmed = term.trim();
+    if (trimmed.isEmpty || limit <= 0) return const [];
+    if (!PinyinMatcher.isPinyinQuery(trimmed)) {
+      return _serverSearch(trimmed, limit: limit);
+    }
+    final results = await Future.wait([
+      _serverSearch(trimmed, limit: limit),
+      _pinyinIndex
+          .search(
+            userId,
+            trimmed,
+            limit: limit,
+            loader: () => _loadPinyinIndexItems(userId),
+          )
+          .catchError((_) => const <MediaItem>[]),
+    ]);
+    return mergeSearchResults(
+      primary: results[0],
+      secondary: results[1],
+      limit: limit,
+    );
+  }
+
+  Future<List<MediaItem>> _serverSearch(
+    String term, {
+    required int limit,
+  }) async {
+    final data = await _api.get('search/list', query: {'q': term});
     return _parse(fnRows(data))
         .where((item) => item.type != MediaType.season)
         .take(limit)
         .toList();
+  }
+
+  Future<List<MediaItem>> _loadPinyinIndexItems(String userId) async {
+    const pageSize = 200;
+    final all = <MediaItem>[];
+    final libraries = await views(userId);
+    for (final library in libraries) {
+      var startIndex = 0;
+      while (all.length < _pinyinIndex.maxItems) {
+        final page = await items(
+          userId,
+          library.id,
+          startIndex: startIndex,
+          limit: pageSize,
+        );
+        if (page.items.isEmpty) break;
+        all.addAll(page.items);
+        if (page.hasMore == false) break;
+        final next = page.nextStartIndex ?? (startIndex + page.items.length);
+        if (next <= startIndex) break;
+        startIndex = next;
+        final total = page.totalRecordCount;
+        if (total != null && startIndex >= total && page.hasMore != true) {
+          break;
+        }
+      }
+      if (all.length >= _pinyinIndex.maxItems) break;
+    }
+    return all;
   }
 
   @override

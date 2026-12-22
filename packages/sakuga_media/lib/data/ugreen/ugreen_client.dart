@@ -10,6 +10,8 @@ import '../media_server/media_server_client.dart';
 import '../media_server/playback_models.dart';
 import '../media_server/playback_resource.dart';
 import '../media_server/server_profile.dart';
+import '../search/pinyin_matcher.dart';
+import '../search/pinyin_title_index.dart';
 import 'ugreen_auth.dart';
 import 'ugreen_playback_proxy.dart';
 import 'ugreen_transport.dart';
@@ -325,6 +327,8 @@ class UgreenClient implements MediaServerClient {
     return _parseItems([data]).single;
   }
 
+  final _pinyinIndex = PinyinTitleIndex();
+
   @override
   Future<List<MediaItem>> search(
     String userId,
@@ -334,6 +338,31 @@ class UgreenClient implements MediaServerClient {
     _check(userId);
     final name = term.trim();
     if (name.isEmpty || limit <= 0) return const [];
+    if (!PinyinMatcher.isPinyinQuery(name)) {
+      return _serverSearch(name, limit: limit);
+    }
+    final results = await Future.wait([
+      _serverSearch(name, limit: limit),
+      _pinyinIndex
+          .search(
+            userId,
+            name,
+            limit: limit,
+            loader: _loadPinyinIndexItems,
+          )
+          .catchError((_) => const <MediaItem>[]),
+    ]);
+    return mergeSearchResults(
+      primary: results[0],
+      secondary: results[1],
+      limit: limit,
+    );
+  }
+
+  Future<List<MediaItem>> _serverSearch(
+    String name, {
+    required int limit,
+  }) async {
     final data = await _request(
       '$_userPath/Items',
       query: {
@@ -345,6 +374,34 @@ class UgreenClient implements MediaServerClient {
       },
     );
     return _parseItems(_rows(data)).take(limit).toList();
+  }
+
+  Future<List<MediaItem>> _loadPinyinIndexItems() async {
+    const pageSize = 500;
+    final all = <MediaItem>[];
+    var startIndex = 0;
+    while (all.length < _pinyinIndex.maxItems) {
+      final data = await _request(
+        '$_userPath/Items',
+        query: {
+          'Recursive': true,
+          'IncludeItemTypes': 'Movie,Series,Video',
+          'StartIndex': startIndex,
+          'Limit': pageSize,
+          'Fields': _itemFields,
+        },
+      );
+      final parsed = _parseItems(_rows(data));
+      if (parsed.isEmpty) break;
+      all.addAll(parsed);
+      startIndex += parsed.length;
+      final total = (data['TotalRecordCount'] as num?)?.toInt();
+      if (parsed.length < pageSize ||
+          (total != null && startIndex >= total)) {
+        break;
+      }
+    }
+    return all;
   }
 
   @override
