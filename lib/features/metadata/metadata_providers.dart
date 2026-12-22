@@ -91,13 +91,31 @@ class MetadataCacheRevisionNotifier extends Notifier<int> {
   void bump() => state++;
 }
 
-final metadataCacheStatsProvider = Provider<MetadataCacheStats>((ref) {
-  ref.watch(metadataCacheRevisionProvider);
-  final store = ref.watch(metadataStoreProvider);
-  if (store == null) return MetadataCacheStats.empty;
-  try {
-    return store.stats();
-  } catch (_) {
-    return MetadataCacheStats.empty;
+final metadataCacheStatsProvider =
+    NotifierProvider<MetadataCacheStatsNotifier, MetadataCacheStats>(
+      MetadataCacheStatsNotifier.new,
+    );
+
+class MetadataCacheStatsNotifier extends Notifier<MetadataCacheStats> {
+  @override
+  MetadataCacheStats build() {
+    ref.watch(metadataCacheRevisionProvider);
+    final store = ref.watch(metadataStoreProvider);
+    final queue = ref.watch(metadataScrapeQueueProvider);
+    final sub = queue.statsChanged.listen((_) {
+      if (!ref.mounted) return;
+      state = _readStats(store);
+    });
+    ref.onDispose(sub.cancel);
+    return _readStats(store);
   }
-});
+
+  static MetadataCacheStats _readStats(MetadataStore? store) {
+    if (store == null) return MetadataCacheStats.empty;
+    try {
+      return store.stats();
+    } catch (_) {
+      return MetadataCacheStats.empty;
+    }
+  }
+}

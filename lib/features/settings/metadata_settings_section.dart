@@ -9,6 +9,7 @@ import '../../data/gateway/gateway_metadata.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import '../home/home_providers.dart';
 import '../metadata/metadata_providers.dart';
 
 class MetadataSettingsSection extends ConsumerWidget {
@@ -202,6 +203,7 @@ class MetadataSettingsSection extends ConsumerWidget {
                         ref
                             .read(metadataCacheRevisionProvider.notifier)
                             .bump();
+                        refreshHome(ref);
                       },
                 child: Text(l.metadataClearCache),
               ),

@@ -26,6 +26,7 @@ class MetadataScrapeQueue {
   final int maxConcurrent;
 
   final _updates = StreamController<MetadataUpdateEvent>.broadcast();
+  final _statsChanged = StreamController<void>.broadcast();
   final _pending = <_ScrapeTask>[];
   final _queuedKeys = <String>{};
   final _completedKeys = <String>{};
@@ -33,6 +34,7 @@ class MetadataScrapeQueue {
   bool _disposed = false;
 
   Stream<MetadataUpdateEvent> get updates => _updates.stream;
+  Stream<void> get statsChanged => _statsChanged.stream;
 
   /// Enqueues an enrichment task if metadata scraping is enabled.
   /// Returns immediately without blocking UI rendering.
@@ -115,11 +117,13 @@ class MetadataScrapeQueue {
       normalizedPath: norm,
       resolved: resolved,
     ));
+    if (!_statsChanged.isClosed) _statsChanged.add(null);
   }
 
   /// Resets in-memory deduplication state (e.g. after clearing cache).
   void resetCompleted() {
     _completedKeys.clear();
+    if (!_disposed && !_statsChanged.isClosed) _statsChanged.add(null);
   }
 
   void _pump() {
@@ -171,6 +175,9 @@ class MetadataScrapeQueue {
             .whenComplete(() {
               _active--;
               _queuedKeys.remove(task.key);
+              if (!_disposed && !_statsChanged.isClosed) {
+                _statsChanged.add(null);
+              }
               _pump();
             }),
       );
@@ -182,6 +189,7 @@ class MetadataScrapeQueue {
     _pending.clear();
     _queuedKeys.clear();
     _updates.close();
+    _statsChanged.close();
   }
 }
 
