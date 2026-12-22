@@ -7,7 +7,8 @@ enum WebDavMetadataMode { off, auto, bangumi, tmdb }
 extension MediaServerCapabilities on MediaServerType {
   bool get supportsPlaybackQuality =>
       this == MediaServerType.jellyfin || this == MediaServerType.emby;
-  bool get supportsManualPlayed => supportsPlaybackQuality;
+  bool get supportsRemotePlayed => supportsPlaybackQuality;
+  bool get supportsManualPlayed => true;
   bool get supportsLibraryOptions => supportsPlaybackQuality;
   bool get supportsLibraryGenreFilter =>
       supportsLibraryOptions || this == MediaServerType.ugreen;

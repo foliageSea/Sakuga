@@ -223,15 +223,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryWatched => '已观看';
 
   @override
-  String get markAsPlayed => '标为已播放';
+  String get markAsPlayed => '标为已看';
 
   @override
   String markAsPlayedConfirm(String name) {
-    return '确定将《$name》标记为已播放吗？';
+    return '确定将《$name》标为已看吗？';
   }
 
   @override
-  String get markAsUnplayed => '标为未播放';
+  String get markAsUnplayed => '标为未看';
+
+  @override
+  String markAsUnplayedConfirm(String name) {
+    return '确定将《$name》标为未看吗？';
+  }
+
+  @override
+  String get markUpToHerePlayed => '标记至本集已看';
+
+  @override
+  String markUpToHerePlayedConfirm(int count) {
+    return '确定将前 $count 集标为已看吗？';
+  }
 
   @override
   String libraryDuration(int count) {

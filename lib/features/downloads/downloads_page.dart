@@ -1503,9 +1503,7 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
             final ticks? when ticks > 0 => Duration(microseconds: ticks ~/ 10),
             _ => null,
           },
-          played:
-              progressEntries[ep.itemId]?.positionTicks == 0 &&
-              progressEntries[ep.itemId]?.lastPlayedAt != null,
+          played: progressEntries[ep.itemId]?.played ?? false,
           lastPlayedAt: progressEntries[ep.itemId]?.lastPlayedAt,
         ),
     ]);
@@ -2086,9 +2084,7 @@ class _OfflineEpisodeCardState extends ConsumerState<_OfflineEpisodeCard> {
     final progress = localTicks != null && runtimeTicks > 0
         ? (localTicks / runtimeTicks).clamp(0.0, 1.0)
         : null;
-    final played =
-        widget.savedProgress?.positionTicks == 0 &&
-        widget.savedProgress?.lastPlayedAt != null;
+    final played = widget.savedProgress?.played ?? false;
     final epNum = record.snapshot.indexNumber;
     final title = epNum != null
         ? l.episodeTitle(epNum, record.snapshot.name)

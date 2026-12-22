@@ -38,18 +38,35 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
     required String serverId,
     required String userId,
     required String itemId,
+  }) async =>
+      (await loadEntry(serverId: serverId, userId: userId, itemId: itemId))
+          ?.positionTicks;
+
+  @override
+  Future<SavedPlaybackProgress?> loadEntry({
+    required String serverId,
+    required String userId,
+    required String itemId,
   }) async {
     final db = await _readyDb();
     final rows = db.raw.select(
       '''
-      SELECT position_ticks
+      SELECT position_ticks, played, last_played_at
       FROM playback_progress
       WHERE server_id = ? AND user_id = ? AND item_id = ?;
       ''',
       [serverId, userId, itemId],
     );
     if (rows.isEmpty) return null;
-    return rows.first['position_ticks'] as int?;
+    final row = rows.first;
+    final micros = row['last_played_at'] as int;
+    return (
+      positionTicks: row['position_ticks'] as int,
+      played: (row['played'] as int) == 1,
+      lastPlayedAt: micros > 0
+          ? DateTime.fromMicrosecondsSinceEpoch(micros, isUtc: true)
+          : null,
+    );
   }
 
   @override
@@ -69,7 +86,7 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
     final db = await _readyDb();
     final rows = db.raw.select(
       '''
-      SELECT item_id, position_ticks, last_played_at
+      SELECT item_id, position_ticks, played, last_played_at
       FROM playback_progress
       WHERE server_id = ? AND user_id = ?;
       ''',
@@ -79,9 +96,11 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
     for (final row in rows) {
       final itemId = row['item_id'] as String;
       final ticks = row['position_ticks'] as int;
+      final played = (row['played'] as int) == 1;
       final micros = row['last_played_at'] as int;
       result[itemId] = (
         positionTicks: ticks,
+        played: played,
         lastPlayedAt: micros > 0
             ? DateTime.fromMicrosecondsSinceEpoch(micros, isUtc: true)
             : null,
@@ -96,12 +115,13 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
     required String userId,
     required String itemId,
     required int positionTicks,
-    bool played = false,
+    bool? played,
     bool pendingSync = false,
   }) async {
     final db = await _readyDb();
     final micros = DateTime.now().microsecondsSinceEpoch;
-    final playedInt = played ? 1 : 0;
+    final isPlayed = played ?? (positionTicks <= 0);
+    final playedInt = isPlayed ? 1 : 0;
     if (pendingSync) {
       db.raw.execute(
         '''
@@ -158,6 +178,49 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
         [serverId, userId, itemId, positionTicks, playedInt, micros],
       );
     }
+  }
+
+  @override
+  Future<void> setPlayedBatch({
+    required String serverId,
+    required String userId,
+    required Iterable<String> itemIds,
+    required bool played,
+  }) async {
+    final uniqueIds = itemIds.toSet();
+    if (uniqueIds.isEmpty) return;
+    final db = await _readyDb();
+    final micros = DateTime.now().microsecondsSinceEpoch;
+    final playedInt = played ? 1 : 0;
+    db.transaction((raw) {
+      for (final itemId in uniqueIds) {
+        raw.execute(
+          '''
+          INSERT INTO playback_progress (
+            server_id,
+            user_id,
+            item_id,
+            position_ticks,
+            played,
+            last_played_at,
+            pending_sync,
+            sync_position_ticks,
+            sync_played,
+            sync_updated_at
+          ) VALUES (?, ?, ?, 0, ?, ?, 0, NULL, NULL, NULL)
+          ON CONFLICT(server_id, user_id, item_id) DO UPDATE SET
+            position_ticks      = 0,
+            played              = excluded.played,
+            last_played_at      = excluded.last_played_at,
+            pending_sync        = 0,
+            sync_position_ticks = NULL,
+            sync_played         = NULL,
+            sync_updated_at     = NULL;
+          ''',
+          [serverId, userId, itemId, playedInt, micros],
+        );
+      }
+    });
   }
 
   @override

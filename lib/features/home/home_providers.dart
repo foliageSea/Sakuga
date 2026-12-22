@@ -20,7 +20,7 @@ final resumeItemsProvider = FutureProvider.autoDispose<List<MediaItem>>((
 ) async {
   final library = await ref.watch(libraryViewsProvider.future);
   final client = library.client;
-  if (kIsWeb || client.server.type.syncsPlaybackProgress) {
+  if (kIsWeb || client.server.type.supportsRemotePlayed) {
     return client.resume(library.userId);
   }
   const limit = 12;
@@ -33,18 +33,22 @@ final resumeItemsProvider = FutureProvider.autoDispose<List<MediaItem>>((
   try {
     remote = await client.resume(library.userId, limit: limit);
   } catch (_) {
-    if (!local.values.any((entry) => entry.positionTicks > 0)) rethrow;
+    if (!local.values.any((entry) => !entry.played && entry.positionTicks > 0)) {
+      rethrow;
+    }
     remote = const [];
   }
   final remoteById = {
     for (final item in remote)
-      if (local[item.id]?.positionTicks != 0) item.id: item,
+      if (local[item.id] == null ||
+          (!local[item.id]!.played && local[item.id]!.positionTicks > 0))
+        item.id: item,
   };
   final candidates =
       {
           ...remoteById.keys,
           for (final entry in local.entries)
-            if (entry.value.positionTicks > 0) entry.key,
+            if (!entry.value.played && entry.value.positionTicks > 0) entry.key,
         }.map((id) {
           final localDate = local[id]?.lastPlayedAt;
           final remoteDate = remoteById[id]?.lastPlayedAt;
@@ -80,9 +84,13 @@ final resumeItemsProvider = FutureProvider.autoDispose<List<MediaItem>>((
           return null;
         }
       }
-      final ticks = local[id]?.positionTicks ?? 0;
+      final entry = local[id];
+      final ticks = entry?.positionTicks ?? 0;
       return ticks > 0
-          ? item.withPlaybackPosition(Duration(microseconds: ticks ~/ 10))
+          ? item.withPlaybackPosition(
+              Duration(microseconds: ticks ~/ 10),
+              played: entry?.played,
+            )
           : item;
     }),
   );

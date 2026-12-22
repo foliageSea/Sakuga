@@ -56,7 +56,10 @@ void main() {
 
     Future<SavedPlaybackProgress> readEntry() async => (await repository
         .loadAllEntries(serverId: 'nas', userId: 'user'))['episode']!;
-    expect(await readEntry(), (positionTicks: 70000000, lastPlayedAt: null));
+    expect(
+      await readEntry(),
+      (positionTicks: 70000000, played: false, lastPlayedAt: null),
+    );
     expect(
       await repository.load(serverId: 'nas', userId: 'user', itemId: 'episode'),
       70000000,
@@ -176,4 +179,55 @@ void main() {
     expect(overlaid[1].progressFraction, isNull);
     expect(overlaid[1].played, isTrue);
   });
+
+  test(
+    'setPlayedBatch persists explicit played and unplayed overrides',
+    () async {
+      final repository = PreferencesPlaybackProgressRepository(
+        SharedPreferencesAsync(),
+      );
+      await repository.setPlayedBatch(
+        serverId: 'webdav-1',
+        userId: 'user-1',
+        itemIds: const ['ep-1', 'ep-2'],
+        played: true,
+      );
+      final markedPlayed = await repository.overlayItems(
+        const [
+          MediaItem(
+            id: 'ep-1',
+            name: 'Ep 1',
+            type: MediaType.episode,
+            runtime: Duration(seconds: 60),
+            playbackPosition: Duration(seconds: 30),
+          ),
+          MediaItem(id: 'ep-2', name: 'Ep 2', type: MediaType.episode),
+        ],
+        serverId: 'webdav-1',
+        userId: 'user-1',
+      );
+      expect(markedPlayed[0].played, isTrue);
+      expect(markedPlayed[0].playbackPosition, Duration.zero);
+      expect(markedPlayed[1].played, isTrue);
+
+      await repository.setPlayedBatch(
+        serverId: 'webdav-1',
+        userId: 'user-1',
+        itemIds: const ['ep-1'],
+        played: false,
+      );
+      final markedUnplayed = await repository.overlayItem(
+        const MediaItem(
+          id: 'ep-1',
+          name: 'Ep 1',
+          type: MediaType.episode,
+          played: true,
+        ),
+        serverId: 'webdav-1',
+        userId: 'user-1',
+      );
+      expect(markedUnplayed.played, isFalse);
+      expect(markedUnplayed.playbackPosition, Duration.zero);
+    },
+  );
 }

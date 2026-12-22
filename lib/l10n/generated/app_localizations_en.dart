@@ -248,6 +248,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markAsUnplayed => 'Mark as unplayed';
 
   @override
+  String markAsUnplayedConfirm(String name) {
+    return 'Mark “$name” as unplayed?';
+  }
+
+  @override
+  String get markUpToHerePlayed => 'Mark up to here as played';
+
+  @override
+  String markUpToHerePlayedConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count episodes',
+      one: '1 episode',
+    );
+    return 'Mark $_temp0 up to here as played?';
+  }
+
+  @override
   String libraryDuration(int count) {
     return '$count min';
   }

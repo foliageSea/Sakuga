@@ -156,6 +156,57 @@ void main() {
       );
       expect(secondRun, 0);
     });
+
+    test('setPlayedBatch writes played/unplayed and clears pending sync', () async {
+      final db = SakugaDatabase.openInMemory();
+      addTearDown(db.close);
+      final repo = SqlitePlaybackProgressRepository(
+        databaseProvider: () async => db,
+      );
+
+      await repo.save(
+        serverId: 'webdav',
+        userId: 'user',
+        itemId: 'ep-1',
+        positionTicks: 90000000,
+        pendingSync: true,
+      );
+      await repo.setPlayedBatch(
+        serverId: 'webdav',
+        userId: 'user',
+        itemIds: const ['ep-1', 'ep-2'],
+        played: true,
+      );
+
+      final ep1 = await repo.loadEntry(
+        serverId: 'webdav',
+        userId: 'user',
+        itemId: 'ep-1',
+      );
+      final ep2 = await repo.loadEntry(
+        serverId: 'webdav',
+        userId: 'user',
+        itemId: 'ep-2',
+      );
+      expect(ep1?.played, isTrue);
+      expect(ep1?.positionTicks, 0);
+      expect(ep2?.played, isTrue);
+      expect(await repo.loadPendingSync(), isEmpty);
+
+      await repo.setPlayedBatch(
+        serverId: 'webdav',
+        userId: 'user',
+        itemIds: const ['ep-1'],
+        played: false,
+      );
+      final unplayed = await repo.loadEntry(
+        serverId: 'webdav',
+        userId: 'user',
+        itemId: 'ep-1',
+      );
+      expect(unplayed?.played, isFalse);
+      expect(unplayed?.positionTicks, 0);
+    });
   });
 
   group('SqliteDownloadStorage & legacy index.json migration', () {

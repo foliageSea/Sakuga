@@ -18,6 +18,8 @@ class MediaPreviewCard extends StatefulWidget {
     this.overview,
     this.posterAction,
     this.posterActionTrailing = false,
+    this.topLeftActionBuilder,
+    this.onContextMenu,
     this.heroTag,
     this.playOnTap = false,
     this.tiltOnHover = false,
@@ -41,6 +43,9 @@ class MediaPreviewCard extends StatefulWidget {
   final String? overview;
   final Widget? posterAction;
   final bool posterActionTrailing;
+  final Widget Function(BuildContext context, bool hovered)?
+  topLeftActionBuilder;
+  final void Function(Offset globalPosition)? onContextMenu;
   final Object? heroTag;
   final bool playOnTap;
   final bool tiltOnHover;
@@ -216,7 +221,18 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
               ),
             ),
           ),
-        if (posterAction == null && item.played)
+        if (widget.topLeftActionBuilder case final buildTopLeft?)
+          Positioned(
+            top: 4,
+            left: 4,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: () {},
+              child: buildTopLeft(context, _hovered),
+            ),
+          )
+        else if (posterAction == null && item.played)
           Positioned(
             top: 8,
             left: 8,
@@ -299,6 +315,12 @@ class _MediaPreviewCardState extends State<MediaPreviewCard> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
+          onLongPressStart: widget.onContextMenu == null
+              ? null
+              : (details) => widget.onContextMenu!(details.globalPosition),
+          onSecondaryTapUp: widget.onContextMenu == null
+              ? null
+              : (details) => widget.onContextMenu!(details.globalPosition),
           child: MouseRegion(
             // Hover should work even when keyboard focus highlights are hidden.
             onEnter: (_) => setState(() => _hovered = true),

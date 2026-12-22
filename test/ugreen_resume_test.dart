@@ -58,12 +58,21 @@ void main() {
       final tiedDate = DateTime.utc(2026, 1, 2);
       final repository = _Progress()
         ..entries = {
-          'local-legacy': (positionTicks: 70000000, lastPlayedAt: null),
+          'local-legacy': (
+            positionTicks: 70000000,
+            played: false,
+            lastPlayedAt: null,
+          ),
           'local-recent': (
             positionTicks: 90000000,
+            played: false,
             lastPlayedAt: DateTime.utc(2026, 1, 3),
           ),
-          'local-tied': (positionTicks: 80000000, lastPlayedAt: tiedDate),
+          'local-tied': (
+            positionTicks: 80000000,
+            played: false,
+            lastPlayedAt: tiedDate,
+          ),
         };
       final client = _Client()
         ..remote = [
@@ -118,6 +127,7 @@ void main() {
 
       repository.entries['local-legacy'] = (
         positionTicks: 71000000,
+        played: false,
         lastPlayedAt: DateTime.utc(2026, 1, 5),
       );
       container.invalidate(resumeItemsProvider);

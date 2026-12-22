@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/media_server_client.dart';
+import '../../data/media_server/server_profile.dart';
+import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
@@ -14,7 +17,7 @@ import 'detail_providers.dart';
 
 // Keep the refresh callback alive for the container's lifetime so navigation
 // away from the detail route does not leave the home list stale.
-final _refreshPlayedItemsProvider = Provider((ref) {
+final refreshPlayedItemsProvider = Provider((ref) {
   return (MediaServerClient client, String userId) {
     if (!ref.mounted) return;
     final library = ref.read(libraryViewsProvider).value;
@@ -29,11 +32,126 @@ final _refreshPlayedItemsProvider = Provider((ref) {
     ref.invalidate(libraryItemsProvider);
     ref.invalidate(resumeItemsProvider);
     ref.invalidate(latestItemsProvider);
+    ref.invalidate(localPlaybackProgressEntriesProvider);
+    ref.invalidate(localPlaybackProgressTicksProvider);
   };
 });
 
+/// Updates watched status for one or more items, routing to the remote server
+/// for Jellyfin/Emby (or Web Gateway for all servers) and to local SQLite
+/// storage for native local-progress servers (WebDAV, OpenList, UGREEN, fnOS).
+Future<void> setMediaItemsPlayed({
+  required WidgetRef ref,
+  required MediaServerClient client,
+  required String userId,
+  required List<String> itemIds,
+  required bool played,
+  List<String> clearLocalIds = const [],
+}) async {
+  final uniqueIds = itemIds.toSet().toList();
+  if (uniqueIds.isEmpty) return;
+  final server = client.server;
+  final repository = ref.read(playbackProgressRepositoryProvider);
+  final refresh = ref.read(refreshPlayedItemsProvider);
+  if (server.type.supportsRemotePlayed || kIsWeb) {
+    // Capture old checkpoints before the request so a new save made while the
+    // request is in flight is preserved by conditional removal.
+    final idsToClear = {...uniqueIds, ...clearLocalIds};
+    final pending = <String, int>{};
+    for (final id in idsToClear) {
+      final ticks = await repository.load(
+        serverId: server.id,
+        userId: userId,
+        itemId: id,
+      );
+      if (ticks != null) pending[id] = ticks;
+    }
+    for (var i = 0; i < uniqueIds.length; i += 4) {
+      final chunk = uniqueIds.skip(i).take(4);
+      await Future.wait(
+        chunk.map((id) => client.setPlayed(userId, id, played: played)),
+      );
+    }
+    for (final entry in pending.entries) {
+      await repository.clearIfMatches(
+        serverId: server.id,
+        userId: userId,
+        itemId: entry.key,
+        positionTicks: entry.value,
+      );
+    }
+  } else {
+    await repository.setPlayedBatch(
+      serverId: server.id,
+      userId: userId,
+      itemIds: {...uniqueIds, ...clearLocalIds},
+      played: played,
+    );
+  }
+  refresh(client, userId);
+}
+
+/// Shows a confirmation dialog for manual played/unplayed actions.
+Future<bool?> showPlayedConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+}) {
+  final l = context.l10n;
+  return showFDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    builder: (context, style, animation) => FDialog(
+      constraints: const BoxConstraints(maxWidth: 400),
+      animation: animation,
+      builder: (context, style) => SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: context.theme.typography.body.lg.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(message),
+            const SizedBox(height: 20),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FButton(
+                  key: const ValueKey('played-status-cancel'),
+                  builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: .ghost,
+                  onPress: () => Navigator.of(context).pop(false),
+                  child: Text(l.cancel),
+                ),
+                FButton(
+                  key: const ValueKey('played-status-confirm'),
+                  builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: () => Navigator.of(context).pop(true),
+                  child: Text(confirmLabel),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// Updates one playable item's status, keeping pending progress and cached lists
-/// consistent with the explicit server action.
+/// consistent with the explicit server or local action.
 class PlayedStatusButton extends ConsumerStatefulWidget {
   const PlayedStatusButton({
     required this.client,
@@ -82,9 +200,16 @@ class _PlayedStatusButtonState extends ConsumerState<PlayedStatusButton> {
       setState(() => _confirming = true);
       bool? confirmed;
       try {
-        confirmed = await _confirmPlayed(
-          widget.item.displayTitle,
-          episode: widget.item.displaySubtitle,
+        final l = context.l10n;
+        final name = widget.item.displayTitle;
+        final episode = widget.item.displaySubtitle;
+        confirmed = await showPlayedConfirmDialog(
+          context,
+          title: l.markAsPlayed,
+          message: l.markAsPlayedConfirm(
+            episode == null ? name : '$name · $episode',
+          ),
+          confirmLabel: l.markAsPlayed,
         );
       } finally {
         if (mounted) setState(() => _confirming = false);
@@ -95,30 +220,18 @@ class _PlayedStatusButtonState extends ConsumerState<PlayedStatusButton> {
         return;
       }
     }
-    final repository = ref.read(playbackProgressRepositoryProvider);
-    final refresh = ref.read(_refreshPlayedItemsProvider);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      // Capture the old checkpoint before the request so a new save made while
-      // the request is in flight is preserved by conditional removal.
-      final pending = await repository.load(
-        serverId: server.id,
+      await setMediaItemsPlayed(
+        ref: ref,
+        client: client,
         userId: userId,
-        itemId: itemId,
+        itemIds: [itemId],
+        played: played,
       );
-      await client.setPlayed(userId, itemId, played: played);
-      if (pending != null) {
-        await repository.clearIfMatches(
-          serverId: server.id,
-          userId: userId,
-          itemId: itemId,
-          positionTicks: pending,
-        );
-      }
-      refresh(client, userId);
       if (_matches(client, userId, itemId)) {
         setState(() => _played = played);
       }
@@ -129,63 +242,6 @@ class _PlayedStatusButtonState extends ConsumerState<PlayedStatusButton> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<bool?> _confirmPlayed(String name, {String? episode}) {
-    final l = context.l10n;
-    return showFDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      builder: (context, style, animation) => FDialog(
-        constraints: const BoxConstraints(maxWidth: 400),
-        animation: animation,
-        builder: (context, style) => SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l.markAsPlayed,
-                style: context.theme.typography.body.lg.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l.markAsPlayedConfirm(
-                  episode == null ? name : '$name · $episode',
-                ),
-              ),
-              const SizedBox(height: 20),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FButton(
-                    key: const ValueKey('played-status-cancel'),
-                    builder: responsiveButtonContent,
-                    mainAxisSize: MainAxisSize.min,
-                    variant: .ghost,
-                    onPress: () => Navigator.of(context).pop(false),
-                    child: Text(l.cancel),
-                  ),
-                  FButton(
-                    key: const ValueKey('played-status-confirm'),
-                    builder: responsiveButtonContent,
-                    mainAxisSize: MainAxisSize.min,
-                    onPress: () => Navigator.of(context).pop(true),
-                    child: Text(l.markAsPlayed),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   bool _matches(MediaServerClient client, String userId, String itemId) =>
@@ -277,6 +333,141 @@ class _PlayedStatusButtonState extends ConsumerState<PlayedStatusButton> {
           Semantics(liveRegion: true, child: ErrorNotice(_error!)),
         ],
       ],
+    );
+  }
+}
+
+/// Compact interactive watched-status badge placed at the top-left of an
+/// episode preview card. Toggles played/unplayed without a confirmation dialog.
+class EpisodePlayedBadge extends ConsumerStatefulWidget {
+  const EpisodePlayedBadge({
+    required this.client,
+    required this.userId,
+    required this.item,
+    required this.cardHovered,
+    this.playedKey,
+    super.key,
+  });
+
+  final MediaServerClient client;
+  final String userId;
+  final MediaItem item;
+  final bool cardHovered;
+  final Key? playedKey;
+
+  @override
+  ConsumerState<EpisodePlayedBadge> createState() => _EpisodePlayedBadgeState();
+}
+
+class _EpisodePlayedBadgeState extends ConsumerState<EpisodePlayedBadge> {
+  bool _busy = false;
+  bool? _played;
+
+  @override
+  void didUpdateWidget(covariant EpisodePlayedBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.client != widget.client ||
+        oldWidget.userId != widget.userId ||
+        oldWidget.item.id != widget.item.id ||
+        oldWidget.item.played != widget.item.played) {
+      _played = null;
+    }
+  }
+
+  Future<void> _toggle() async {
+    if (_busy) return;
+    final client = widget.client;
+    final userId = widget.userId;
+    final itemId = widget.item.id;
+    final target = !(_played ?? widget.item.played);
+    setState(() => _busy = true);
+    try {
+      await setMediaItemsPlayed(
+        ref: ref,
+        client: client,
+        userId: userId,
+        itemIds: [itemId],
+        played: target,
+      );
+      if (mounted &&
+          widget.client == client &&
+          widget.userId == userId &&
+          widget.item.id == itemId) {
+        setState(() => _played = target);
+      }
+    } catch (error) {
+      if (mounted) {
+        showAppToast(
+          context,
+          failureMessage(context, error),
+          type: AppToastType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final played = _played ?? widget.item.played;
+    final mobile = isMobileLayout(context);
+    final label = played ? l.markAsUnplayed : l.markAsPlayed;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 150);
+    final opacity = played || _busy || widget.cardHovered
+        ? 1.0
+        : (mobile ? 0.55 : 0.0);
+
+    return AnimatedOpacity(
+      opacity: opacity,
+      duration: duration,
+      child: IgnorePointer(
+        ignoring: opacity == 0,
+        child: FTooltip(
+          tipBuilder: (context, controller) => Text(_busy ? l.saving : label),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _busy ? null : _toggle,
+            child: Semantics(
+              button: true,
+              label: '${widget.item.name}: $label',
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Container(
+                  key: played ? widget.playedKey : null,
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: played
+                        ? context.theme.colors.primary
+                        : const Color(0x99000000),
+                  ),
+                  child: Center(
+                    child: _busy
+                        ? const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: FCircularProgress(),
+                          )
+                        : Icon(
+                            FLucideIcons.check,
+                            size: 14,
+                            color: played
+                                ? context.theme.colors.primaryForeground
+                                : const Color(0xFFFFFFFF),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

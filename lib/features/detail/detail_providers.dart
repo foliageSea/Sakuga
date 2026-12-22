@@ -126,7 +126,17 @@ final seriesSeasonsProvider = FutureProvider.autoDispose
     .family<List<MediaItem>, SeriesQuery>((ref, query) async {
       ref.watch(metadataCacheRevisionProvider);
       final library = await ref.watch(libraryViewsProvider.future);
-      return library.client.seasons(query.userId, query.seriesId);
+      final seasons = await library.client.seasons(
+        query.userId,
+        query.seriesId,
+      );
+      return ref
+          .watch(playbackProgressRepositoryProvider)
+          .overlayItems(
+            seasons,
+            serverId: library.client.server.id,
+            userId: query.userId,
+          );
     });
 
 final seriesEpisodesProvider = FutureProvider.autoDispose

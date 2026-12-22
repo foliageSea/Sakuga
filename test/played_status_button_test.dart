@@ -465,7 +465,109 @@ void main() {
     final progress = _Progress();
     final container = _container(client, progress);
     await _pump(tester, container, client, played: true, language: 'zh');
-    expect(find.text('标为未播放'), findsOneWidget);
-    expect(find.bySemanticsLabel('Movie: 标为未播放'), findsOneWidget);
+    expect(find.text('标为未看'), findsOneWidget);
+    expect(find.bySemanticsLabel('Movie: 标为未看'), findsOneWidget);
   });
+
+  testWidgets('local-progress server writes played status locally', (
+    tester,
+  ) async {
+    const webdavServer = ServerProfile(
+      id: 'webdav-1',
+      name: 'WebDAV',
+      baseUrl: 'https://dav.example.com',
+      type: MediaServerType.webdav,
+    );
+    final client = _LocalServerClient(webdavServer);
+    final batches = <(String, String, List<String>, bool)>[];
+    final progress = _BatchProgress(batches);
+    final container = ProviderContainer(
+      overrides: [
+        activeServerProvider.overrideWith((ref) => webdavServer),
+        libraryViewsProvider.overrideWith(
+          (ref) async => LibraryData(
+            client: client,
+            userId: 'user',
+            views: const [],
+          ),
+        ),
+        playbackProgressRepositoryProvider.overrideWithValue(progress),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(libraryViewsProvider.future);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...FLocalizations.localizationsDelegates,
+          ],
+          builder: (context, child) => FTheme(
+            data: createAppTheme(
+              const AppSettings(language: 'en'),
+              brightness: Brightness.light,
+              touch: false,
+            ),
+            child: child!,
+          ),
+          home: Center(
+            child: EpisodePlayedBadge(
+              client: client,
+              userId: 'user',
+              item: _item(played: false),
+              cardHovered: true,
+              playedKey: const ValueKey('ep-played'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('ep-played')), findsNothing);
+    await tester.tap(find.byType(EpisodePlayedBadge));
+    await tester.pumpAndSettle();
+
+    expect(client.remoteCalls, isEmpty);
+    expect(batches, hasLength(1));
+    expect(batches.single.$1, 'webdav-1');
+    expect(batches.single.$2, 'user');
+    expect(batches.single.$3, ['movie']);
+    expect(batches.single.$4, isTrue);
+    expect(find.byKey(const ValueKey('ep-played')), findsOneWidget);
+  });
+}
+
+class _LocalServerClient extends FakeMediaServerClient {
+  _LocalServerClient(ServerProfile server) : super(server: server);
+  final remoteCalls = <(String, String, bool)>[];
+
+  @override
+  Future<void> setPlayed(
+    String userId,
+    String itemId, {
+    required bool played,
+  }) async {
+    remoteCalls.add((userId, itemId, played));
+  }
+}
+
+class _BatchProgress extends Fake implements PlaybackProgressRepository {
+  _BatchProgress(this.batches);
+  final List<(String, String, List<String>, bool)> batches;
+
+  @override
+  Future<void> setPlayedBatch({
+    required String serverId,
+    required String userId,
+    required Iterable<String> itemIds,
+    required bool played,
+  }) async {
+    batches.add((serverId, userId, itemIds.toList(), played));
+  }
 }

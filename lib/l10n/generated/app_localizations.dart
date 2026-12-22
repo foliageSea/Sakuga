@@ -536,6 +536,24 @@ abstract class AppLocalizations {
   /// **'Mark as unplayed'**
   String get markAsUnplayed;
 
+  /// No description provided for @markAsUnplayedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark “{name}” as unplayed?'**
+  String markAsUnplayedConfirm(String name);
+
+  /// No description provided for @markUpToHerePlayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark up to here as played'**
+  String get markUpToHerePlayed;
+
+  /// No description provided for @markUpToHerePlayedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark {count, plural, =1{1 episode} other{{count} episodes}} up to here as played?'**
+  String markUpToHerePlayedConfirm(int count);
+
   /// No description provided for @libraryDuration.
   ///
   /// In en, this message translates to:

@@ -311,20 +311,26 @@ class Gateway {
         }
         if (subpath case ['items', final itemId, 'played']
             when method == 'PUT') {
-          if (!server.profile.type.supportsManualPlayed)
-            throw ApiError.unsupported;
           final played = flag(await _readRestJson(shelfRequest), 'played');
           if (played == null) throw ApiError.invalid;
           final item = identifier(itemId);
           await _playback.withItem(server, item, () async {
             checkOwner();
             _directory.checkCurrent(server);
-            await _directory
-                .browser(server)
-                .client
-                .setPlayed(server.userId, item, played: played);
-            _directory.checkCurrent(server);
-            await _progress.remove(server, item);
+            if (server.profile.type.supportsRemotePlayed) {
+              await _directory
+                  .browser(server)
+                  .client
+                  .setPlayed(server.userId, item, played: played);
+              _directory.checkCurrent(server);
+              await _progress.remove(server, item);
+            } else {
+              await _progress.save(
+                server,
+                item,
+                ProgressEntry(Duration.zero, played, DateTime.now().toUtc()),
+              );
+            }
           });
           return _restResponse(204);
         }

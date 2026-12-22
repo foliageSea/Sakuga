@@ -138,7 +138,7 @@ class OfflineProgressSyncNotifier extends Notifier<OfflineProgressSyncState>
             position: position,
             played: entry.played ? true : null,
           );
-          if (entry.played && server.type.supportsManualPlayed) {
+          if (entry.played && server.type.supportsRemotePlayed) {
             await client.setPlayed(entry.userId, entry.itemId, played: true);
           }
         }
