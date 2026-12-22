@@ -446,7 +446,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 ),
               ),
             ?viewSwitcher,
-            if (directoryBrowsing && _searchTerm.isEmpty) ...[
+            if (directoryBrowsing &&
+                _folderStack.isNotEmpty &&
+                _searchTerm.isEmpty) ...[
               if (viewSwitcher != null) const SizedBox(height: 8),
               _FolderBreadcrumbs(
                 stack: _folderStack,

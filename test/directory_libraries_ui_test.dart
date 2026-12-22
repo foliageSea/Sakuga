@@ -257,20 +257,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // View switcher is visible with both custom category tabs.
+      // View switcher is visible with both custom category tabs; breadcrumbs hidden at root.
       expect(find.byKey(const ValueKey('library-view-switcher')), findsOneWidget);
-      expect(find.text('番剧'), findsWidgets);
+      expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsNothing);
+      expect(find.text('番剧'), findsOneWidget);
       expect(find.text('电影'), findsOneWidget);
 
-      // Drill into /Anime/2026.
+      // Drill into /Anime/2026 -> breadcrumbs appear with category name as root.
       await tester.tap(find.text('2026'));
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('webdav-crumb-root')),
+          matching: find.text('番剧'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Frieren'), findsOneWidget);
 
-      // Switch to 电影 tab -> clears folder stack and shows Interstellar.
+      // Switch to 电影 tab -> clears folder stack, hides breadcrumbs, and shows Interstellar.
       await tester.tap(find.text('电影'));
       await tester.pumpAndSettle();
       expect(find.text('Interstellar'), findsOneWidget);
+      expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsNothing);
       expect(find.byKey(const ValueKey('webdav-up')), findsNothing);
 
       // Open quick manage dialog from LibraryPage and remove first category so only 1 remains.
@@ -283,15 +293,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('manage-dirs-save')));
       await tester.pumpAndSettle();
 
-      // With only 1 directory selected, view switcher is hidden and breadcrumb root shows its name.
+      // With only 1 directory selected, view switcher and root breadcrumbs are hidden.
       expect(find.byKey(const ValueKey('library-view-switcher')), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('webdav-crumb-root')),
-          matching: find.text('电影'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsNothing);
       expect(repo.items.single.directoryLibraries, const [
         DirectoryLibrary(path: '/Movies', name: '电影'),
       ]);

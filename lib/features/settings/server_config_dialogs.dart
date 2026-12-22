@@ -18,11 +18,35 @@ Future<bool?> chooseServerConfigExport(BuildContext context) async {
           confirmLabel: l.serverExportAction,
           onConfirm: () => Navigator.of(context).pop(includeCredentials),
           children: [
-            FSwitch(
-              key: const ValueKey('server-export-credentials'),
-              label: Text(l.serverExportCredentials),
-              value: includeCredentials,
-              onChange: (value) => setState(() => includeCredentials = value),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: () =>
+                  setState(() => includeCredentials = !includeCredentials),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        l.serverExportCredentials,
+                        style: context.theme.typography.body.sm,
+                      ),
+                    ),
+                  ),
+                  Transform.scale(
+                    scale: 0.75,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FSwitch(
+                      key: const ValueKey('server-export-credentials'),
+                      semanticsLabel: l.serverExportCredentials,
+                      value: includeCredentials,
+                      onChange: (value) =>
+                          setState(() => includeCredentials = value),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (includeCredentials) ...[
               const SizedBox(height: 8),

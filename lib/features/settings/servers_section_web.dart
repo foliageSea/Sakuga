@@ -790,15 +790,41 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                       style: context.theme.typography.body.sm,
                     ),
                   if (widget.existing != null)
-                    FSwitch(
-                      value: _relogin,
-                      label: Text(l.ugreenRelogin),
-                      onChange: _busy
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: _busy
                           ? null
-                          : (value) => setState(() {
-                              _relogin = value;
+                          : () => setState(() {
+                              _relogin = !_relogin;
                               _clearTest();
                             }),
+                      child: Row(
+                        spacing: 12,
+                        children: [
+                          Expanded(
+                            child: ExcludeSemantics(
+                              child: Text(
+                                l.ugreenRelogin,
+                                style: context.theme.typography.body.sm,
+                              ),
+                            ),
+                          ),
+                          Transform.scale(
+                            scale: 0.75,
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: FSwitch(
+                              semanticsLabel: l.ugreenRelogin,
+                              value: _relogin,
+                              enabled: !_busy,
+                              onChange: (value) => setState(() {
+                                _relogin = value;
+                                _clearTest();
+                              }),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                 ] else ...[
                   FTextField.password(
