@@ -528,4 +528,29 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('mobile settings scroll viewport extends under bottom navigation bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final container = appContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const SakugaApp()),
+    );
+    container.read(routerProvider).go('/settings');
+    await settle(tester);
+
+    final pages = find.descendant(
+      of: find.byKey(const ValueKey('settings-tabs')),
+      matching: find.byType(PageView),
+    );
+    expect(tester.getBottomLeft(pages).dy, closeTo(844, 0.5));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+  });
 }

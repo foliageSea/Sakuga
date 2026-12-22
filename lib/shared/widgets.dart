@@ -68,11 +68,18 @@ class PageContent extends StatelessWidget {
     required this.children,
     this.fill = false,
     this.transparent = false,
+    this.extendToBottom = false,
     super.key,
   });
   final List<Widget> children;
   final bool fill;
   final bool transparent;
+
+  /// When [fill] is true and a child manages its own vertical scrolling and
+  /// [PageBottomOverlay] padding, set this to true so the child viewport
+  /// extends underneath the floating bottom navigation bar instead of being
+  /// clipped above it.
+  final bool extendToBottom;
   @override
   Widget build(BuildContext context) {
     final padding = pagePadding(context);
@@ -93,9 +100,13 @@ class PageContent extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 1440),
           child: fill
               ? Padding(
-                  padding: EdgeInsets.all(padding).add(
-                    EdgeInsets.only(bottom: PageBottomOverlay.insetOf(context)),
-                  ),
+                  padding: extendToBottom
+                      ? EdgeInsets.fromLTRB(padding, padding, padding, 0)
+                      : EdgeInsets.all(padding).add(
+                          EdgeInsets.only(
+                            bottom: PageBottomOverlay.insetOf(context),
+                          ),
+                        ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: children,
