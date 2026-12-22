@@ -17,7 +17,7 @@ Docker 部署中，同一个 Dart 网关提供 Flutter Web 静态文件，以及
 
 ## 服务器与浏览
 
-- `GET /servers` 返回可用服务器列表；`POST /servers` 新增；`PATCH /servers/{id}` 编辑；`DELETE /servers/{id}?revision=N` 删除。响应记录包含 `id/name/type/baseUrl/username/authMode/configured/revision/userId`，绿联还返回可选的证书指纹。编辑请求用现有 `revision` 避免覆盖并发更新。
+- `GET /servers` 返回可用服务器列表；`POST /servers` 新增；`PATCH /servers/{id}` 编辑；`DELETE /servers/{id}?revision=N` 删除（删除 WebDAV 服务器时同步清理其元数据缓存）。响应记录包含 `id/name/type/baseUrl/username/authMode/configured/revision/userId`，绿联还返回可选的证书指纹，WebDAV 返回 `webDavMetadataMode`（`off` / `auto` / `bangumi` / `tmdb`）。编辑请求用现有 `revision` 避免覆盖并发更新。
 - 创建／编辑／`POST /servers/test` 发送显示名、服务器类型、地址、认证方式及认证所需字段；测试不保存。账号模式下显式发送空 `password` 表示使用无密码账号，而编辑时省略该字段才表示保留已有会话。Jellyfin API Key 模式用测试结果里的 `users` 选择并绑定用户；后续媒体操作只使用后端绑定的上游用户。站点口令、上游账号密码、令牌和 API Key 均不作为服务器记录返回。
 - `POST /servers/fingerprint` 接收 `{baseUrl}`，返回 `{fingerprint}`。指纹读取不会验证证书身份；应独立核对再保存。
 - 服务器路径下提供 `GET /users`、`/libraries`、`/libraries/{id}/items`、`/libraries/{id}/genres`、`/libraries/{id}/years`、`/items/{id}`、`/series/{id}/seasons`、`/series/{id}/episodes`、`/search?term=…`、`/resume`、`/latest`、`/random`。分页保留 `totalRecordCount`、`hasMore`、`nextStartIndex`（无对应信息时可为 null）。Jellyfin／Emby 支持 `PUT /items/{id}/played`，请求为 `{played: boolean}`。
@@ -37,3 +37,15 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 `POST /playback/{id}/events` 接收 `{seq, event, positionMs, paused, completed, failed, volume}`。先发送 `started`，之后可发 `progress`、`paused` 或 `stopped`。重复或更早的序号不重复写入；关闭会话可发 `stopped`，未起播可用 `DELETE /playback/{id}` 释放。浏览器异常关闭时，以最后成功收到的快照为准，后台清理过期播放。
 
 图片、影片、字幕和 HLS 的下级资源使用不透明的 `/media/…` URL，绑定发起请求的站点会话。有认证的 `GET/HEAD` 可访问，不提供接受任意 URL 的代理。文件流支持单段 HTTP Range；转换后的清单和字幕不接受字节范围。不要记录或向其他站点分享这些资源地址。
+
+## WebDAV 在线元数据
+
+| 方法、路径（相对 `/api/v1`） | 说明 |
+| --- | --- |
+| `GET /metadata/settings` | 返回令牌配置状态（不回传明文令牌）、自定义反代地址及当前缓存统计（作品数 / 路径绑定数） |
+| `PUT /metadata/settings` | 更新加密保存的 TMDB / Bangumi 令牌与可选自定义 API / 图片反代地址 |
+| `DELETE /metadata/cache` | 清空全部 WebDAV 元数据缓存与路径绑定 |
+| `POST /servers/{id}/metadata/search` | 按关键词与媒体类型搜索 Bangumi / TMDB 候选条目（用于详情页手动匹配） |
+| `PUT /servers/{id}/metadata/binding` | 为指定 WebDAV 路径锁定手动匹配条目并刷新实体缓存 |
+| `DELETE /servers/{id}/metadata/binding` | 清除指定 WebDAV 路径的手动/自动绑定 |
+| `DELETE /servers/{id}/metadata/cache` | 清空单台 WebDAV 服务器的路径绑定，并回收无引用的孤立作品与分集缓存 |
