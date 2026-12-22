@@ -1,6 +1,7 @@
-enum MediaServerType { jellyfin, emby, fnmovie, ugreen, webdav }
+enum MediaServerType { jellyfin, emby, fnmovie, ugreen, webdav, openlist }
 
-/// Per-server online metadata scraping mode for WebDAV (and future SMB) servers.
+/// Per-server online metadata scraping mode for directory-based servers
+/// (WebDAV, OpenList / AList, and future SMB).
 enum WebDavMetadataMode { off, auto, bangumi, tmdb }
 
 extension MediaServerCapabilities on MediaServerType {
@@ -13,10 +14,15 @@ extension MediaServerCapabilities on MediaServerType {
   bool get supportsRecentlyAdded =>
       supportsPlaybackQuality ||
       this == MediaServerType.ugreen ||
-      this == MediaServerType.webdav;
+      supportsDirectoryBrowsing;
   bool get syncsPlaybackProgress =>
-      this != MediaServerType.ugreen && this != MediaServerType.webdav;
-  bool get supportsDirectoryBrowsing => this == MediaServerType.webdav;
+      this != MediaServerType.ugreen && !supportsDirectoryBrowsing;
+  bool get supportsDirectoryBrowsing =>
+      this == MediaServerType.webdav || this == MediaServerType.openlist;
+  bool get supportsDirectoryMetadata => supportsDirectoryBrowsing;
+  bool get supportsApiKeyAuth =>
+      this == MediaServerType.jellyfin || this == MediaServerType.openlist;
+  bool get allowsAnonymousAccount => supportsDirectoryBrowsing;
 }
 
 class ServerProfile {
@@ -50,14 +56,17 @@ class ServerProfile {
   final WebDavMetadataMode webDavMetadataMode;
 
   bool get isWebDavMetadataEnabled =>
-      type == MediaServerType.webdav &&
+      type.supportsDirectoryMetadata &&
       webDavMetadataMode != WebDavMetadataMode.off;
 
-  bool get usesAccount =>
-      type != MediaServerType.jellyfin ||
-      accessToken.isNotEmpty ||
-      userId.isNotEmpty ||
-      username.isNotEmpty;
+  bool get usesAccount => switch (type) {
+    MediaServerType.jellyfin =>
+      accessToken.isNotEmpty || userId.isNotEmpty || username.isNotEmpty,
+    MediaServerType.openlist =>
+      apiKey.isEmpty &&
+      (accessToken.isNotEmpty || userId.isNotEmpty || username.isNotEmpty),
+    _ => true,
+  };
 
   ServerProfile copyWith({
     String? id,
@@ -96,7 +105,7 @@ class ServerProfile {
     'type': type.name,
     if (type == MediaServerType.ugreen && certificateFingerprint.isNotEmpty)
       'certificateFingerprint': certificateFingerprint,
-    if (type == MediaServerType.webdav &&
+    if (type.supportsDirectoryMetadata &&
         webDavMetadataMode != WebDavMetadataMode.off)
       'webDavMetadataMode': webDavMetadataMode.name,
     if (usesAccount) ...{

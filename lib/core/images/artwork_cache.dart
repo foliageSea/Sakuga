@@ -6,6 +6,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
 
 import '../../data/fnmovie/fnmovie_protocol.dart';
+import '../../data/openlist/openlist_protocol.dart';
 import '../../data/ugreen/ugreen_transport.dart';
 import '../../data/webdav/webdav_auth.dart';
 
@@ -50,6 +51,10 @@ String? artworkCacheKey(String url, Map<String, String> headers) {
   if (webDavProfile != null) {
     return 'webdav:${jsonEncode([webDavProfile, headers[webDavArtworkOriginHeader], url])}';
   }
+  final openListProfile = headers[openListArtworkProfileHeader];
+  if (openListProfile != null) {
+    return 'openlist:${jsonEncode([openListProfile, headers[openListArtworkOriginHeader], url])}';
+  }
   final profile = headers[fnMovieArtworkProfileHeader];
   return profile == null ? null : 'fnmovie:$profile:$url';
 }
@@ -89,6 +94,12 @@ class ArtworkFileService extends FileService {
     final webDavPass = values.remove(webDavArtworkPasswordHeader) ?? '';
     if (webDavOrigin != null) {
       return _getWebDav(url, webDavOrigin, webDavUser, webDavPass, values);
+    }
+    final openListOrigin = values.remove(openListArtworkOriginHeader);
+    values.remove(openListArtworkProfileHeader);
+    final openListToken = values.remove(openListArtworkTokenHeader) ?? '';
+    if (openListOrigin != null) {
+      return _getOpenList(url, openListOrigin, openListToken, values);
     }
     values.remove(fnMovieArtworkProfileHeader);
     final origin = values.remove(fnMovieArtworkOriginHeader);
@@ -234,6 +245,35 @@ class ArtworkFileService extends FileService {
       return HttpGetResponse(response);
     }
     throw const FormatException('Too many WebDAV artwork redirects');
+  }
+
+  Future<FileServiceResponse> _getOpenList(
+    String url,
+    String origin,
+    String token,
+    Map<String, String> values,
+  ) async {
+    final base = Uri.parse(origin);
+    var uri = Uri.parse(url);
+    for (var hops = 0; hops <= 5; hops++) {
+      final sameOrigin = webDavSameOrigin(base, uri);
+      final reqHeaders = <String, String>{...values};
+      if (sameOrigin && token.isNotEmpty) {
+        reqHeaders['Authorization'] = token;
+      }
+      final request = http.Request('GET', uri)
+        ..followRedirects = false
+        ..headers.addAll(reqHeaders);
+      final response = await _client.send(request);
+      final location = response.headers['location'];
+      if (response.isRedirect && location != null && location.isNotEmpty) {
+        await response.stream.listen((_) {}).cancel();
+        uri = uri.resolve(location);
+        continue;
+      }
+      return HttpGetResponse(response);
+    }
+    throw const FormatException('Too many OpenList artwork redirects');
   }
 }
 

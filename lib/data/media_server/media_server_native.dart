@@ -5,6 +5,8 @@ import '../emby/emby_probe.dart';
 import '../fnmovie/fnmovie_client.dart';
 import '../jellyfin/jellyfin_client.dart';
 import '../jellyfin/jellyfin_probe.dart';
+import '../openlist/openlist_auth.dart';
+import '../openlist/openlist_client.dart';
 import '../ugreen/ugreen_client.dart';
 import '../webdav/webdav_api.dart';
 import '../webdav/webdav_client.dart';
@@ -26,12 +28,18 @@ MediaServerClient createClient(
     metadataStore: metadataStore,
     metadataLanguage: metadataLanguage,
   ),
+  MediaServerType.openlist => OpenListClient(
+    server: server,
+    metadataStore: metadataStore,
+    metadataLanguage: metadataLanguage,
+  ),
 };
 
 ServerProbe createProbe(MediaServerType type) => switch (type) {
   MediaServerType.jellyfin => JellyfinProbe(),
   MediaServerType.emby => EmbyProbe(),
   MediaServerType.webdav => WebDavProbe(),
+  MediaServerType.openlist => OpenListProbe(),
   MediaServerType.fnmovie || MediaServerType.ugreen => throw UnsupportedError(
     'Media library requires account login',
   ),

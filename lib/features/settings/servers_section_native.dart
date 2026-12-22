@@ -16,6 +16,7 @@ import '../../data/media_server/server_config.dart';
 import '../../data/media_server/server_probe.dart';
 import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
+import '../../data/openlist/openlist_auth.dart';
 import '../../data/ugreen/ugreen_auth.dart';
 import '../../data/ugreen/ugreen_transport.dart';
 import '../../shared/app_toast.dart';
@@ -330,7 +331,7 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
     );
     if (confirmed == true) {
       await ref.read(serversProvider.notifier).remove(server.id);
-      if (server.type == MediaServerType.webdav) {
+      if (server.type.supportsDirectoryMetadata) {
         ref.read(metadataStoreProvider)?.clearServer(server.id);
         ref
             .read(metadataScrapeQueueProvider)
@@ -359,6 +360,8 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   late MediaServerType _type;
   bool get _isUgreen => _type == MediaServerType.ugreen;
   bool get _isWebDav => _type == MediaServerType.webdav;
+  bool get _isOpenList => _type == MediaServerType.openlist;
+  bool get _isDirectoryServer => _type.supportsDirectoryMetadata;
   late bool _secure;
   late bool _account;
   late WebDavMetadataMode _webDavMetadataMode;
@@ -545,14 +548,25 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         (account && old.username != username);
     final needsLogin = _isWebDav
         ? (identityChanged || _sessionRejected || password.isNotEmpty)
+        : _isOpenList
+        ? (account &&
+              (identityChanged ||
+                  _sessionRejected ||
+                  password.isNotEmpty ||
+                  (username.isNotEmpty && old.accessToken.isEmpty) ||
+                  old.userId.isEmpty))
         : (account &&
               (identityChanged ||
                   _sessionRejected ||
                   password.isNotEmpty ||
                   old.accessToken.isEmpty ||
                   old.userId.isEmpty));
-    if (needsLogin && !_isWebDav && username.isEmpty) {
+    if (needsLogin && !_type.allowsAnonymousAccount && username.isEmpty) {
       reportFailure(l.serverUsernameRequired);
+      return;
+    }
+    if (_isOpenList && !account && _apiKey.text.trim().isEmpty) {
+      reportFailure(l.serverLoginRequired);
       return;
     }
     setState(() {
@@ -582,7 +596,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         deviceId: account && !identityChanged ? old.deviceId : '',
         remoteServerId: account && !identityChanged ? old.remoteServerId : '',
         certificateFingerprint: fingerprint,
-        webDavMetadataMode: _isWebDav
+        webDavMetadataMode: _isDirectoryServer
             ? _webDavMetadataMode
             : WebDavMetadataMode.off,
       );
@@ -595,6 +609,25 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
               .createClient(profile)
               .users();
           if (!_acceptsResponse(revision)) return;
+          _authenticated = profile;
+        } else if (_isOpenList) {
+          final result = await ref
+              .read(openListAuthProvider)
+              .authenticate(
+                baseUrl: baseUrl,
+                username: username,
+                password: password,
+              );
+          if (!_acceptsResponse(revision)) return;
+          profile = profile.copyWith(
+            accessToken: result.accessToken,
+            userId: result.userId,
+            username: result.username,
+            remoteServerId: result.remoteServerId,
+          );
+          testedServer = result.version.isEmpty
+              ? result.serverName
+              : '${result.serverName} ${result.version}';
           _authenticated = profile;
         } else if (_isUgreen) {
           final deviceId = await ref.read(ugreenDeviceIdProvider.future);
@@ -801,14 +834,15 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   value: _type,
                   onChanged: _busy ? null : _selectServerType,
                 ),
-                if (_type == MediaServerType.jellyfin) ...[
+                if (_type.supportsApiKeyAuth) ...[
                   const SizedBox(height: 12),
                   FSelect<bool>.rich(
                     key: const ValueKey('server-auth-method'),
                     label: Text(l.serverAuthMethod),
                     enabled: !_saving,
-                    format: (value) =>
-                        value ? l.serverAccountPassword : l.apiKey,
+                    format: (value) => value
+                        ? l.serverAccountPassword
+                        : (_isOpenList ? l.openlistToken : l.apiKey),
                     control: .lifted(
                       value: _account,
                       onChange: (value) {
@@ -821,7 +855,10 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                         title: Text(l.serverAccountPassword),
                         value: true,
                       ),
-                      FSelectItem(title: Text(l.apiKey), value: false),
+                      FSelectItem(
+                        title: Text(_isOpenList ? l.openlistToken : l.apiKey),
+                        value: false,
+                      ),
                     ],
                   ),
                 ],
@@ -842,6 +879,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     MediaServerType.ugreen => '192.168.1.2:9443',
                     MediaServerType.fnmovie => '192.168.1.2',
                     MediaServerType.webdav => '192.168.1.2:5244/dav',
+                    MediaServerType.openlist => '192.168.1.2:5244',
                     _ => '192.168.1.2:8096',
                   },
                   keyboardType: TextInputType.url,
@@ -867,21 +905,31 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   Text(
                     _isWebDav
                         ? l.webdavAccountHelp
+                        : _isOpenList
+                        ? l.openlistAccountHelp
                         : _isUgreen
                         ? l.ugreenAccountHelp
                         : l.serverPasswordHelp,
                     style: context.theme.typography.body.sm,
                   ),
-                ] else
+                ] else ...[
                   FTextField.password(
                     style: serverSecretFieldStyle,
                     suffixBuilder: buildServerSecretToggle,
                     key: const ValueKey('server-api-key'),
                     enabled: !_saving,
                     control: .managed(controller: _apiKey),
-                    label: Text(l.apiKey),
+                    label: Text(_isOpenList ? l.openlistToken : l.apiKey),
                   ),
-                if (_isWebDav) ...[
+                  if (_isOpenList) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l.openlistTokenHelp,
+                      style: context.theme.typography.body.sm,
+                    ),
+                  ],
+                ],
+                if (_isDirectoryServer) ...[
                   const SizedBox(height: 12),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -963,7 +1011,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     ),
                   ],
                   if (widget.server case final existing?
-                      when existing.type == MediaServerType.webdav) ...[
+                      when existing.type.supportsDirectoryMetadata) ...[
                     const SizedBox(height: 12),
                     Builder(
                       builder: (context) {

@@ -251,7 +251,7 @@ class Gateway {
       case ['servers', final id, ...final subpath] when subpath.isNotEmpty:
         final server = _directory.server(identifier(id));
         if (subpath case ['metadata', 'search'] when method == 'POST') {
-          if (server.profile.type != MediaServerType.webdav) {
+          if (!server.profile.type.supportsDirectoryMetadata) {
             throw ApiError.unsupported;
           }
           final body = await _readRestJson(shelfRequest);
@@ -269,7 +269,7 @@ class Gateway {
           return _restResponse(200, results);
         }
         if (subpath case ['metadata', 'binding'] when method == 'PUT') {
-          if (server.profile.type != MediaServerType.webdav) {
+          if (!server.profile.type.supportsDirectoryMetadata) {
             throw ApiError.unsupported;
           }
           final body = await _readRestJson(shelfRequest);
@@ -278,7 +278,7 @@ class Gateway {
           return _restResponse(204);
         }
         if (subpath case ['metadata', 'binding'] when method == 'DELETE') {
-          if (server.profile.type != MediaServerType.webdav) {
+          if (!server.profile.type.supportsDirectoryMetadata) {
             throw ApiError.unsupported;
           }
           final rawPath = query.string('path');
@@ -288,7 +288,7 @@ class Gateway {
           return _restResponse(204);
         }
         if (subpath case ['metadata', 'cache'] when method == 'DELETE') {
-          if (server.profile.type != MediaServerType.webdav) {
+          if (!server.profile.type.supportsDirectoryMetadata) {
             throw ApiError.unsupported;
           }
           checkOwner();

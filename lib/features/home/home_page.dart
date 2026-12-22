@@ -119,9 +119,9 @@ class HomePage extends ConsumerWidget {
                         title: l.recentlyAdded,
                         showEmpty:
                             data.client.server.type == MediaServerType.ugreen ||
-                            data.client.server.type == MediaServerType.webdav,
+                            data.client.server.type.supportsDirectoryBrowsing,
                         emptyAction:
-                            data.client.server.type == MediaServerType.webdav
+                            data.client.server.type.supportsDirectoryBrowsing
                             ? FButton(
                                 builder: responsiveButtonContent,
                                 mainAxisSize: MainAxisSize.min,

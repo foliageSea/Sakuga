@@ -46,7 +46,8 @@ const _ignoredNames = <String>{
   '.trash',
 };
 
-/// A single resource returned by WebDAV `PROPFIND`.
+/// A single resource returned by a directory-based media source (WebDAV
+/// `PROPFIND`, OpenList / AList `/api/fs/list`, etc.).
 class WebDavEntry {
   const WebDavEntry({
     required this.relativePath,
@@ -56,9 +57,11 @@ class WebDavEntry {
     this.size,
     this.lastModified,
     this.contentType,
+    this.sign,
+    this.thumbUrl,
   });
 
-  /// Canonical relative path from the WebDAV base URL, e.g. `/Anime/Ep01.mkv`.
+  /// Canonical relative path from the server root, e.g. `/Anime/Ep01.mkv`.
   /// Root directory is `/`.
   final String relativePath;
   final String name;
@@ -67,6 +70,8 @@ class WebDavEntry {
   final int? size;
   final DateTime? lastModified;
   final String? contentType;
+  final String? sign;
+  final String? thumbUrl;
 
   String get extension => fileExtensionOf(name);
   String get stem => fileStemOf(name);

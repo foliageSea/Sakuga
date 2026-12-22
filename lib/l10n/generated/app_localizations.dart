@@ -2990,10 +2990,28 @@ abstract class AppLocalizations {
   /// **'No videos or subfolders in this directory'**
   String get webdavEmptyFolder;
 
+  /// No description provided for @openlistAccountHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave username and password blank for guest access. Only the session token is saved; re-enter your password if the session expires.'**
+  String get openlistAccountHelp;
+
+  /// No description provided for @openlistToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Static Token'**
+  String get openlistToken;
+
+  /// No description provided for @openlistTokenHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the permanent token from OpenList / AList Settings → Other → Token to avoid token expiration.'**
+  String get openlistTokenHelp;
+
   /// No description provided for @metadataSettingsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Online Metadata (WebDAV)'**
+  /// **'Online Metadata (WebDAV / OpenList)'**
   String get metadataSettingsTitle;
 
   /// No description provided for @metadataScrapingEnable.

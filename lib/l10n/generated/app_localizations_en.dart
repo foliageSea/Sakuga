@@ -1578,7 +1578,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get webdavEmptyFolder => 'No videos or subfolders in this directory';
 
   @override
-  String get metadataSettingsTitle => 'Online Metadata (WebDAV)';
+  String get openlistAccountHelp =>
+      'Leave username and password blank for guest access. Only the session token is saved; re-enter your password if the session expires.';
+
+  @override
+  String get openlistToken => 'Static Token';
+
+  @override
+  String get openlistTokenHelp =>
+      'Copy the permanent token from OpenList / AList Settings → Other → Token to avoid token expiration.';
+
+  @override
+  String get metadataSettingsTitle => 'Online Metadata (WebDAV / OpenList)';
 
   @override
   String get metadataScrapingEnable => 'Auto-match online metadata';

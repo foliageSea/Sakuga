@@ -730,7 +730,7 @@ class _Hero extends StatelessWidget {
             const SizedBox(height: 18),
             if ((isOfflineDownloadsSupported && !pending && userId != null) ||
                 (!pending &&
-                    client.server.type == MediaServerType.webdav &&
+                    client.server.type.supportsDirectoryMetadata &&
                     (item.type == MediaType.movie || seriesDetail)))
               Row(
                 children: [
@@ -759,7 +759,7 @@ class _Hero extends StatelessWidget {
                       ),
                   ],
                   if (!pending &&
-                      client.server.type == MediaServerType.webdav &&
+                      client.server.type.supportsDirectoryMetadata &&
                       (item.type == MediaType.movie || seriesDetail)) ...[
                     const SizedBox(width: 8),
                     _WebDavMetadataMatchButton(
@@ -841,7 +841,7 @@ class _Hero extends StatelessWidget {
                         ];
                         final showWebDavMatch =
                             !pending &&
-                            client.server.type == MediaServerType.webdav &&
+                            client.server.type.supportsDirectoryMetadata &&
                             (item.type == MediaType.movie || seriesDetail);
                         final showDownloads =
                             isOfflineDownloadsSupported &&

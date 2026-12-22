@@ -85,7 +85,7 @@ class GatewayServerDraft {
     'apiKey': ?apiKey,
     'userId': ?userId,
     'certificateFingerprint': ?fingerprint,
-    if (type == MediaServerType.webdav)
+    if (type.supportsDirectoryMetadata)
       'webDavMetadataMode': webDavMetadataMode.name,
     'revision': ?existing?.revision,
     if (test) 'id': ?existing?.profile.id,

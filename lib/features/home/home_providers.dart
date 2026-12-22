@@ -101,9 +101,9 @@ final randomItemsProvider = FutureProvider.autoDispose<List<MediaItem>>((
 ) async {
   final library = await ref.watch(libraryViewsProvider.future);
   final items = await library.client.randomItems(library.userId);
-  // UGREEN and WebDAV already rank by backdrop and filter out items without artwork.
+  // UGREEN and directory sources already rank by backdrop and filter out items without artwork.
   if (library.client.server.type == MediaServerType.ugreen ||
-      library.client.server.type == MediaServerType.webdav) {
+      library.client.server.type.supportsDirectoryBrowsing) {
     return items;
   }
   final withPosters = items.where((item) => item.poster != null).toList();

@@ -342,11 +342,21 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
     } else if (address.isEmpty) {
       error = l.serverUrlInvalid;
     } else if (_account &&
-        _type != MediaServerType.webdav &&
+        !_type.allowsAnonymousAccount &&
         username.isEmpty) {
       error = l.serverUsernameRequired;
-    } else if (save && !_account && _userId == null) {
+    } else if (save &&
+        !_account &&
+        _type == MediaServerType.jellyfin &&
+        _userId == null) {
       error = l.webTestForUsers;
+    } else if (!_account &&
+        _type == MediaServerType.openlist &&
+        _apiKey.text.trim().isEmpty &&
+        (original == null ||
+            original.profile.type != MediaServerType.openlist ||
+            original.accountMode)) {
+      error = l.serverLoginRequired;
     }
     if (error != null) {
       _reportFailure(error, save: save);
@@ -367,7 +377,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       type: _type,
       accountMode: _account,
       fingerprint: fingerprint,
-      webDavMetadataMode: _type == MediaServerType.webdav
+      webDavMetadataMode: _type.supportsDirectoryMetadata
           ? _webDavMetadataMode
           : WebDavMetadataMode.off,
       password:
@@ -480,7 +490,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
         final users = await directory.test(draft, existing: widget.existing);
         if (!mounted || !_editorIsCurrent) return;
         setState(() {
-          if (!draft.accountMode) {
+          if (!draft.accountMode && draft.type == MediaServerType.jellyfin) {
             _users = users;
             // Never silently bind a powerful API key to the first (often
             // administrator) account returned by Jellyfin.
@@ -638,13 +648,16 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                           });
                         },
                 ),
-                if (_type == MediaServerType.jellyfin)
+                if (_type.supportsApiKeyAuth)
                   FSelect<bool>.rich(
                     key: const ValueKey('server-auth-method'),
                     label: Text(l.serverAuthMethod),
                     enabled: !_busy,
-                    format: (account) =>
-                        account ? l.serverAccountPassword : l.apiKey,
+                    format: (account) => account
+                        ? l.serverAccountPassword
+                        : (_type == MediaServerType.openlist
+                              ? l.openlistToken
+                              : l.apiKey),
                     control: .lifted(
                       value: _account,
                       onChange: (value) {
@@ -662,7 +675,14 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                         title: Text(l.serverAccountPassword),
                         value: true,
                       ),
-                      FSelectItem(title: Text(l.apiKey), value: false),
+                      FSelectItem(
+                        title: Text(
+                          _type == MediaServerType.openlist
+                              ? l.openlistToken
+                              : l.apiKey,
+                        ),
+                        value: false,
+                      ),
                     ],
                   ),
                 FTextField(
@@ -680,6 +700,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                   hint: switch (_type) {
                     MediaServerType.ugreen => 'https://nas:9443',
                     MediaServerType.webdav => 'http://nas:5244/dav',
+                    MediaServerType.openlist => 'http://nas:5244',
                     _ => 'http://nas:8096',
                   },
                 ),
@@ -698,120 +719,16 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     control: .managed(controller: _password),
                     label: Text(l.serverPassword),
                   ),
-                  if (_type == MediaServerType.webdav) ...[
+                  if (_type == MediaServerType.webdav)
                     Text(
                       l.webdavAccountHelp,
                       style: context.theme.typography.body.sm,
+                    )
+                  else if (_type == MediaServerType.openlist)
+                    Text(
+                      l.openlistAccountHelp,
+                      style: context.theme.typography.body.sm,
                     ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      onTap: _busy
-                          ? null
-                          : () => setState(() {
-                              _webDavMetadataMode =
-                                  _webDavMetadataMode == WebDavMetadataMode.off
-                                  ? WebDavMetadataMode.auto
-                                  : WebDavMetadataMode.off;
-                            }),
-                      child: Row(
-                        spacing: 12,
-                        children: [
-                          Expanded(
-                            child: ExcludeSemantics(
-                              child: Text(
-                                l.metadataScrapingEnable,
-                                style: context.theme.typography.body.sm,
-                              ),
-                            ),
-                          ),
-                          Transform.scale(
-                            scale: 0.75,
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: FSwitch(
-                              key: const ValueKey('webdav-metadata-switch'),
-                              semanticsLabel: l.metadataScrapingEnable,
-                              enabled: !_busy,
-                              value:
-                                  _webDavMetadataMode != WebDavMetadataMode.off,
-                              onChange: (value) => setState(() {
-                                _webDavMetadataMode = value
-                                    ? WebDavMetadataMode.auto
-                                    : WebDavMetadataMode.off;
-                              }),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_webDavMetadataMode != WebDavMetadataMode.off)
-                      FSelect<WebDavMetadataMode>.rich(
-                        key: const ValueKey('webdav-metadata-source-select'),
-                        label: Text(l.metadataSourceMode),
-                        enabled: !_busy,
-                        format: (mode) => switch (mode) {
-                          WebDavMetadataMode.bangumi => l.metadataSourceBangumi,
-                          WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
-                          _ => l.metadataSourceAuto,
-                        },
-                        control: .lifted(
-                          value: _webDavMetadataMode,
-                          onChange: (value) {
-                            if (value != null) {
-                              setState(() => _webDavMetadataMode = value);
-                            }
-                          },
-                        ),
-                        children: [
-                          for (final mode in const [
-                            WebDavMetadataMode.auto,
-                            WebDavMetadataMode.bangumi,
-                            WebDavMetadataMode.tmdb,
-                          ])
-                            FSelectItem(
-                              key: ValueKey('webdav-metadata-${mode.name}'),
-                              title: Text(switch (mode) {
-                                WebDavMetadataMode.bangumi =>
-                                  l.metadataSourceBangumi,
-                                WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
-                                _ => l.metadataSourceAuto,
-                              }),
-                              value: mode,
-                            ),
-                        ],
-                      ),
-                    if (widget.existing case final existing?
-                        when existing.profile.type == MediaServerType.webdav)
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: FButton(
-                          key: const ValueKey(
-                            'webdav-server-clear-metadata-cache',
-                          ),
-                          builder: responsiveButtonContent,
-                          size: .sm,
-                          variant: .outline,
-                          mainAxisSize: MainAxisSize.min,
-                          onPress: _busy
-                              ? null
-                              : () async {
-                                  await ref
-                                      .read(gatewayMetadataClientProvider)
-                                      .clearServerCache(existing.profile.id);
-                                  ref.invalidate(
-                                    gatewayMetadataSettingsProvider,
-                                  );
-                                  ref
-                                      .read(
-                                        metadataCacheRevisionProvider.notifier,
-                                      )
-                                      .bump();
-                                  refreshHome(ref);
-                                },
-                          child: Text(l.metadataClearCache),
-                        ),
-                      ),
-                  ],
                   if (widget.existing != null)
                     FSwitch(
                       value: _relogin,
@@ -830,9 +747,18 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     key: const ValueKey('server-api-key'),
                     enabled: !_busy,
                     control: .managed(controller: _apiKey),
-                    label: Text(l.apiKey),
+                    label: Text(
+                      _type == MediaServerType.openlist
+                          ? l.openlistToken
+                          : l.apiKey,
+                    ),
                   ),
-                  if (_users.isNotEmpty)
+                  if (_type == MediaServerType.openlist)
+                    Text(
+                      l.openlistTokenHelp,
+                      style: context.theme.typography.body.sm,
+                    )
+                  else if (_users.isNotEmpty)
                     FSelect<String>.rich(
                       key: const ValueKey('gateway-media-user'),
                       label: Text(l.webSelectMediaUser),
@@ -858,6 +784,116 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     Text(
                       l.webTestForUsers,
                       style: context.theme.typography.body.sm,
+                    ),
+                ],
+                if (_type.supportsDirectoryMetadata) ...[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _busy
+                        ? null
+                        : () => setState(() {
+                            _webDavMetadataMode =
+                                _webDavMetadataMode == WebDavMetadataMode.off
+                                ? WebDavMetadataMode.auto
+                                : WebDavMetadataMode.off;
+                          }),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              l.metadataScrapingEnable,
+                              style: context.theme.typography.body.sm,
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.75,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FSwitch(
+                            key: const ValueKey('webdav-metadata-switch'),
+                            semanticsLabel: l.metadataScrapingEnable,
+                            enabled: !_busy,
+                            value:
+                                _webDavMetadataMode != WebDavMetadataMode.off,
+                            onChange: (value) => setState(() {
+                              _webDavMetadataMode = value
+                                  ? WebDavMetadataMode.auto
+                                  : WebDavMetadataMode.off;
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_webDavMetadataMode != WebDavMetadataMode.off)
+                    FSelect<WebDavMetadataMode>.rich(
+                      key: const ValueKey('webdav-metadata-source-select'),
+                      label: Text(l.metadataSourceMode),
+                      enabled: !_busy,
+                      format: (mode) => switch (mode) {
+                        WebDavMetadataMode.bangumi => l.metadataSourceBangumi,
+                        WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                        _ => l.metadataSourceAuto,
+                      },
+                      control: .lifted(
+                        value: _webDavMetadataMode,
+                        onChange: (value) {
+                          if (value != null) {
+                            setState(() => _webDavMetadataMode = value);
+                          }
+                        },
+                      ),
+                      children: [
+                        for (final mode in const [
+                          WebDavMetadataMode.auto,
+                          WebDavMetadataMode.bangumi,
+                          WebDavMetadataMode.tmdb,
+                        ])
+                          FSelectItem(
+                            key: ValueKey('webdav-metadata-${mode.name}'),
+                            title: Text(switch (mode) {
+                              WebDavMetadataMode.bangumi =>
+                                l.metadataSourceBangumi,
+                              WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                              _ => l.metadataSourceAuto,
+                            }),
+                            value: mode,
+                          ),
+                      ],
+                    ),
+                  if (widget.existing case final existing?
+                      when existing.profile.type.supportsDirectoryMetadata)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FButton(
+                        key: const ValueKey(
+                          'webdav-server-clear-metadata-cache',
+                        ),
+                        builder: responsiveButtonContent,
+                        size: .sm,
+                        variant: .outline,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: _busy
+                            ? null
+                            : () async {
+                                await ref
+                                    .read(gatewayMetadataClientProvider)
+                                    .clearServerCache(existing.profile.id);
+                                ref.invalidate(
+                                  gatewayMetadataSettingsProvider,
+                                );
+                                ref
+                                    .read(
+                                      metadataCacheRevisionProvider.notifier,
+                                    )
+                                    .bump();
+                                refreshHome(ref);
+                              },
+                        child: Text(l.metadataClearCache),
+                      ),
                     ),
                 ],
                 if (_type == MediaServerType.ugreen) ...[

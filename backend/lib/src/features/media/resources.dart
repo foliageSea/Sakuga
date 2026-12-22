@@ -369,6 +369,87 @@ class ResourceService {
     }
   };
 
+  OpenListPlaybackStarter openListStarter({
+    required String owner,
+    required ServerProfile profile,
+  }) => ({
+    required base,
+    required upstream,
+    required upstreamHeaders,
+    fallbackUpstream,
+    required fileExtension,
+    required subtitles,
+    required token,
+  }) async {
+    try {
+      final origin = _origin(profile);
+      policy.requireAllowed(base, origin: origin);
+      final alternate = fallbackUpstream == null
+          ? null
+          : policy.requireAllowed(fallbackUpstream, origin: origin);
+      Uri selected;
+      try {
+        selected = policy.requireAllowed(upstream, origin: origin);
+      } on SecurityException {
+        if (alternate == null) rethrow;
+        selected = alternate;
+      }
+      final group = _register(
+        owner,
+        profile,
+        origin,
+        selected,
+        _ResourceKind.file,
+        fallback: selected == alternate ? null : alternate,
+      );
+      final registeredSubtitles = <SubtitleSource>[];
+      for (var i = 0; i < subtitles.length && i < 128; i++) {
+        final track = subtitles[i];
+        try {
+          Uri? subTarget;
+          try {
+            subTarget = policy.requireAllowed(track.uri, origin: origin);
+          } on SecurityException {
+            if (track.fallbackUri != null) {
+              subTarget = policy.requireAllowed(
+                track.fallbackUri!,
+                origin: origin,
+              );
+            }
+          }
+          if (subTarget == null || _unsupportedSubtitlePath(subTarget)) {
+            continue;
+          }
+          final resource = _child(group, subTarget, _ResourceKind.subtitle);
+          registeredSubtitles.add(
+            SubtitleSource(
+              url: resource.url,
+              title: track.title,
+              language: track.language,
+              index: i,
+              embedded: false,
+            ),
+          );
+        } on FormatException {
+          // Skip unsupported subtitle entries.
+        } on SecurityException {
+          // Skip third-party subtitle entries.
+        }
+      }
+      return RegisteredPlayback._(
+        group.root.url,
+        'file',
+        List.unmodifiable(registeredSubtitles),
+        () => _remove(group),
+      );
+    } catch (_) {
+      throw const AppException(
+        FailureKind.invalidData,
+        'Unsupported playback resource',
+      );
+    }
+  };
+
   Future<bool> handle(HttpRequest request, {required String owner}) async {
     final path = request.uri.path;
     if (!path.startsWith('/media/')) return false;
@@ -695,6 +776,13 @@ Map<String, String> _profileHeaders(
       deviceId: profile.deviceId,
       username: profile.usesAccount ? profile.username : '',
     ),
+    MediaServerType.openlist => {
+      if ((profile.usesAccount ? profile.accessToken : profile.apiKey)
+          .isNotEmpty)
+        'authorization': profile.usesAccount
+            ? profile.accessToken
+            : profile.apiKey,
+    },
     _ => const <String, String>{},
   };
   return {..._headers(generated), ...metadata};

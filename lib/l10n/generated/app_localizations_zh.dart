@@ -1520,7 +1520,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webdavEmptyFolder => '此目录暂无视频或子目录';
 
   @override
-  String get metadataSettingsTitle => '在线元数据刮削（WebDAV）';
+  String get openlistAccountHelp =>
+      '游客访问可将用户名和密码留空。登录后仅保存访问令牌，不保存明文密码；会话过期可重新输入密码登录。';
+
+  @override
+  String get openlistToken => '静态令牌（Token）';
+
+  @override
+  String get openlistTokenHelp =>
+      '可在 OpenList / AList 后台「设置 → 其他 → 令牌」获取永久令牌，无需频繁重新登录。';
+
+  @override
+  String get metadataSettingsTitle => '在线元数据刮削（WebDAV / OpenList）';
 
   @override
   String get metadataScrapingEnable => '启用自动匹配元数据';
