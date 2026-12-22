@@ -119,8 +119,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsOneWidget);
-    expect(find.byType(FBreadcrumb), findsOneWidget);
+    expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsNothing);
     expect(find.byKey(const ValueKey('webdav-directory-list')), findsOneWidget);
     expect(find.byKey(const ValueKey('webdav-up')), findsNothing);
     expect(find.text('Anime'), findsOneWidget);
@@ -129,6 +128,8 @@ void main() {
     await tester.tap(find.text('Anime'));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsOneWidget);
+    expect(find.byType(FBreadcrumb), findsOneWidget);
     expect(find.byKey(const ValueKey('webdav-up')), findsOneWidget);
     expect(find.byKey(const ValueKey('webdav-crumb-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('webdav-directory-list')), findsNothing);
@@ -148,6 +149,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('webdav-crumb-root')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('webdav-breadcrumbs')), findsNothing);
     expect(find.byKey(const ValueKey('webdav-up')), findsNothing);
     expect(find.text('Anime'), findsOneWidget);
   });
