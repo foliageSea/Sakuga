@@ -28,6 +28,7 @@ class MetadataSettingsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final stats = ref.watch(metadataCacheStatsProvider);
+    final hasTmdb = settings.tmdbReadAccessToken.trim().isNotEmpty;
 
     String sourceLabel(String mode) => switch (mode) {
       'bangumi' => l.metadataSourceBangumi,
@@ -79,6 +80,32 @@ class MetadataSettingsSection extends ConsumerWidget {
                 ),
             ],
           ),
+          const Divider(height: 24),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                hasTmdb ? 'Bangumi + TMDB' : 'Bangumi',
+                style: context.theme.typography.body.sm.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                ),
+              ),
+              FButton(
+                key: const ValueKey('metadata-configure-tokens-button'),
+                builder: responsiveButtonContent,
+                size: .sm,
+                variant: .outline,
+                mainAxisSize: MainAxisSize.min,
+                onPress: saving
+                    ? null
+                    : () => _showTokensDialog(context, settings),
+                child: Text(l.metadataTmdbToken),
+              ),
+            ],
+          ),
           if (!kIsWeb) ...[
             const Divider(height: 24),
             Wrap(
@@ -114,6 +141,151 @@ class MetadataSettingsSection extends ConsumerWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showTokensDialog(
+    BuildContext context,
+    AppSettings current,
+  ) async {
+    final result = await showFDialog<
+      ({
+        String tmdbToken,
+        String tmdbApiBaseUrl,
+        String tmdbImageBaseUrl,
+        String bangumiToken,
+      })
+    >(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        constraints: const BoxConstraints(maxWidth: 480),
+        animation: animation,
+        builder: (context, style) => _MetadataTokensDialog(initial: current),
+      ),
+    );
+    if (result == null) return;
+    await onUpdate(
+      (s) => s.copyWith(
+        tmdbReadAccessToken: result.tmdbToken,
+        tmdbApiBaseUrl: result.tmdbApiBaseUrl,
+        tmdbImageBaseUrl: result.tmdbImageBaseUrl,
+        bangumiAccessToken: result.bangumiToken,
+      ),
+    );
+  }
+}
+
+class _MetadataTokensDialog extends StatefulWidget {
+  const _MetadataTokensDialog({required this.initial});
+
+  final AppSettings initial;
+
+  @override
+  State<_MetadataTokensDialog> createState() => _MetadataTokensDialogState();
+}
+
+class _MetadataTokensDialogState extends State<_MetadataTokensDialog> {
+  late final TextEditingController _tmdbToken;
+  late final TextEditingController _tmdbApiBase;
+  late final TextEditingController _tmdbImageBase;
+  late final TextEditingController _bangumiToken;
+
+  @override
+  void initState() {
+    super.initState();
+    _tmdbToken = TextEditingController(
+      text: widget.initial.tmdbReadAccessToken,
+    );
+    _tmdbApiBase = TextEditingController(text: widget.initial.tmdbApiBaseUrl);
+    _tmdbImageBase = TextEditingController(
+      text: widget.initial.tmdbImageBaseUrl,
+    );
+    _bangumiToken = TextEditingController(
+      text: widget.initial.bangumiAccessToken,
+    );
+  }
+
+  @override
+  void dispose() {
+    _tmdbToken.dispose();
+    _tmdbApiBase.dispose();
+    _tmdbImageBase.dispose();
+    _bangumiToken.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l.metadataSettingsTitle,
+            style: context.theme.typography.body.lg.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          FTextField.password(
+            key: const ValueKey('metadata-tmdb-token-field'),
+            control: .managed(controller: _tmdbToken),
+            label: Text(l.metadataTmdbToken),
+            hint: l.metadataTmdbTokenPlaceholder,
+          ),
+          const SizedBox(height: 12),
+          FTextField(
+            key: const ValueKey('metadata-tmdb-api-base-field'),
+            control: .managed(controller: _tmdbApiBase),
+            label: Text(l.metadataTmdbApiBaseUrl),
+            hint: 'https://api.themoviedb.org/3',
+          ),
+          const SizedBox(height: 12),
+          FTextField(
+            key: const ValueKey('metadata-tmdb-image-base-field'),
+            control: .managed(controller: _tmdbImageBase),
+            label: Text(l.metadataTmdbImageBaseUrl),
+            hint: 'https://image.tmdb.org/t/p',
+          ),
+          const SizedBox(height: 12),
+          FTextField.password(
+            key: const ValueKey('metadata-bangumi-token-field'),
+            control: .managed(controller: _bangumiToken),
+            label: Text(l.metadataBangumiToken),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            spacing: 8,
+            children: [
+              FButton(
+                builder: responsiveButtonContent,
+                variant: .outline,
+                mainAxisSize: MainAxisSize.min,
+                onPress: () => Navigator.of(context).pop(),
+                child: Text(l.cancel),
+              ),
+              FButton(
+                key: const ValueKey('metadata-tokens-save-button'),
+                builder: responsiveButtonContent,
+                mainAxisSize: MainAxisSize.min,
+                onPress: () => Navigator.of(context).pop((
+                  tmdbToken: _tmdbToken.text.trim(),
+                  tmdbApiBaseUrl: _tmdbApiBase.text.trim(),
+                  tmdbImageBaseUrl: _tmdbImageBase.text.trim(),
+                  bangumiToken: _bangumiToken.text.trim(),
+                )),
+                child: Text(l.save),
+              ),
+            ],
+          ),
         ],
       ),
     );

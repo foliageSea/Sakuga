@@ -18,10 +18,14 @@ import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import 'package:sakuga_media/data/metadata/metadata_models.dart';
+import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
+
 import '../downloads/download_config_sheet.dart';
 import '../downloads/download_manager.dart';
 import '../downloads/download_models.dart';
 import '../downloads/download_platform.dart';
+import '../metadata/metadata_match_dialog.dart';
 import '../library/library_providers.dart';
 import '../player/player_route.dart';
 import 'detail_providers.dart';
@@ -722,27 +726,49 @@ class _Hero extends StatelessWidget {
           MediaMetaRow(item: item, center: true),
           if (playButton != null) ...[
             const SizedBox(height: 18),
-            if (isOfflineDownloadsSupported && !pending && userId != null)
+            if ((isOfflineDownloadsSupported && !pending && userId != null) ||
+                (!pending &&
+                    client.server.type == MediaServerType.webdav &&
+                    (item.type == MediaType.movie || seriesDetail)))
               Row(
                 children: [
                   Expanded(child: playButton),
-                  const SizedBox(width: 8),
-                  if (item.type == MediaType.movie)
-                    _MovieDownloadButton(
+                  if (isOfflineDownloadsSupported &&
+                      !pending &&
+                      userId != null) ...[
+                    const SizedBox(width: 8),
+                    if (item.type == MediaType.movie)
+                      _MovieDownloadButton(
+                        server: client.server,
+                        userId: userId!,
+                        item: item,
+                      )
+                    else if (seriesDetail)
+                      _SeriesDownloadButton(
+                        server: client.server,
+                        userId: userId!,
+                        seriesId: item.isSeries
+                            ? item.id
+                            : seriesId ??
+                                item.seriesId ??
+                                fallbackItem?.seriesId,
+                        seasonId: item.isSeries ? seasonId : item.id,
+                        title: detailItemTitle(context, item),
+                      ),
+                  ],
+                  if (!pending &&
+                      client.server.type == MediaServerType.webdav &&
+                      (item.type == MediaType.movie || seriesDetail)) ...[
+                    const SizedBox(width: 8),
+                    _WebDavMetadataMatchButton(
                       server: client.server,
-                      userId: userId!,
                       item: item,
-                    )
-                  else if (seriesDetail)
-                    _SeriesDownloadButton(
-                      server: client.server,
-                      userId: userId!,
                       seriesId: item.isSeries
                           ? item.id
                           : seriesId ?? item.seriesId ?? fallbackItem?.seriesId,
-                      seasonId: item.isSeries ? seasonId : item.id,
-                      title: detailItemTitle(context, item),
+                      displayName: detailItemTitle(context, item),
                     ),
+                  ],
                 ],
               )
             else
@@ -811,34 +837,56 @@ class _Hero extends StatelessWidget {
                             _Overview(text: overview, maxLines: 3, wide: true),
                           ],
                         ];
+                        final showWebDavMatch =
+                            !pending &&
+                            client.server.type == MediaServerType.webdav &&
+                            (item.type == MediaType.movie || seriesDetail);
+                        final showDownloads =
+                            isOfflineDownloadsSupported &&
+                            !pending &&
+                            userId != null;
                         final actionRow = playButton == null
                             ? null
-                            : isOfflineDownloadsSupported &&
-                                  !pending &&
-                                  userId != null
+                            : (showDownloads || showWebDavMatch)
                             ? Row(
                                 children: [
                                   Expanded(child: playButton),
-                                  const SizedBox(width: 8),
-                                  if (item.type == MediaType.movie)
-                                    _MovieDownloadButton(
+                                  if (showDownloads) ...[
+                                    const SizedBox(width: 8),
+                                    if (item.type == MediaType.movie)
+                                      _MovieDownloadButton(
+                                        server: client.server,
+                                        userId: userId!,
+                                        item: item,
+                                      )
+                                    else if (seriesDetail)
+                                      _SeriesDownloadButton(
+                                        server: client.server,
+                                        userId: userId!,
+                                        seriesId: item.isSeries
+                                            ? item.id
+                                            : seriesId ??
+                                                item.seriesId ??
+                                                fallbackItem?.seriesId,
+                                        seasonId:
+                                            item.isSeries ? seasonId : item.id,
+                                        title: detailItemTitle(context, item),
+                                      ),
+                                  ],
+                                  if (showWebDavMatch) ...[
+                                    const SizedBox(width: 8),
+                                    _WebDavMetadataMatchButton(
                                       server: client.server,
-                                      userId: userId!,
                                       item: item,
-                                    )
-                                  else if (seriesDetail)
-                                    _SeriesDownloadButton(
-                                      server: client.server,
-                                      userId: userId!,
                                       seriesId: item.isSeries
                                           ? item.id
                                           : seriesId ??
                                               item.seriesId ??
                                               fallbackItem?.seriesId,
-                                      seasonId:
-                                          item.isSeries ? seasonId : item.id,
-                                      title: detailItemTitle(context, item),
+                                      displayName:
+                                          detailItemTitle(context, item),
                                     ),
+                                  ],
                                 ],
                               )
                             : playButton;
@@ -1931,6 +1979,56 @@ class _SeriesDownloadButtonState extends ConsumerState<_SeriesDownloadButton> {
       child: _loading
           ? const SizedBox(width: 16, height: 16, child: FCircularProgress())
           : const Icon(FLucideIcons.download),
+    );
+  }
+}
+
+class _WebDavMetadataMatchButton extends ConsumerWidget {
+  const _WebDavMetadataMatchButton({
+    required this.server,
+    required this.item,
+    required this.displayName,
+    this.seriesId,
+  });
+
+  final ServerProfile server;
+  final MediaItem item;
+  final String? seriesId;
+  final String displayName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final targetId = item.type == MediaType.season
+        ? (seriesId ?? item.seriesId ?? item.id)
+        : item.id;
+    final codec = WebDavPathCodec();
+    final path = codec.decode(targetId);
+    if (path == null || path == '/') return const SizedBox.shrink();
+    final isDir = codec.isFolderId(targetId);
+    final mediaKind =
+        item.type == MediaType.series || item.type == MediaType.season
+        ? MetadataMediaKind.series
+        : MetadataMediaKind.movie;
+
+    return FButton.icon(
+      key: const ValueKey('detail-webdav-metadata-match'),
+      variant: .outline,
+      style: detailOutlineButtonStyle(context),
+      size: .lg,
+      semanticsLabel: l.metadataMatchAction,
+      onPress: () async {
+        await showMetadataMatchDialog(
+          context,
+          serverId: server.id,
+          normalizedPath: path,
+          isDirectory: isDir,
+          mediaKind: mediaKind,
+          displayName: displayName,
+          seasonNumber: item.type == MediaType.season ? item.indexNumber : null,
+        );
+      },
+      child: const Icon(FLucideIcons.sparkles),
     );
   }
 }

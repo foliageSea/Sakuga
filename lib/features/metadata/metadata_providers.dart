@@ -4,6 +4,7 @@ import 'package:sakuga_media/data/metadata/bangumi_provider.dart';
 import 'package:sakuga_media/data/metadata/metadata_enricher.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/metadata/metadata_store.dart';
+import 'package:sakuga_media/data/metadata/tmdb_provider.dart';
 
 import '../../core/database/sakuga_database.dart';
 import '../../core/settings/settings.dart';
@@ -58,6 +59,13 @@ final metadataEnricherProvider = Provider<MetadataEnricher?>((ref) {
       accessToken: config.bangumiAccessToken,
       userAgent: config.userAgent,
     ),
+    tmdb: config.hasTmdbToken
+        ? TmdbProvider(
+            readAccessToken: config.tmdbReadAccessToken,
+            apiBaseUrl: config.effectiveTmdbApiBaseUrl,
+            imageBaseUrl: config.effectiveTmdbImageBaseUrl,
+          )
+        : null,
   );
 });
 

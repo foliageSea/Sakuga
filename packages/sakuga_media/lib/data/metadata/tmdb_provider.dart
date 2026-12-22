@@ -1,0 +1,318 @@
+import 'package:dio/dio.dart';
+
+import '../media_server/media_models.dart';
+import 'metadata_models.dart';
+import 'metadata_provider.dart';
+
+/// TMDB v3 metadata provider using a user-supplied Read Access Token (v4 Bearer).
+/// Supports custom API and image proxy base URLs for regions where TMDB is
+/// accessed through a mirror.
+class TmdbProvider implements MetadataProvider {
+  TmdbProvider({
+    required this.readAccessToken,
+    Dio? dio,
+    this.apiBaseUrl = MetadataConfig.defaultTmdbApiBaseUrl,
+    this.imageBaseUrl = MetadataConfig.defaultTmdbImageBaseUrl,
+    DateTime Function()? clock,
+  }) : _dio = dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 10),
+               receiveTimeout: const Duration(seconds: 15),
+             ),
+           ),
+       _clock = clock ?? _defaultClock;
+
+  static DateTime _defaultClock() => DateTime.now().toUtc();
+
+  final String readAccessToken;
+  final Dio _dio;
+  final String apiBaseUrl;
+  final String imageBaseUrl;
+  final DateTime Function() _clock;
+
+  @override
+  MetadataProviderKind get kind => MetadataProviderKind.tmdb;
+
+  String get _apiBase {
+    final trimmed = apiBaseUrl.trim().isEmpty
+        ? MetadataConfig.defaultTmdbApiBaseUrl
+        : apiBaseUrl.trim();
+    return trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+  }
+
+  String get _imageBase {
+    final trimmed = imageBaseUrl.trim().isEmpty
+        ? MetadataConfig.defaultTmdbImageBaseUrl
+        : imageBaseUrl.trim();
+    return trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+  }
+
+  Map<String, String> get _headers => {
+    'Authorization': 'Bearer ${readAccessToken.trim()}',
+    'Accept': 'application/json',
+  };
+
+  String? _imageUrl(String? path, String size) {
+    final clean = path?.trim();
+    if (clean == null || clean.isEmpty) return null;
+    final normalized = clean.startsWith('/') ? clean : '/$clean';
+    return '$_imageBase/$size$normalized';
+  }
+
+  static ({bool isTv, String rawId}) parseExternalId(
+    String externalId,
+    MetadataMediaKind fallbackKind,
+  ) {
+    if (externalId.startsWith('tv:')) {
+      return (isTv: true, rawId: externalId.substring(3));
+    }
+    if (externalId.startsWith('movie:')) {
+      return (isTv: false, rawId: externalId.substring(6));
+    }
+    return (isTv: fallbackKind == MetadataMediaKind.series, rawId: externalId);
+  }
+
+  @override
+  Future<List<MetadataSearchCandidate>> search(
+    String query, {
+    required MetadataMediaKind kind,
+    int? year,
+    String language = 'zh-CN',
+    int limit = 8,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty || readAccessToken.trim().isEmpty) return const [];
+
+    final isTv = kind == MetadataMediaKind.series;
+    final endpoint = isTv ? '/search/tv' : '/search/movie';
+    final params = <String, Object>{
+      'query': trimmed,
+      'language': language,
+      'include_adult': false,
+      if (year != null && year >= 1900 && year <= 2035)
+        (isTv ? 'first_air_date_year' : 'year'): year,
+    };
+
+    final response = await _dio.get<dynamic>(
+      '$_apiBase$endpoint',
+      queryParameters: params,
+      options: Options(headers: _headers),
+    );
+    final body = response.data;
+    if (body is! Map) return const [];
+    final results = body['results'];
+    if (results is! List) return const [];
+
+    final candidates = <MetadataSearchCandidate>[];
+    for (final raw in results.take(limit.clamp(1, 20))) {
+      if (raw is! Map) continue;
+      final id = raw['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final title = _nonEmpty(
+        (isTv ? raw['name'] : raw['title'])?.toString(),
+      );
+      if (title == null) continue;
+      final original = _nonEmpty(
+        (isTv ? raw['original_name'] : raw['original_title'])?.toString(),
+      );
+      final dateStr = (isTv ? raw['first_air_date'] : raw['release_date'])
+          ?.toString();
+      final rawVote = raw['vote_average'];
+      final rating = rawVote is num && rawVote > 0 ? rawVote.toDouble() : null;
+
+      candidates.add(
+        MetadataSearchCandidate(
+          provider: MetadataProviderKind.tmdb,
+          externalId: '${isTv ? 'tv' : 'movie'}:$id',
+          mediaKind: isTv ? MetadataMediaKind.series : MetadataMediaKind.movie,
+          title: title,
+          originalTitle: original != title ? original : null,
+          year: _extractYear(dateStr),
+          posterUrl: _imageUrl(raw['poster_path']?.toString(), 'w500'),
+          backdropUrl: _imageUrl(raw['backdrop_path']?.toString(), 'w1280'),
+          overview: _nonEmpty(raw['overview']?.toString()),
+          rating: rating,
+        ),
+      );
+    }
+    return candidates;
+  }
+
+  @override
+  Future<ScrapedEntity?> fetchEntity(
+    String externalId, {
+    required MetadataMediaKind kind,
+    String language = 'zh-CN',
+  }) async {
+    if (readAccessToken.trim().isEmpty) return null;
+    final parsed = parseExternalId(externalId, kind);
+    final endpoint = parsed.isTv
+        ? '/tv/${parsed.rawId}'
+        : '/movie/${parsed.rawId}';
+
+    final response = await _dio.get<dynamic>(
+      '$_apiBase$endpoint',
+      queryParameters: {
+        'language': language,
+        'append_to_response': 'credits',
+      },
+      options: Options(headers: _headers),
+    );
+    final body = response.data;
+    if (body is! Map) return null;
+
+    final title = _nonEmpty(
+      (parsed.isTv ? body['name'] : body['title'])?.toString(),
+    );
+    if (title == null) return null;
+    final original = _nonEmpty(
+      (parsed.isTv ? body['original_name'] : body['original_title'])
+          ?.toString(),
+    );
+    final dateStr = (parsed.isTv ? body['first_air_date'] : body['release_date'])
+        ?.toString();
+    final rawVote = body['vote_average'];
+    final rating = rawVote is num && rawVote > 0 ? rawVote.toDouble() : null;
+
+    final status = body['status']?.toString().toLowerCase() ?? '';
+    final isOngoing =
+        parsed.isTv &&
+        (status.contains('returning') || status.contains('in production'));
+    final now = _clock();
+    final ttl = isOngoing ? const Duration(hours: 48) : const Duration(days: 30);
+
+    final genres = <String>[];
+    if (body['genres'] is List) {
+      for (final g in body['genres'] as List) {
+        if (g is Map) {
+          final name = _nonEmpty(g['name']?.toString());
+          if (name != null && !genres.contains(name)) genres.add(name);
+        }
+      }
+    }
+
+    final studios = <String>[];
+    final studioSources = [
+      if (body['production_companies'] is List)
+        ...(body['production_companies'] as List),
+      if (body['networks'] is List) ...(body['networks'] as List),
+    ];
+    for (final s in studioSources.take(6)) {
+      if (s is Map) {
+        final name = _nonEmpty(s['name']?.toString());
+        if (name != null && !studios.contains(name)) studios.add(name);
+      }
+    }
+
+    final people = <MediaPerson>[];
+    final credits = body['credits'];
+    if (credits is Map && credits['cast'] is List) {
+      for (final c in (credits['cast'] as List).take(12)) {
+        if (c is! Map) continue;
+        final name = _nonEmpty(c['name']?.toString());
+        if (name == null) continue;
+        final profileUrl = _imageUrl(c['profile_path']?.toString(), 'w185');
+        people.add(
+          MediaPerson(
+            id: 'tmdb_${c['id'] ?? people.length}',
+            name: name,
+            role: c['character']?.toString() ?? '',
+            type: 'Actor',
+            image: profileUrl != null
+                ? MediaImageResource(
+                    urlTemplate: profileUrl,
+                    cacheKey: 'meta:tmdb:person:$profileUrl',
+                  )
+                : null,
+          ),
+        );
+      }
+    }
+
+    return ScrapedEntity(
+      provider: MetadataProviderKind.tmdb,
+      externalId: '${parsed.isTv ? 'tv' : 'movie'}:${parsed.rawId}',
+      language: language,
+      title: title,
+      originalTitle: original != title ? original : null,
+      overview: _nonEmpty(body['overview']?.toString()),
+      year: _extractYear(dateStr),
+      rating: rating,
+      posterUrl: _imageUrl(body['poster_path']?.toString(), 'w500'),
+      backdropUrl: _imageUrl(body['backdrop_path']?.toString(), 'w1280'),
+      genres: genres,
+      studios: studios,
+      people: people,
+      isOngoing: isOngoing,
+      fetchedAt: now,
+      expiresAt: now.add(ttl),
+    );
+  }
+
+  @override
+  Future<List<ScrapedEpisode>> fetchEpisodes(
+    String externalId, {
+    required MetadataMediaKind kind,
+    int? seasonNumber,
+    String language = 'zh-CN',
+  }) async {
+    if (readAccessToken.trim().isEmpty) return const [];
+    final parsed = parseExternalId(externalId, kind);
+    if (!parsed.isTv) return const [];
+
+    final season = seasonNumber ?? 1;
+    final response = await _dio.get<dynamic>(
+      '$_apiBase/tv/${parsed.rawId}/season/$season',
+      queryParameters: {'language': language},
+      options: Options(headers: _headers),
+    );
+    final body = response.data;
+    if (body is! Map) return const [];
+    final rawEpisodes = body['episodes'];
+    if (rawEpisodes is! List) return const [];
+
+    final now = _clock();
+    final canonicalId = 'tv:${parsed.rawId}';
+    final episodes = <ScrapedEpisode>[];
+    for (final raw in rawEpisodes) {
+      if (raw is! Map) continue;
+      final epNum = raw['episode_number'] is num
+          ? (raw['episode_number'] as num).toInt()
+          : null;
+      if (epNum == null || epNum <= 0) continue;
+      final runtime = raw['runtime'] is num
+          ? (raw['runtime'] as num).toInt()
+          : null;
+      episodes.add(
+        ScrapedEpisode(
+          provider: MetadataProviderKind.tmdb,
+          externalId: canonicalId,
+          seasonNumber: season,
+          episodeNumber: epNum,
+          title: _nonEmpty(raw['name']?.toString()),
+          overview: _nonEmpty(raw['overview']?.toString()),
+          stillUrl: _imageUrl(raw['still_path']?.toString(), 'w780'),
+          runtimeMinutes: runtime != null && runtime > 0 ? runtime : null,
+          airDate: _nonEmpty(raw['air_date']?.toString()),
+          fetchedAt: now,
+        ),
+      );
+    }
+    return episodes;
+  }
+
+  static String? _nonEmpty(String? raw) {
+    final trimmed = raw?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  static int? _extractYear(String? dateStr) {
+    if (dateStr == null || dateStr.length < 4) return null;
+    return int.tryParse(dateStr.substring(0, 4));
+  }
+}
