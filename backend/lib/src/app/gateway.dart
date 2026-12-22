@@ -439,8 +439,8 @@ class Gateway {
             ? <String, ProgressEntry>{}
             : await _progress.entries(server);
         fence();
-        if (server.profile.type == MediaServerType.webdav) {
-          _metadata.enqueueWebDavItems(server.id, page.items);
+        if (server.profile.isWebDavMetadataEnabled) {
+          _metadata.enqueueWebDavItems(server.profile, page.items);
         }
         return _restResponse(
           200,
@@ -462,9 +462,9 @@ class Gateway {
         final item = await client.item(user, id);
         final pending = await _progress.entry(server, id);
         fence();
-        if (server.profile.type == MediaServerType.webdav) {
+        if (server.profile.isWebDavMetadataEnabled) {
           _metadata.enqueueWebDavItems(
-            server.id,
+            server.profile,
             [item],
             fetchEpisodes: item.type == MediaType.series,
           );

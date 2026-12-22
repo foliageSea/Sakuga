@@ -238,6 +238,8 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
   late MediaServerType _type =
       widget.existing?.profile.type ?? MediaServerType.jellyfin;
   late bool _account = widget.existing?.accountMode ?? true;
+  late WebDavMetadataMode _webDavMetadataMode =
+      widget.existing?.profile.webDavMetadataMode ?? WebDavMetadataMode.off;
   late List<MediaUser> _users = <MediaUser>[
     if (widget.existing
         case GatewayServerRecord(accountMode: false, :final profile)
@@ -362,6 +364,9 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       type: _type,
       accountMode: _account,
       fingerprint: fingerprint,
+      webDavMetadataMode: _type == MediaServerType.webdav
+          ? _webDavMetadataMode
+          : WebDavMetadataMode.off,
       password:
           _account && (!sameIdentity || _relogin || _password.text.isNotEmpty)
           ? _password.text
@@ -690,11 +695,89 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     control: .managed(controller: _password),
                     label: Text(l.serverPassword),
                   ),
-                  if (_type == MediaServerType.webdav)
+                  if (_type == MediaServerType.webdav) ...[
                     Text(
                       l.webdavAccountHelp,
                       style: context.theme.typography.body.sm,
                     ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() {
+                              _webDavMetadataMode =
+                                  _webDavMetadataMode == WebDavMetadataMode.off
+                                  ? WebDavMetadataMode.auto
+                                  : WebDavMetadataMode.off;
+                            }),
+                      child: Row(
+                        spacing: 12,
+                        children: [
+                          Expanded(
+                            child: ExcludeSemantics(
+                              child: Text(
+                                l.metadataScrapingEnable,
+                                style: context.theme.typography.body.sm,
+                              ),
+                            ),
+                          ),
+                          Transform.scale(
+                            scale: 0.75,
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: FSwitch(
+                              key: const ValueKey('webdav-metadata-switch'),
+                              semanticsLabel: l.metadataScrapingEnable,
+                              enabled: !_busy,
+                              value:
+                                  _webDavMetadataMode != WebDavMetadataMode.off,
+                              onChange: (value) => setState(() {
+                                _webDavMetadataMode = value
+                                    ? WebDavMetadataMode.auto
+                                    : WebDavMetadataMode.off;
+                              }),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_webDavMetadataMode != WebDavMetadataMode.off)
+                      FSelect<WebDavMetadataMode>.rich(
+                        key: const ValueKey('webdav-metadata-source-select'),
+                        label: Text(l.metadataSourceMode),
+                        enabled: !_busy,
+                        format: (mode) => switch (mode) {
+                          WebDavMetadataMode.bangumi => l.metadataSourceBangumi,
+                          WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                          _ => l.metadataSourceAuto,
+                        },
+                        control: .lifted(
+                          value: _webDavMetadataMode,
+                          onChange: (value) {
+                            if (value != null) {
+                              setState(() => _webDavMetadataMode = value);
+                            }
+                          },
+                        ),
+                        children: [
+                          for (final mode in const [
+                            WebDavMetadataMode.auto,
+                            WebDavMetadataMode.bangumi,
+                            WebDavMetadataMode.tmdb,
+                          ])
+                            FSelectItem(
+                              key: ValueKey('webdav-metadata-${mode.name}'),
+                              title: Text(switch (mode) {
+                                WebDavMetadataMode.bangumi =>
+                                  l.metadataSourceBangumi,
+                                WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                                _ => l.metadataSourceAuto,
+                              }),
+                              value: mode,
+                            ),
+                        ],
+                      ),
+                  ],
                   if (widget.existing != null)
                     FSwitch(
                       value: _relogin,

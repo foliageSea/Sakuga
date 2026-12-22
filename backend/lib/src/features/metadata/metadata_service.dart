@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
+import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/metadata/bangumi_provider.dart';
 import 'package:sakuga_media/data/metadata/metadata_enricher.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
@@ -126,6 +127,7 @@ class MetadataService {
     bool isDir,
     MetadataMediaKind kind,
     String name,
+    MetadataSourceMode? sourceMode,
     bool fetchEpisodes,
   })>[];
   final _bgKeys = <String>{};
@@ -328,11 +330,17 @@ class MetadataService {
 
   /// Non-blocking Stage-2 background enrichment for WebDAV browse items.
   void enqueueWebDavItems(
-    String serverId,
+    ServerProfile server,
     List<MediaItem> items, {
     bool fetchEpisodes = false,
   }) {
-    if (_closed || !_config.enabled) return;
+    if (_closed || !server.isWebDavMetadataEnabled) return;
+    final sourceMode = switch (server.webDavMetadataMode) {
+      WebDavMetadataMode.off => null,
+      WebDavMetadataMode.auto => MetadataSourceMode.auto,
+      WebDavMetadataMode.bangumi => MetadataSourceMode.bangumi,
+      WebDavMetadataMode.tmdb => MetadataSourceMode.tmdb,
+    };
     for (final item in items) {
       if (item.type != MediaType.series && item.type != MediaType.movie) {
         continue;
@@ -345,7 +353,7 @@ class MetadataService {
       final path = _codec.decode(item.id);
       if (path == null || path == '/') continue;
       final norm = WebDavPathCodec.normalizeRelativePath(path);
-      final key = '$serverId\u0000$norm\u0000$fetchEpisodes';
+      final key = '${server.id}\u0000$norm\u0000$fetchEpisodes';
       if (!_bgKeys.add(key)) continue;
       if (_bgQueue.length >= 64) {
         _bgKeys.remove(key);
@@ -353,13 +361,14 @@ class MetadataService {
       }
       _bgQueue.add((
         key: key,
-        serverId: serverId,
+        serverId: server.id,
         path: norm,
         isDir: _codec.isFolderId(item.id),
         kind: item.type == MediaType.series
             ? MetadataMediaKind.series
             : MetadataMediaKind.movie,
         name: item.name,
+        sourceMode: sourceMode,
         fetchEpisodes: fetchEpisodes,
       ));
     }
@@ -367,7 +376,7 @@ class MetadataService {
   }
 
   void _pumpBackground() {
-    if (_closed || !_config.enabled) return;
+    if (_closed) return;
     while (_bgActive < 2 && _bgQueue.isNotEmpty) {
       final task = _bgQueue.removeAt(0);
       _bgActive++;
@@ -379,6 +388,8 @@ class MetadataService {
               isDirectory: task.isDir,
               mediaKind: task.kind,
               displayName: task.name,
+              enabledOverride: true,
+              sourceModeOverride: task.sourceMode,
               fetchEpisodes: task.fetchEpisodes,
             )
             .catchError((Object _) => null)

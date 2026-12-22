@@ -60,16 +60,15 @@ NextEpisode? resolveNextEpisode(List<MediaItem> episodes) {
 final libraryItemProvider = FutureProvider.autoDispose
     .family<MediaItem, ItemQuery>((ref, query) async {
       ref.watch(metadataCacheRevisionProvider);
-      final scrapingEnabled = ref.watch(
-        metadataConfigProvider.select((c) => c.enabled),
-      );
+      final activeServer = ref.watch(activeServerProvider);
+      final scrapingEnabled = activeServer?.isWebDavMetadataEnabled == true;
       final queue = scrapingEnabled
           ? ref.watch(metadataScrapeQueueProvider)
           : null;
       final library = await ref.watch(libraryViewsProvider.future);
       final item = await library.client.item(query.userId, query.itemId);
       if (!ref.mounted) return item;
-      if (queue != null && library.client.server.type == MediaServerType.webdav) {
+      if (queue != null && library.client.server.isWebDavMetadataEnabled) {
         final codec = WebDavPathCodec();
         final path = codec.decode(query.itemId);
         if (path != null &&
@@ -104,6 +103,10 @@ final libraryItemProvider = FutureProvider.autoDispose
                   ? MetadataMediaKind.series
                   : MetadataMediaKind.movie,
               displayName: item.name,
+              enabledOverride: true,
+              sourceModeOverride: metadataSourceModeFor(
+                library.client.server.webDavMetadataMode,
+              ),
               fetchEpisodes: item.type == MediaType.series,
               scopeToken: scopeToken,
             );
@@ -129,21 +132,19 @@ final seriesSeasonsProvider = FutureProvider.autoDispose
 final seriesEpisodesProvider = FutureProvider.autoDispose
     .family<List<MediaItem>, EpisodesQuery>((ref, query) async {
       ref.watch(metadataCacheRevisionProvider);
-      final scrapingEnabled = ref.watch(
-        metadataConfigProvider.select((c) => c.enabled),
-      );
+      final server = ref.watch(activeServerProvider);
+      final scrapingEnabled = server?.isWebDavMetadataEnabled == true;
       final queue = scrapingEnabled
           ? ref.watch(metadataScrapeQueueProvider)
           : null;
       final progress = ref.watch(playbackProgressRepositoryProvider);
-      final server = ref.watch(activeServerProvider);
       final client =
           server?.type == MediaServerType.ugreen &&
               server?.userId == query.userId
           ? ref.watch(mediaServerClientProvider(server!))
           : (await ref.watch(libraryViewsProvider.future)).client;
       if (!ref.mounted) return const [];
-      if (queue != null && client.server.type == MediaServerType.webdav) {
+      if (queue != null && client.server.isWebDavMetadataEnabled) {
         final codec = WebDavPathCodec();
         final path = codec.decode(query.seriesId);
         if (path != null && path != '/') {
@@ -170,6 +171,10 @@ final seriesEpisodesProvider = FutureProvider.autoDispose
             normalizedPath: norm,
             isDirectory: true,
             mediaKind: MetadataMediaKind.series,
+            enabledOverride: true,
+            sourceModeOverride: metadataSourceModeFor(
+              client.server.webDavMetadataMode,
+            ),
             fetchEpisodes: true,
             scopeToken: scopeToken,
           );

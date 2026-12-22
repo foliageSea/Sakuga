@@ -1,5 +1,8 @@
 enum MediaServerType { jellyfin, emby, fnmovie, ugreen, webdav }
 
+/// Per-server online metadata scraping mode for WebDAV (and future SMB) servers.
+enum WebDavMetadataMode { off, auto, bangumi, tmdb }
+
 extension MediaServerCapabilities on MediaServerType {
   bool get supportsPlaybackQuality =>
       this == MediaServerType.jellyfin || this == MediaServerType.emby;
@@ -29,6 +32,7 @@ class ServerProfile {
     this.deviceId = '',
     this.remoteServerId = '',
     this.certificateFingerprint = '',
+    this.webDavMetadataMode = WebDavMetadataMode.off,
   });
 
   final String id;
@@ -43,6 +47,11 @@ class ServerProfile {
   final String deviceId;
   final String remoteServerId;
   final String certificateFingerprint;
+  final WebDavMetadataMode webDavMetadataMode;
+
+  bool get isWebDavMetadataEnabled =>
+      type == MediaServerType.webdav &&
+      webDavMetadataMode != WebDavMetadataMode.off;
 
   bool get usesAccount =>
       type != MediaServerType.jellyfin ||
@@ -62,6 +71,7 @@ class ServerProfile {
     String? deviceId,
     String? remoteServerId,
     String? certificateFingerprint,
+    WebDavMetadataMode? webDavMetadataMode,
   }) => ServerProfile(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -75,6 +85,7 @@ class ServerProfile {
     remoteServerId: remoteServerId ?? this.remoteServerId,
     certificateFingerprint:
         certificateFingerprint ?? this.certificateFingerprint,
+    webDavMetadataMode: webDavMetadataMode ?? this.webDavMetadataMode,
   );
 
   Map<String, Object> toJson() => {
@@ -85,6 +96,9 @@ class ServerProfile {
     'type': type.name,
     if (type == MediaServerType.ugreen && certificateFingerprint.isNotEmpty)
       'certificateFingerprint': certificateFingerprint,
+    if (type == MediaServerType.webdav &&
+        webDavMetadataMode != WebDavMetadataMode.off)
+      'webDavMetadataMode': webDavMetadataMode.name,
     if (usesAccount) ...{
       'accessToken': accessToken,
       'userId': userId,
@@ -108,5 +122,10 @@ class ServerProfile {
     deviceId: json['deviceId'] as String? ?? '',
     remoteServerId: json['remoteServerId'] as String? ?? '',
     certificateFingerprint: json['certificateFingerprint'] as String? ?? '',
+    webDavMetadataMode:
+        WebDavMetadataMode.values
+            .where((m) => m.name == json['webDavMetadataMode'])
+            .firstOrNull ??
+        WebDavMetadataMode.off,
   );
 }

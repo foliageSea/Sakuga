@@ -55,6 +55,8 @@ class BoundServer {
     'userId': userId,
     if (profile.type == MediaServerType.ugreen)
       'certificateFingerprint': profile.certificateFingerprint,
+    if (profile.type == MediaServerType.webdav)
+      'webDavMetadataMode': profile.webDavMetadataMode.name,
   };
 
   String toStorage() => jsonEncode({
@@ -430,6 +432,19 @@ class ServerDirectory {
         : '';
     if (type != MediaServerType.ugreen && pinInput?.isNotEmpty == true)
       throw ApiError.invalid;
+    final metaModeRaw = str(input, 'webDavMetadataMode', max: 32);
+    WebDavMetadataMode metaMode = WebDavMetadataMode.off;
+    if (type == MediaServerType.webdav) {
+      if (metaModeRaw != null) {
+        final parsedMode = WebDavMetadataMode.values
+            .where((m) => m.name == metaModeRaw)
+            .firstOrNull;
+        if (parsedMode == null) throw ApiError.invalid;
+        metaMode = parsedMode;
+      } else if (previous?.type == MediaServerType.webdav) {
+        metaMode = previous!.webDavMetadataMode;
+      }
+    }
     final same =
         prior != null &&
         previous != null &&
@@ -447,6 +462,7 @@ class ServerDirectory {
       type: type,
       username: username,
       certificateFingerprint: pin,
+      webDavMetadataMode: metaMode,
       deviceId: same ? previous.deviceId : newToken(),
       apiKey: account
           ? ''

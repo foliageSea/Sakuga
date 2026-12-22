@@ -156,17 +156,16 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
 
   @override
   Future<LibraryItemsState> build() async {
-    final scrapingEnabled = ref.watch(
-      metadataConfigProvider.select((c) => c.enabled),
-    );
+    final activeServer = ref.watch(activeServerProvider);
+    final scrapingEnabled = activeServer?.isWebDavMetadataEnabled == true;
     final queue = scrapingEnabled
         ? ref.watch(metadataScrapeQueueProvider)
         : null;
     final data = await ref.watch(libraryViewsProvider.future);
     final page = await _fetch(data, startIndex: 0);
     debugPrint('LIB_ITEMS ${page.items.length}/${page.totalRecordCount}');
-    if (queue != null && data.client.server.type == MediaServerType.webdav) {
-      _attachMetadataEnrichment(queue, data.client.server.id, page.items);
+    if (queue != null && data.client.server.isWebDavMetadataEnabled) {
+      _attachMetadataEnrichment(queue, data.client.server, page.items);
     }
     return LibraryItemsState(
       items: page.items,
@@ -178,9 +177,10 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
 
   void _attachMetadataEnrichment(
     MetadataScrapeQueue queue,
-    String serverId,
+    ServerProfile server,
     List<MediaItem> initialItems,
   ) {
+    final serverId = server.id;
     final scopeToken = Object();
     final sub = queue.updates.listen((event) {
       if (!ref.mounted || event.serverId != serverId) return;
@@ -214,15 +214,17 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
       sub.cancel();
       queue.cancelScope(scopeToken);
     });
-    _enqueueWebDavItems(queue, serverId, initialItems, scopeToken);
+    _enqueueWebDavItems(queue, server, initialItems, scopeToken);
   }
 
   void _enqueueWebDavItems(
     MetadataScrapeQueue queue,
-    String serverId,
+    ServerProfile server,
     List<MediaItem> items,
     Object scopeToken,
   ) {
+    if (!server.isWebDavMetadataEnabled) return;
+    final mode = metadataSourceModeFor(server.webDavMetadataMode);
     for (final item in items) {
       if (item.type != MediaType.series && item.type != MediaType.movie) {
         continue;
@@ -234,13 +236,15 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
       final path = _codec.decode(item.id);
       if (path == null || path == '/') continue;
       queue.enqueue(
-        serverId: serverId,
+        serverId: server.id,
         normalizedPath: path,
         isDirectory: _codec.isFolderId(item.id),
         mediaKind: item.type == MediaType.series
             ? MetadataMediaKind.series
             : MetadataMediaKind.movie,
         displayName: item.name,
+        enabledOverride: true,
+        sourceModeOverride: mode,
         scopeToken: scopeToken,
       );
     }
@@ -280,10 +284,10 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
           moreAvailable: page.hasMore,
         ),
       );
-      if (data.client.server.type == MediaServerType.webdav) {
+      if (data.client.server.isWebDavMetadataEnabled) {
         _enqueueWebDavItems(
           ref.read(metadataScrapeQueueProvider),
-          data.client.server.id,
+          data.client.server,
           page.items,
           this,
         );

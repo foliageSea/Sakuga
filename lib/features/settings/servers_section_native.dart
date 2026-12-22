@@ -352,6 +352,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   bool get _isWebDav => _type == MediaServerType.webdav;
   late bool _secure;
   late bool _account;
+  late WebDavMetadataMode _webDavMetadataMode;
   bool _identityReset = false;
   bool _busy = false;
   bool _fetchingFingerprint = false;
@@ -378,6 +379,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     _type = server?.type ?? MediaServerType.jellyfin;
     _account = server?.usesAccount ?? true;
     _secure = isSecureBaseUrl(server?.baseUrl ?? '');
+    _webDavMetadataMode = server?.webDavMetadataMode ?? WebDavMetadataMode.off;
     for (final controller in [
       _name,
       _url,
@@ -571,6 +573,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         deviceId: account && !identityChanged ? old.deviceId : '',
         remoteServerId: account && !identityChanged ? old.remoteServerId : '',
         certificateFingerprint: fingerprint,
+        webDavMetadataMode: _isWebDav
+            ? _webDavMetadataMode
+            : WebDavMetadataMode.off,
       );
       if (needsLogin) {
         if (_authenticated != null) {
@@ -867,6 +872,88 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     control: .managed(controller: _apiKey),
                     label: Text(l.apiKey),
                   ),
+                if (_isWebDav) ...[
+                  const SizedBox(height: 12),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _saving
+                        ? null
+                        : () => setState(() {
+                            _webDavMetadataMode =
+                                _webDavMetadataMode == WebDavMetadataMode.off
+                                ? WebDavMetadataMode.auto
+                                : WebDavMetadataMode.off;
+                          }),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              l.metadataScrapingEnable,
+                              style: context.theme.typography.body.sm,
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.75,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FSwitch(
+                            key: const ValueKey('webdav-metadata-switch'),
+                            semanticsLabel: l.metadataScrapingEnable,
+                            enabled: !_saving,
+                            value:
+                                _webDavMetadataMode != WebDavMetadataMode.off,
+                            onChange: (value) => setState(() {
+                              _webDavMetadataMode = value
+                                  ? WebDavMetadataMode.auto
+                                  : WebDavMetadataMode.off;
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_webDavMetadataMode != WebDavMetadataMode.off) ...[
+                    const SizedBox(height: 12),
+                    FSelect<WebDavMetadataMode>.rich(
+                      key: const ValueKey('webdav-metadata-source-select'),
+                      label: Text(l.metadataSourceMode),
+                      enabled: !_saving,
+                      format: (mode) => switch (mode) {
+                        WebDavMetadataMode.bangumi => l.metadataSourceBangumi,
+                        WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                        _ => l.metadataSourceAuto,
+                      },
+                      control: .lifted(
+                        value: _webDavMetadataMode,
+                        onChange: (value) {
+                          if (value != null) {
+                            setState(() => _webDavMetadataMode = value);
+                          }
+                        },
+                      ),
+                      children: [
+                        for (final mode in const [
+                          WebDavMetadataMode.auto,
+                          WebDavMetadataMode.bangumi,
+                          WebDavMetadataMode.tmdb,
+                        ])
+                          FSelectItem(
+                            key: ValueKey('webdav-metadata-${mode.name}'),
+                            title: Text(switch (mode) {
+                              WebDavMetadataMode.bangumi =>
+                                l.metadataSourceBangumi,
+                              WebDavMetadataMode.tmdb => l.metadataSourceTmdb,
+                              _ => l.metadataSourceAuto,
+                            }),
+                            value: mode,
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 8),
                 if (_isUgreen) ...[
                   FTextField(

@@ -1,9 +1,18 @@
 import 'dart:async';
 
 import 'package:sakuga_media/data/media_server/media_models.dart';
+import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/metadata/metadata_enricher.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
+
+MetadataSourceMode? metadataSourceModeFor(WebDavMetadataMode mode) =>
+    switch (mode) {
+      WebDavMetadataMode.off => null,
+      WebDavMetadataMode.auto => MetadataSourceMode.auto,
+      WebDavMetadataMode.bangumi => MetadataSourceMode.bangumi,
+      WebDavMetadataMode.tmdb => MetadataSourceMode.tmdb,
+    };
 
 typedef MetadataUpdateEvent = ({
   String serverId,
@@ -45,6 +54,8 @@ class MetadataScrapeQueue {
     required MetadataMediaKind mediaKind,
     String? displayName,
     List<String> childNames = const [],
+    bool? enabledOverride,
+    MetadataSourceMode? sourceModeOverride,
     bool fetchEpisodes = false,
     bool forceRefresh = false,
     Object? scopeToken,
@@ -52,7 +63,8 @@ class MetadataScrapeQueue {
     if (_disposed) return;
     final activeEnricher = enricher;
     if (activeEnricher == null) return;
-    if (!activeEnricher.config.enabled && !forceRefresh) return;
+    final effectiveEnabled = enabledOverride ?? activeEnricher.config.enabled;
+    if (!effectiveEnabled && !forceRefresh) return;
 
     final norm = WebDavPathCodec.normalizeRelativePath(normalizedPath);
     final key = '$serverId\u0000$norm\u0000$fetchEpisodes';
@@ -83,6 +95,8 @@ class MetadataScrapeQueue {
         mediaKind: mediaKind,
         displayName: displayName,
         childNames: childNames,
+        enabledOverride: enabledOverride,
+        sourceModeOverride: sourceModeOverride,
         fetchEpisodes: fetchEpisodes,
         forceRefresh: forceRefresh,
         scopeToken: scopeToken,
@@ -150,6 +164,8 @@ class MetadataScrapeQueue {
               mediaKind: task.mediaKind,
               displayName: task.displayName,
               childNames: task.childNames,
+              enabledOverride: task.enabledOverride,
+              sourceModeOverride: task.sourceModeOverride,
               fetchEpisodes: task.fetchEpisodes,
               forceRefresh: task.forceRefresh,
             )
@@ -204,6 +220,8 @@ class _ScrapeTask {
     required this.forceRefresh,
     this.displayName,
     this.childNames = const [],
+    this.enabledOverride,
+    this.sourceModeOverride,
     this.scopeToken,
   });
 
@@ -214,6 +232,8 @@ class _ScrapeTask {
   final MetadataMediaKind mediaKind;
   final String? displayName;
   final List<String> childNames;
+  final bool? enabledOverride;
+  final MetadataSourceMode? sourceModeOverride;
   final bool fetchEpisodes;
   final bool forceRefresh;
   final Object? scopeToken;

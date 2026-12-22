@@ -35,12 +35,6 @@ class MetadataSettingsSection extends ConsumerWidget {
     final webSettings = webState?.value;
     final busy = saving || (kIsWeb && (webState?.isLoading ?? false));
 
-    final enabled = kIsWeb
-        ? (webSettings?.enabled ?? false)
-        : settings.metadataScrapingEnabled;
-    final sourceMode = kIsWeb
-        ? (webSettings?.sourceMode ?? 'auto')
-        : settings.metadataSourceMode;
     final hasTmdb = kIsWeb
         ? (webSettings?.hasTmdbToken ?? false)
         : settings.tmdbReadAccessToken.trim().isNotEmpty;
@@ -48,85 +42,16 @@ class MetadataSettingsSection extends ConsumerWidget {
         ? (webSettings?.stats ?? MetadataCacheStats.empty)
         : ref.watch(metadataCacheStatsProvider);
 
-    String sourceLabel(String mode) => switch (mode) {
-      'bangumi' => l.metadataSourceBangumi,
-      'tmdb' => l.metadataSourceTmdb,
-      _ => l.metadataSourceAuto,
-    };
-
-    Future<void> toggleEnabled(bool value) async {
-      if (kIsWeb) {
-        await ref
-            .read(gatewayMetadataSettingsProvider.notifier)
-            .updateSettings(enabled: value);
-      } else {
-        await onUpdate((s) => s.copyWith(metadataScrapingEnabled: value));
-      }
-    }
-
     return Surface(
       padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: busy ? null : () => toggleEnabled(!enabled),
-            child: Row(
-              spacing: 12,
-              children: [
-                Expanded(
-                  child: ExcludeSemantics(
-                    child: Text(
-                      l.metadataSettingsTitle,
-                      style: context.theme.typography.body.md.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                Transform.scale(
-                  scale: 0.75,
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: FSwitch(
-                    key: const ValueKey('metadata-scraping-enable-switch'),
-                    semanticsLabel: l.metadataSettingsTitle,
-                    enabled: !busy,
-                    value: enabled,
-                    onChange: toggleEnabled,
-                  ),
-                ),
-              ],
+          Text(
+            l.metadataSettingsTitle,
+            style: context.theme.typography.body.md.copyWith(
+              fontWeight: FontWeight.w600,
             ),
-          ),
-          const Divider(height: 20),
-          FSelect<String>.rich(
-            key: const ValueKey('metadata-source-mode-select'),
-            label: Text(l.metadataSourceMode),
-            enabled: !busy,
-            format: sourceLabel,
-            control: .lifted(
-              value: sourceMode,
-              onChange: (value) async {
-                if (value == null || value == sourceMode) return;
-                if (kIsWeb) {
-                  await ref
-                      .read(gatewayMetadataSettingsProvider.notifier)
-                      .updateSettings(sourceMode: value);
-                } else {
-                  await onUpdate((s) => s.copyWith(metadataSourceMode: value));
-                }
-              },
-            ),
-            children: [
-              for (final mode in const ['auto', 'bangumi', 'tmdb'])
-                FSelectItem(
-                  key: ValueKey('metadata-source-$mode'),
-                  title: Text(sourceLabel(mode)),
-                  value: mode,
-                ),
-            ],
           ),
           const Divider(height: 20),
           Row(
@@ -199,7 +124,9 @@ class MetadataSettingsSection extends ConsumerWidget {
                           final store = ref.read(metadataStoreProvider);
                           if (store == null) return;
                           store.clearAll();
-                          ref.read(metadataScrapeQueueProvider).resetCompleted();
+                          ref
+                              .read(metadataScrapeQueueProvider)
+                              .resetCompleted();
                         }
                         ref
                             .read(metadataCacheRevisionProvider.notifier)

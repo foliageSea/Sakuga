@@ -49,6 +49,7 @@ class MetadataEnricher {
     required MetadataMediaKind mediaKind,
     String? displayName,
     List<String> childNames = const [],
+    bool? enabledOverride,
     MetadataSourceMode? sourceModeOverride,
     bool fetchEpisodes = false,
     bool forceRefresh = false,
@@ -65,6 +66,7 @@ class MetadataEnricher {
       mediaKind: mediaKind,
       displayName: displayName,
       childNames: childNames,
+      enabledOverride: enabledOverride,
       sourceModeOverride: sourceModeOverride,
       fetchEpisodes: fetchEpisodes,
       forceRefresh: forceRefresh,
@@ -82,16 +84,18 @@ class MetadataEnricher {
     required MetadataMediaKind mediaKind,
     String? displayName,
     List<String> childNames = const [],
+    bool? enabledOverride,
     MetadataSourceMode? sourceModeOverride,
     required bool fetchEpisodes,
     required bool forceRefresh,
   }) async {
     final now = _clock();
     final binding = store.getBinding(serverId, normalizedPath);
+    final effectiveEnabled = enabledOverride ?? config.enabled;
 
     // Respect opt-in default: never hit the network while disabled unless
     // explicitly requested (e.g. user triggered manual refresh).
-    if (!config.enabled && !forceRefresh) {
+    if (!effectiveEnabled && !forceRefresh) {
       if (binding != null && binding.isManual && binding.hasTarget) {
         return store.resolveCached(
           serverId,

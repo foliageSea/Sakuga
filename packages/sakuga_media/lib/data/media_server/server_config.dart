@@ -38,6 +38,9 @@ class ServerConfig {
               if (server.type == MediaServerType.ugreen &&
                   server.certificateFingerprint.isNotEmpty)
                 'certificateFingerprint': server.certificateFingerprint,
+              if (server.type == MediaServerType.webdav &&
+                  server.webDavMetadataMode != WebDavMetadataMode.off)
+                'webDavMetadataMode': server.webDavMetadataMode.name,
             },
         ],
       }),
@@ -89,6 +92,12 @@ class ServerConfig {
       certificateFingerprint: type == MediaServerType.ugreen
           ? normalizeUgreenFingerprint(read('certificateFingerprint'))
           : '',
+      webDavMetadataMode: type == MediaServerType.webdav
+          ? (WebDavMetadataMode.values
+                    .where((m) => m.name == read('webDavMetadataMode'))
+                    .firstOrNull ??
+                WebDavMetadataMode.off)
+          : WebDavMetadataMode.off,
     );
     if (server.usesAccount && server.apiKey.isNotEmpty) {
       throw const FormatException();
