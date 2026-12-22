@@ -43,8 +43,8 @@ class _PlayerSuperResolutionOverlayState
   SuperResolutionTransitionEvent? _activeEvent;
   int? _lastHandledId;
 
-  static const _enableDuration = Duration(milliseconds: 920);
-  static const _switchDuration = Duration(milliseconds: 780);
+  static const _enableDuration = Duration(milliseconds: 1400);
+  static const _switchDuration = Duration(milliseconds: 1280);
   static const _disableDuration = Duration(milliseconds: 820);
   static const _reducedMotionDuration = Duration(milliseconds: 700);
 
@@ -107,10 +107,11 @@ class _PlayerSuperResolutionOverlayState
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final isOff = event.kind == SuperResolutionTransitionKind.disabled;
     final primary = context.theme.colors.primary;
-    final accent = isOff ? const Color(0xFFCBD5E1) : primary;
+    final resolvedAccent = _resolveAccentColor(primary);
+    final accent = isOff ? const Color(0xFFCBD5E1) : resolvedAccent;
     final glow = isOff
         ? const Color(0xFF94A3B8)
-        : _resolveGlowColor(primary);
+        : _resolveGlowColor(resolvedAccent);
 
     return IgnorePointer(
       child: RepaintBoundary(
@@ -138,7 +139,7 @@ class _PlayerSuperResolutionOverlayState
                     event: event,
                     progress: p,
                     reducedMotion: reducedMotion,
-                    accent: isOff ? const Color(0xFFA1A1AA) : primary,
+                    accent: isOff ? const Color(0xFFA1A1AA) : resolvedAccent,
                   ),
                 ),
               ],
@@ -264,12 +265,25 @@ class _PlayerSuperResolutionOverlayState
     );
   }
 
-  static Color _resolveGlowColor(Color primary) {
+  static Color _resolveAccentColor(Color primary) {
     final hsl = HSLColor.fromColor(primary);
+    // Neutral theme has near-black primary in light mode; keep the overlay
+    // crisp on top of dark video frames.
+    if (hsl.saturation < 0.12) {
+      return hsl.lightness < 0.5 ? const Color(0xFFE2E8F0) : primary;
+    }
+    if (hsl.lightness < 0.55) {
+      return hsl.withLightness(0.58).toColor();
+    }
+    return primary;
+  }
+
+  static Color _resolveGlowColor(Color accent) {
+    final hsl = HSLColor.fromColor(accent);
     // For the neutral theme (near-white primary), add a crisp cool highlight so
     // enabling still reads distinctly against the greyscale disable state.
     if (hsl.saturation < 0.12) return const Color(0xFFBAE6FD);
-    return Color.lerp(primary, const Color(0xFFFFFFFF), 0.42) ?? primary;
+    return Color.lerp(accent, const Color(0xFFFFFFFF), 0.32) ?? accent;
   }
 }
 
@@ -292,14 +306,14 @@ class _RadialFocusWavePainter extends CustomPainter {
 
     final isOff = kind == SuperResolutionTransitionKind.disabled;
     final isSwitch = kind == SuperResolutionTransitionKind.switched;
-    final waveSpan = isOff ? 0.70 : (isSwitch ? 0.66 : 0.72);
+    final waveSpan = isOff ? 0.70 : 0.86;
     final rp = (progress / waveSpan).clamp(0.0, 1.0);
     final env = math.sin(rp * math.pi);
     if (env <= 0.002) return;
 
     final eased = switch (kind) {
-      SuperResolutionTransitionKind.enabled => Curves.easeOutQuint.transform(rp),
-      SuperResolutionTransitionKind.switched => Curves.easeOutCubic.transform(
+      SuperResolutionTransitionKind.enabled ||
+      SuperResolutionTransitionKind.switched => Curves.easeOutQuad.transform(
         rp,
       ),
       SuperResolutionTransitionKind.disabled => Curves.easeInOutQuart.transform(
@@ -327,8 +341,9 @@ class _RadialFocusWavePainter extends CustomPainter {
     final midStop = (innerStop + (1.0 - innerStop) * 0.62).clamp(0.0, 0.97);
     final peakStop = (innerStop + (1.0 - innerStop) * 0.76).clamp(0.0, 0.99);
 
-    final bandAlpha = isOff ? 0.16 : (isSwitch ? 0.18 : 0.26);
-    final peakAlpha = isOff ? 0.30 : (isSwitch ? 0.34 : 0.48);
+    final bandAlpha = isOff ? 0.16 : (isSwitch ? 0.24 : 0.34);
+    final peakAlpha = isOff ? 0.30 : (isSwitch ? 0.40 : 0.52);
+    final peakColor = isOff ? const Color(0xFFFFFFFF) : glow;
 
     final glowPaint = Paint()
       ..shader = ui.Gradient.radial(
@@ -337,8 +352,8 @@ class _RadialFocusWavePainter extends CustomPainter {
         [
           accent.withValues(alpha: 0),
           accent.withValues(alpha: bandAlpha * env),
-          const Color(0xFFFFFFFF).withValues(alpha: peakAlpha * env),
-          glow.withValues(alpha: 0),
+          peakColor.withValues(alpha: peakAlpha * env),
+          accent.withValues(alpha: 0),
         ],
         [innerStop, midStop, peakStop, 1.0],
       );
@@ -348,9 +363,9 @@ class _RadialFocusWavePainter extends CustomPainter {
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = isOff ? 1.5 : (isSwitch ? 1.8 : 2.2)
-      ..color = const Color(
-        0xFFFFFFFF,
-      ).withValues(alpha: (isOff ? 0.50 : (isSwitch ? 0.72 : 0.88)) * env);
+      ..color = peakColor.withValues(
+        alpha: (isOff ? 0.50 : (isSwitch ? 0.78 : 0.90)) * env,
+      );
     canvas.drawCircle(center, radius, ringPaint);
 
     // 3. Trailing echo ring on enable / switch
@@ -359,7 +374,7 @@ class _RadialFocusWavePainter extends CustomPainter {
       final echoPaint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = isSwitch ? 1.0 : 1.25
-        ..color = accent.withValues(alpha: (isSwitch ? 0.34 : 0.46) * env);
+        ..color = accent.withValues(alpha: (isSwitch ? 0.42 : 0.56) * env);
       canvas.drawCircle(center, echoRadius, echoPaint);
     }
   }
