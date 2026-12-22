@@ -62,6 +62,9 @@ app.*.map.json
 
 # Local Jellyfin runtime, private credentials and downloaded media
 /tool/jellyfin-test/media/
+
+# Local WebDAV generated test fixtures
+/tool/webdav-test/media/
 /tool/jellyfin-test/nfo/
 /tool/jellyfin-test/config/
 /tool/jellyfin-test/cache/
