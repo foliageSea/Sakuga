@@ -54,7 +54,7 @@ docker compose up --build -d --wait
 | `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。固定地址时必须与浏览器实际访问的协议、主机及端口一致，不要填路径。也可设置 `*` 启用下述动态模式。HTTPS 时使用 Secure 会话 Cookie。 |
 | `SAKUGA_ALLOWED_ORIGINS` | 未设置或留空（默认）：在网页确认后授权精确 origin。非空：严格模式，只允许部署者指定的 origin，网页不能放宽；例如 `https://jellyfin.example.net,http://192.168.1.22:8096`。用逗号分隔，每项只填协议、主机和端口，不带路径，不支持通配符。媒体服务器部署在子路径下时，在网页填写完整服务地址。 |
 | `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。站点口令 `site.password` 和存储密钥 `storage.key` 只读挂载到运行中的容器，不参与镜像构建，也不会作为 Web 静态文件提供。 |
-| `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存主 SQLite 数据库（含加密的上游凭据、WebDAV 元数据令牌及网页确认的 origin 授权）与公开元数据缓存 `metadata.sqlite3`。 |
+| `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存主 SQLite 数据库（含加密的上游凭据、WebDAV / OpenList 元数据令牌及网页确认的 origin 授权）与公开元数据缓存 `metadata.sqlite3`。 |
 
 镜像内的 `SAKUGA_WEB_ROOT=/opt/sakuga/web` 指向随镜像构建的静态文件。使用 Compose 部署时无须在宿主机设置此变量，也不要把数据卷或秘密挂载到静态目录下。
 
@@ -69,7 +69,7 @@ docker compose up --build -d --wait
 ### 上游地址与 HTTPS
 
 - 网关容器必须能解析并访问已授权的媒体服务器。默认模式与严格模式都继续执行出站地址限制：允许已授权的普通 LAN 地址；回环、链路本地、云元数据及其他特殊地址不允许作为上游，`localhost` 在容器里也不是宿主机。请配置媒体服务器最终地址，尤其是飞牛影视的 HTTPS 地址；网关不会跨 origin 跟随重定向（包括 HTTP 到 HTTPS 的升级）。DNS 解析及连接也受地址策略约束。不要为了连接一个服务而放宽到不相关的 origin。
-- 若为 WebDAV 服务器启用了[在线元数据刮削](metadata-scraping.md)，网关仅经独立的 HTTPS 出站策略访问 Bangumi / TMDB 官方接口或已配置的自定义反代域名（不混入 `SAKUGA_ALLOWED_ORIGINS`），远程海报、背景图与 Logo 均通过同源 `/media/` 代理返回浏览器。
+- 若为 WebDAV / OpenList 服务器启用了[在线元数据刮削](metadata-scraping.md)，网关仅经独立的 HTTPS 出站策略访问 Bangumi / TMDB 官方接口或已配置的自定义反代域名（不混入 `SAKUGA_ALLOWED_ORIGINS`），远程海报、背景图与 Logo 均通过同源 `/media/` 代理返回浏览器。OpenList 播放遇到第三方网盘跨域 `raw_url` 时，网关自动改走 OpenList 同源 `/p/<path>?sign=...` 代理端点以保持防 SSRF 边界。
 - 对上游优先用受信任证书的 HTTPS。内网 HTTP 会以明文在网关与上游之间传输认证信息，仅在受信任隔离网络显式使用。绿联的自签名证书按[服务器指南](servers.md)核验叶证书 SHA-256 指纹后配置；这不会绕过 origin 授权或出站限制。不要关闭 TLS 验证以绕过证书错误。
 - 非本机浏览器使用时，把可信的 HTTPS 反向代理放在同一宿主机，指向 `http://127.0.0.1:8080`，设置 `SAKUGA_PUBLIC_ORIGIN=https://sakuga.example.net`。代理整个站点（包括 `/api/v1/` 和 `/media/`）；保留浏览器的 Host / Origin、Cookie、Range、响应状态和长度，不应为 API 或媒体启用响应缓冲、错误页改写或共享缓存，也不要记录含媒体能力令牌的路径/查询。只发布 HTTPS，HTTP 重定向到 HTTPS。不要直接将 Sakuga 的 HTTP 端口公开到局域网或互联网。
 - `GET /api/v1/health` 是不需登录的就绪探针，不表示上游媒体服务器正常。其它 API 和媒体响应不进入浏览器/共享 HTTP 缓存；没有应用 Service Worker。静态启动文件和 Flutter engine 使用稳定 URL，需重新验证；仅版本化 hls.js 文件为长期缓存。

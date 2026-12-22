@@ -1,16 +1,16 @@
 # 轻量级 TMDB / Bangumi 刮削与本地元数据缓存
 
-本文档记录 Sakuga 为 **WebDAV**（架构兼容未来 **SMB**）媒体源提供的轻量级在线元数据刮削与统一本地 SQLite 缓存设计与实现。
+本文档记录 Sakuga 为 **WebDAV** 与 **OpenList / AList**（架构兼容未来 **SMB**）目录型媒体源提供的轻量级在线元数据刮削与统一本地 SQLite 缓存设计与实现。
 
 ## 1. 设计原则与边界
 
 Sakuga 是客户端而非重型媒体服务器，刮削能力坚持以下边界：
 
-- **按服务器独立开关，默认关闭**：每台 WebDAV 服务器默认关闭在线刮削（不向外发送文件名或目录名）；由用户在「设置 → 服务器 → 添加 / 编辑 WebDAV 服务器」中按需开启并选择刮削源（`自动` / `Bangumi` / `TMDB`）。
-- **只读、按需、渐进增强**：不做后台全盘递归扫库，不向用户 WebDAV 目录写回 `.nfo` 文件，不阻塞目录浏览。
+- **按服务器独立开关，默认关闭**：每台 WebDAV / OpenList 服务器默认关闭在线刮削（不向外发送文件名或目录名）；由用户在「设置 → 服务器 → 添加 / 编辑服务器」中按需开启并选择刮削源（`自动` / `Bangumi` / `TMDB`）。
+- **只读、按需、渐进增强**：不做后台全盘递归扫库，不向用户存储目录写回 `.nfo` 文件，不阻塞目录浏览。
 - **开箱即用的双源策略**：
   - **Bangumi v0** 开箱即用（无需 API Key，仅需规范 `User-Agent`，可选个人 Access Token）。
-  - **TMDB v3** 可选填（在「设置 → 常规 → 在线元数据刮削（WebDAV）→ 令牌与反代」填写，自动识别 32 位 v3 API Key 与 v4 JWT Read Access Token，支持自定义 API 与图片反代域名），配置后自动启用双源融合与 Clearlogo / 横版背景图补全。
+  - **TMDB v3** 可选填（在「设置 → 常规 → 在线元数据刮削（WebDAV / OpenList）→ 令牌与反代」填写，自动识别 32 位 v3 API Key 与 v4 JWT Read Access Token，支持自定义 API 与图片反代域名），配置后自动启用双源融合与 Clearlogo / 横版背景图补全。
 - **统一 SQLite 底座**：Native 端引入 `sqlite3`（零 `build_runner` 代码生成），与 `backend` 共享元数据表结构与 DAO，并将 Native 端**本地播放进度**与**离线下载索引**统一迁入 `sakuga.db`。
 
 ### 元数据优先级金字塔
@@ -18,7 +18,7 @@ Sakuga 是客户端而非重型媒体服务器，刮削能力坚持以下边界�
 高优先级字段覆盖低优先级字段，缺失字段由低优先级补齐：
 
 1. **用户手动锁定（`manual`）**：在详情页手动搜索并绑定的 Bangumi / TMDB 条目，永久生效直到清除。
-2. **本地 NFO 与本地图片**：WebDAV 同目录的 `tvshow.nfo` / `movie.nfo` / `<视频名>.nfo` 及本地 `poster.*` / `backdrop.*`。
+2. **本地 NFO 与本地图片**：同目录的 `tvshow.nfo` / `movie.nfo` / `<视频名>.nfo` 及本地 `poster.*` / `backdrop.*`。
 3. **SQLite 在线刮削缓存（`auto`）**：仅补充缺失的元数据或背景图。
 4. **文件名 / 目录名解析兜底**：离线或未命中时仍可正常浏览与播放。
 
@@ -169,11 +169,11 @@ packages/sakuga_media/lib/data/metadata/
 - **已配置 TMDB 令牌**：
   - 自动识别 32 位 v3 API Key（`api_key` 查询参数）与 v4 JWT Read Access Token（`Authorization: Bearer`），自定义 API 反代域名未带路径时自动补齐 `/3`；抓取海报、背景图、演职员、分季分集简介与透明 PNG **Clearlogo**（跳过 SVG，语言优先级 `当前语言 > zh > en > ja > 无语言`）。
   - `自动`（`auto`）模式：动画倾向明显时以 **Bangumi 为主源**（中文译名、按季拆分与分集信息更准），并自动轻查 TMDB 补充高分辨率 `backdrop_url` 与 `logo_url`；非动画倾向时以 **TMDB 为主源**，未命中再回退 Bangumi。
-  - 每台 WebDAV 服务器可独立设为关闭（`off`）、`自动`（`auto`）、`Bangumi`（`bangumi`）或 `TMDB`（`tmdb`）；导出/导入服务器配置时会保留该模式（不导出全局令牌）。
+  - 每台 WebDAV / OpenList 服务器可独立设为关闭（`off`）、`自动`（`auto`）、`Bangumi`（`bangumi`）或 `TMDB`（`tmdb`）；导出/导入服务器配置时会保留该模式（不导出全局令牌）。
 - **语言跟随与应用切换**：Native 端跟随应用界面语言（中文/系统默认 → `zh-CN`，英文 → `en-US`）。`metadata_entities` 按 `(provider, external_id, language)` 独立存储，切换应用语言后会直接沿用已有路径绑定按新语言拉取并缓存，无需重新搜索。
 - **置信度与负缓存**：候选匹配得分低于阈值时拒绝错误绑定，写入 `match_source = none`（7 天 TTL），避免反复发无效请求。
 - **分级 TTL**：完结作品 / 电影缓存 30 天；连载中或当年新番缓存 48 小时；手动匹配永不过期。
-- **按服务器清理与自动回收**：全局设置页支持查看实时缓存统计与一键全局清空；单个 WebDAV 服务器编辑弹窗支持清理该服务器的路径绑定，并自动回收已无任何服务器引用的孤立作品与分集缓存；删除 WebDAV 服务器时也会自动清理其元数据缓存。
+- **按服务器清理与自动回收**：全局设置页支持查看实时缓存统计与一键全局清空；单个 WebDAV / OpenList 服务器编辑弹窗支持清理该服务器的路径绑定，并自动回收已无任何服务器引用的孤立作品与分集缓存；删除对应服务器时也会自动清理其元数据缓存。
 
 ---
 
@@ -181,13 +181,13 @@ packages/sakuga_media/lib/data/metadata/
 
 ### 4.1 两阶段加载
 
-1. **阶段 1（同步/毫秒级，在 `WebDavClient` 内）**：完成目录列举与本地 NFO/封面识别后，同步查询本地 `MetadataStore` 缓存并按优先级合并，立即返回页面数据。
+1. **阶段 1（同步/毫秒级，在 `DirectoryMediaClient` 内）**：完成目录列举与本地 NFO/封面识别后，同步查询本地 `MetadataStore` 缓存并按优先级合并，立即返回页面数据。
 2. **阶段 2（异步按需补全，在 UI Controller 层）**：仅当开关开启时，将当前页缺少本地 NFO 且未命中有效缓存的条目按剧集目录去重提交至 `MetadataScrapeQueue`（并发 ≤ 2，令牌桶限流，切页取消）；每条完成后写库并局部刷新对应条目。
 
 ### 4.2 Web 自托管网关安全边界
 
 - 网关沿用 [security_outbound.dart](../backend/lib/src/core/security/security_outbound.dart) 的防 SSRF 与 IP 固定校验，不将元数据域名混入媒体服务器白名单 `SAKUGA_ALLOWED_ORIGINS`。
-- 仅在对应 WebDAV 服务器开启刮削或手动匹配时，经独立的 HTTPS 元数据出站策略放行 Bangumi / TMDB 官方域名或已校验的自定义反代域名；远程海报、背景图与 Logo 经 `ResourceService` 以同源 `/media/…` 代理给浏览器，保持浏览器同源策略。
+- 仅在对应 WebDAV / OpenList 服务器开启刮削或手动匹配时，经独立的 HTTPS 元数据出站策略放行 Bangumi / TMDB 官方域名或已校验的自定义反代域名；远程海报、背景图与 Logo 经 `ResourceService` 以同源 `/media/…` 代理给浏览器，保持浏览器同源策略。
 - 网关元数据接口：
   - `GET / PUT /api/v1/metadata/settings`（读取缓存统计、令牌配置状态与反代地址，保存加密 Token / 自定义反代）
   - `DELETE /api/v1/metadata/cache`（清空全部元数据缓存）

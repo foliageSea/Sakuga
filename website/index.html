@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05060A">
-  <meta name="description" content="Sakuga 是开源个人影音客户端，支持 Jellyfin、Emby、飞牛、绿联与 WebDAV（支持 Bangumi / TMDB 在线元数据刮削），提供原画播放、离线缓存、实时超分与自托管 Web 版。">
+  <meta name="description" content="Sakuga 是开源个人影音客户端，支持 Jellyfin、Emby、飞牛、绿联、WebDAV 与 OpenList / AList（支持 Bangumi / TMDB 在线元数据刮削），提供原画播放、离线缓存、实时超分与自托管 Web 版。">
   <title>Sakuga — 每一帧，值得细看。</title>
   <link rel="icon" href="assets/sakuga.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/hero-poster.webp" fetchpriority="high">
@@ -60,7 +60,7 @@
         <div class="hero-copy">
           <p class="kicker">NOW SCREENING · 开源个人影音客户端</p>
           <h1>每一帧，<br>值得细看。</h1>
-          <p class="hero-lead">连接 Jellyfin、Emby、飞牛、绿联与 WebDAV，以实时超分与影院级播放器重温你的私人片库。</p>
+          <p class="hero-lead">连接 Jellyfin、Emby、飞牛、绿联、WebDAV 与 OpenList / AList，以实时超分与影院级播放器重温你的私人片库。</p>
           <div class="hero-actions">
             <a class="btn btn-gold" href="#download">
               <span>获取 Sakuga</span>
@@ -143,11 +143,21 @@
 
           <article class="surface-card server-card">
             <div class="server-logo">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 13h8M12 10v6"/></svg>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>
             </div>
             <div class="server-body">
               <h3>WebDAV</h3>
               <p>目录树浏览 · 本地 NFO / 封面 / 字幕 · 可选 Bangumi / TMDB 刮削与手动修正</p>
+            </div>
+          </article>
+
+          <article class="surface-card server-card">
+            <div class="server-logo">
+              <img src="assets/openlist.png" alt="OpenList / AList" width="52" height="52" loading="lazy" decoding="async">
+            </div>
+            <div class="server-body">
+              <h3>OpenList / AList</h3>
+              <p>原生接口直连 · 账号 / 游客 / 静态令牌 · 服务端搜索与网盘直链 · 可选在线刮削</p>
             </div>
           </article>
         </div>

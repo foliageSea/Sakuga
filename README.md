@@ -13,9 +13,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="许可证：Apache 2.0"></a>
 </p>
 
-Sakuga 是 Jellyfin、Emby、飞牛影视、绿联影视与 WebDAV 的非官方客户端，提供跨平台原生应用与单容器自托管 Web 版。
+Sakuga 是 Jellyfin、Emby、飞牛影视、绿联影视、WebDAV 与 OpenList / AList 的非官方客户端，提供跨平台原生应用与单容器自托管 Web 版。
 
-- **多服务器接入**：支持 Jellyfin、Emby、飞牛影视、绿联影视和 WebDAV，统一浏览、搜索、选集与续播；WebDAV 支持目录树浏览、本地 NFO / 封面 / 字幕识别，以及按服务器独立开启的 **Bangumi / TMDB 在线元数据刮削**（含 Clearlogo 与详情页手动修正）。
+- **多服务器接入**：支持 Jellyfin、Emby、飞牛影视、绿联影视、WebDAV 和 OpenList / AList 原生接口，统一浏览、搜索、选集与续播；WebDAV 与 OpenList 支持目录树浏览、本地 NFO / 封面 / 字幕识别，以及按服务器独立开启的 **Bangumi / TMDB 在线元数据刮削**（含 Clearlogo 与详情页手动修正）。
 - **实时画质增强**：原生端内置 **Anime4K**、**ArtCNN** 与 **FSRCNNX**（各含效率／质量档）；Web 端支持 **Anime4K WebGPU**（HTTPS / 本机）并在纯 HTTP 或无 WebGPU 时自动回退 **WebGL2** 锐化。
 - **播放与外观**：原生端基于 `media_kit` / `libmpv`，支持原生 ASS / SSA 字幕渲染；提供 5 种播放器样式、倍速与长按加速、Trickplay 缩略图预览与章节栏、实时播放诊断浮层（Stats for Nerds）、自定义快捷键与带字幕截图。
 - **离线下载（原生端）**：支持电影、单集与整季离线缓存（默认原画直链，Jellyfin / Emby 可选转码流），自动缓存封面、分集缩略图、背景图与外挂字幕，提供沉浸式离线详情页，联网后自动回写观看进度。
@@ -169,12 +169,12 @@ docker run -d --name sakuga --restart unless-stopped \
 2. 填写地址和认证信息，先「测试连接」，再「保存」。绿联影视需先在 NAS 上启用媒体库服务并创建专用账号；如使用自签名证书，请按[服务器指南](docs/servers.md)核对指纹。
 3. 保存后回到首页或媒体库，即可浏览并播放内容。搜索入口在媒体库内；原生客户端支持在详情页或分集卡片发起离线下载，并在「下载」页管理与离线播放。
 
-Jellyfin 和 Emby 支持服务端转码、画质切换、外部字幕和 Trickplay 预览；飞牛影视、绿联影视和 WebDAV 以原画直播放为主（WebDAV 支持目录树浏览、同目录 NFO / 封面 / 字幕自动识别，以及默认关闭、按服务器独立开启的 Bangumi / TMDB 在线元数据刮削与手动修正）。续播进度在 Jellyfin、Emby 和飞牛影视同步到服务器（离线观看后联网自动回写），绿联影视和 WebDAV 的进度由 Sakuga 保存（原生版在本机 SQLite，Web 版在网关）。查看[完整功能对比、各服务器配置与迁移说明](docs/servers.md)。
+Jellyfin 和 Emby 支持服务端转码、画质切换、外部字幕和 Trickplay 预览；飞牛影视、绿联影视、WebDAV 和 OpenList / AList 以原画直播放为主（WebDAV 与 OpenList 支持目录树浏览、同目录 NFO / 封面 / 字幕自动识别，以及默认关闭、按服务器独立开启的 Bangumi / TMDB 在线元数据刮削与手动修正；OpenList 额外支持账号/游客/静态令牌、服务端原生搜索与网盘自定义直链头）。续播进度在 Jellyfin、Emby 和飞牛影视同步到服务器（离线观看后联网自动回写），绿联影视、WebDAV 与 OpenList 的进度由 Sakuga 保存（原生版在本机 SQLite，Web 版在网关）。查看[完整功能对比、各服务器配置与迁移说明](docs/servers.md)。
 
 ## 文档
 
-- [媒体服务器指南](docs/servers.md)：功能对比、五类服务器配置（含 WebDAV）与备份迁移。
-- [WebDAV 元数据刮削与本地缓存](docs/metadata-scraping.md)：Bangumi / TMDB 双源刮削、Clearlogo、手动修正与 SQLite 缓存管理。
+- [媒体服务器指南](docs/servers.md)：功能对比、六类服务器配置（含 WebDAV / OpenList）与备份迁移。
+- [WebDAV / OpenList 元数据刮削与本地缓存](docs/metadata-scraping.md)：Bangumi / TMDB 双源刮削、Clearlogo、手动修正与 SQLite 缓存管理。
 - [Web 与 Native 功能对比](docs/platform-comparison.md)：浏览器版与原生客户端的能力差异。
 - [Web 自托管](docs/web.md)：Docker 部署、站点密码、上游白名单、WebGPU / WebGL2 超分与浏览器限制。
 - [播放器指南](docs/playback.md)：样式、快捷键、截图、画质、缓冲、字幕与视频超分。
