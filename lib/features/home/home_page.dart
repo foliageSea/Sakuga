@@ -633,9 +633,14 @@ class _CarouselSlide extends StatelessWidget {
   }
 
   /// Phone slide: faded edge-to-edge artwork with centered title art and
-  /// facts, mirroring the phone detail header.
+  /// facts, mirroring the phone detail header. When no landscape backdrop is
+  /// available, overlays a crisp centered vertical poster above the blurred
+  /// ambient background.
   Widget _mobile(BuildContext context) {
     final bleed = pagePadding(context);
+    final theme = context.theme;
+    final fallbackPoster = item.backdrop == null ? item.poster : null;
+    final topInset = (immersiveInset ?? 12) + 16;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -648,6 +653,38 @@ class _CarouselSlide extends StatelessWidget {
               BannerBottomFade(child: _artwork()),
               if (immersiveInset case final inset?)
                 BannerChromeScrim(inset: inset),
+              if (fallbackPoster != null)
+                Positioned(
+                  top: topInset,
+                  bottom: 54,
+                  left: bleed,
+                  right: bleed,
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 2 / 3,
+                      child: DecoratedBox(
+                        key: ValueKey('home-carousel-mobile-poster-${item.id}'),
+                        decoration: BoxDecoration(
+                          borderRadius: theme.style.borderRadius.md,
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x66000000),
+                              blurRadius: 24,
+                              offset: Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: theme.style.borderRadius.md,
+                          child: MediaImage(
+                            url: fallbackPoster.url(),
+                            headers: fallbackPoster.headers,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 left: bleed,
                 right: bleed,
