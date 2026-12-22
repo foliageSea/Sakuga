@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
@@ -8,6 +10,7 @@ import '../../data/media_server/media_server_factory.dart';
 import '../../data/media_server/server_profile.dart';
 import '../library/library_providers.dart';
 import '../metadata/metadata_providers.dart';
+import '../metadata/metadata_scrape_queue.dart';
 import '../player/playback_progress_repository.dart';
 
 typedef ItemQuery = ({String userId, String itemId});
@@ -65,6 +68,7 @@ final libraryItemProvider = FutureProvider.autoDispose
           : null;
       final library = await ref.watch(libraryViewsProvider.future);
       final item = await library.client.item(query.userId, query.itemId);
+      if (!ref.mounted) return item;
       if (queue != null && library.client.server.type == MediaServerType.webdav) {
         final codec = WebDavPathCodec();
         final path = codec.decode(query.itemId);
@@ -73,9 +77,15 @@ final libraryItemProvider = FutureProvider.autoDispose
             (item.type == MediaType.series || item.type == MediaType.movie)) {
           final scopeToken = Object();
           final norm = WebDavPathCodec.normalizeRelativePath(path);
-          final sub = queue.updates.listen((event) {
+          late final StreamSubscription<MetadataUpdateEvent> sub;
+          sub = queue.updates.listen((event) {
+            if (!ref.mounted) {
+              sub.cancel();
+              return;
+            }
             if (event.serverId == library.client.server.id &&
                 event.normalizedPath == norm) {
+              sub.cancel();
               ref.invalidateSelf();
             }
           });
@@ -132,15 +142,22 @@ final seriesEpisodesProvider = FutureProvider.autoDispose
               server?.userId == query.userId
           ? ref.watch(mediaServerClientProvider(server!))
           : (await ref.watch(libraryViewsProvider.future)).client;
+      if (!ref.mounted) return const [];
       if (queue != null && client.server.type == MediaServerType.webdav) {
         final codec = WebDavPathCodec();
         final path = codec.decode(query.seriesId);
         if (path != null && path != '/') {
           final scopeToken = Object();
           final norm = WebDavPathCodec.normalizeRelativePath(path);
-          final sub = queue.updates.listen((event) {
+          late final StreamSubscription<MetadataUpdateEvent> sub;
+          sub = queue.updates.listen((event) {
+            if (!ref.mounted) {
+              sub.cancel();
+              return;
+            }
             if (event.serverId == client.server.id &&
                 event.normalizedPath == norm) {
+              sub.cancel();
               ref.invalidateSelf();
             }
           });
