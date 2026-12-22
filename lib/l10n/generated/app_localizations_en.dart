@@ -1588,24 +1588,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Off by default. Sends cleaned WebDAV folder/file names to Bangumi or TMDB to fetch posters and synopses. Local NFO and artwork always take priority.';
 
   @override
-  String get metadataSourceMode => 'Metadata source';
+  String get metadataSourceMode => 'Source';
 
   @override
-  String get metadataSourceAuto =>
-      'Auto (Bangumi for anime, TMDB for movies/TV)';
+  String get metadataSourceAuto => 'Auto';
 
   @override
-  String get metadataSourceBangumi => 'Bangumi only';
+  String get metadataSourceBangumi => 'Bangumi';
 
   @override
-  String get metadataSourceTmdb => 'TMDB only';
+  String get metadataSourceTmdb => 'TMDB';
+
+  @override
+  String get metadataConfigureSources => 'Tokens & proxy';
 
   @override
   String get metadataTmdbToken => 'TMDB Read Access Token (optional)';
 
   @override
-  String get metadataTmdbTokenPlaceholder =>
-      'Leave blank to use Bangumi only; fill to enable TMDB & backdrops';
+  String get metadataTmdbTokenPlaceholder => 'Leave blank to use Bangumi only';
 
   @override
   String get metadataTmdbApiBaseUrl => 'TMDB API proxy URL (optional)';
@@ -1618,11 +1619,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String metadataCacheSummary(int entities, int bindings) {
-    return '$entities titles · $bindings path bindings cached';
+    return '$entities titles · $bindings paths cached';
   }
 
   @override
-  String get metadataClearCache => 'Clear metadata cache';
+  String get metadataClearCache => 'Clear cache';
 
   @override
   String get metadataClearCacheConfirm =>

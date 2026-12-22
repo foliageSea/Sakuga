@@ -52,35 +52,53 @@ class MetadataSettingsSection extends ConsumerWidget {
       _ => l.metadataSourceAuto,
     };
 
+    Future<void> toggleEnabled(bool value) async {
+      if (kIsWeb) {
+        await ref
+            .read(gatewayMetadataSettingsProvider.notifier)
+            .updateSettings(enabled: value);
+      } else {
+        await onUpdate((s) => s.copyWith(metadataScrapingEnabled: value));
+      }
+    }
+
     return Surface(
       padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            l.metadataSettingsTitle,
-            style: context.theme.typography.body.md.copyWith(
-              fontWeight: FontWeight.w600,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: busy ? null : () => toggleEnabled(!enabled),
+            child: Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      l.metadataSettingsTitle,
+                      style: context.theme.typography.body.md.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                Transform.scale(
+                  scale: 0.75,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: FSwitch(
+                    key: const ValueKey('metadata-scraping-enable-switch'),
+                    semanticsLabel: l.metadataSettingsTitle,
+                    enabled: !busy,
+                    value: enabled,
+                    onChange: toggleEnabled,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          FSwitch(
-            key: const ValueKey('metadata-scraping-enable-switch'),
-            label: Text(l.metadataScrapingEnable),
-            description: Text(l.metadataScrapingEnableHelp),
-            enabled: !busy,
-            value: enabled,
-            onChange: (value) async {
-              if (kIsWeb) {
-                await ref
-                    .read(gatewayMetadataSettingsProvider.notifier)
-                    .updateSettings(enabled: value);
-              } else {
-                await onUpdate((s) => s.copyWith(metadataScrapingEnabled: value));
-              }
-            },
-          ),
-          const Divider(height: 24),
+          const Divider(height: 20),
           FSelect<String>.rich(
             key: const ValueKey('metadata-source-mode-select'),
             label: Text(l.metadataSourceMode),
@@ -108,17 +126,18 @@ class MetadataSettingsSection extends ConsumerWidget {
                 ),
             ],
           ),
-          const Divider(height: 24),
-          Wrap(
+          const Divider(height: 20),
+          Row(
             spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                hasTmdb ? 'Bangumi + TMDB' : 'Bangumi',
-                style: context.theme.typography.body.sm.copyWith(
-                  color: context.theme.colors.mutedForeground,
+              Expanded(
+                child: Text(
+                  hasTmdb ? 'Bangumi + TMDB' : 'Bangumi',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.theme.typography.body.sm.copyWith(
+                    color: context.theme.colors.mutedForeground,
+                  ),
                 ),
               ),
               FButton(
@@ -143,21 +162,22 @@ class MetadataSettingsSection extends ConsumerWidget {
                               )
                             : settings,
                       ),
-                child: Text(l.metadataTmdbToken),
+                child: Text(l.metadataConfigureSources),
               ),
             ],
           ),
-          const Divider(height: 24),
-          Wrap(
+          const Divider(height: 20),
+          Row(
             spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                l.metadataCacheSummary(stats.entities, stats.bindings),
-                style: context.theme.typography.body.sm.copyWith(
-                  color: context.theme.colors.mutedForeground,
+              Expanded(
+                child: Text(
+                  l.metadataCacheSummary(stats.entities, stats.bindings),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.theme.typography.body.sm.copyWith(
+                    color: context.theme.colors.mutedForeground,
+                  ),
                 ),
               ),
               FButton(

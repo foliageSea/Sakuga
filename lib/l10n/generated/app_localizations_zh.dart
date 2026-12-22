@@ -1530,22 +1530,25 @@ class AppLocalizationsZh extends AppLocalizations {
       '默认关闭。开启后将清洗后的 WebDAV 文件夹/文件名发送至 Bangumi 或 TMDB 补充海报与简介（本地 NFO 与封面优先）。';
 
   @override
-  String get metadataSourceMode => '刮削源偏好';
+  String get metadataSourceMode => '刮削源';
 
   @override
-  String get metadataSourceAuto => '自动（动画优先 Bangumi，影视优先 TMDB）';
+  String get metadataSourceAuto => '自动';
 
   @override
-  String get metadataSourceBangumi => '仅 Bangumi';
+  String get metadataSourceBangumi => 'Bangumi';
 
   @override
-  String get metadataSourceTmdb => '仅 TMDB';
+  String get metadataSourceTmdb => 'TMDB';
+
+  @override
+  String get metadataConfigureSources => '令牌与反代';
 
   @override
   String get metadataTmdbToken => 'TMDB Read Access Token（选填）';
 
   @override
-  String get metadataTmdbTokenPlaceholder => '留空仅使用 Bangumi；填写后支持 TMDB 与背景图补全';
+  String get metadataTmdbTokenPlaceholder => '留空仅使用 Bangumi';
 
   @override
   String get metadataTmdbApiBaseUrl => 'TMDB API 反代地址（选填）';
@@ -1558,11 +1561,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String metadataCacheSummary(int entities, int bindings) {
-    return '已缓存 $entities 部作品 · $bindings 条路径绑定';
+    return '已缓存 $entities 部作品 · $bindings 条路径';
   }
 
   @override
-  String get metadataClearCache => '清空元数据缓存';
+  String get metadataClearCache => '清空缓存';
 
   @override
   String get metadataClearCacheConfirm => '确定清空本地元数据缓存吗？';

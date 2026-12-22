@@ -3011,26 +3011,32 @@ abstract class AppLocalizations {
   /// No description provided for @metadataSourceMode.
   ///
   /// In en, this message translates to:
-  /// **'Metadata source'**
+  /// **'Source'**
   String get metadataSourceMode;
 
   /// No description provided for @metadataSourceAuto.
   ///
   /// In en, this message translates to:
-  /// **'Auto (Bangumi for anime, TMDB for movies/TV)'**
+  /// **'Auto'**
   String get metadataSourceAuto;
 
   /// No description provided for @metadataSourceBangumi.
   ///
   /// In en, this message translates to:
-  /// **'Bangumi only'**
+  /// **'Bangumi'**
   String get metadataSourceBangumi;
 
   /// No description provided for @metadataSourceTmdb.
   ///
   /// In en, this message translates to:
-  /// **'TMDB only'**
+  /// **'TMDB'**
   String get metadataSourceTmdb;
+
+  /// No description provided for @metadataConfigureSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens & proxy'**
+  String get metadataConfigureSources;
 
   /// No description provided for @metadataTmdbToken.
   ///
@@ -3041,7 +3047,7 @@ abstract class AppLocalizations {
   /// No description provided for @metadataTmdbTokenPlaceholder.
   ///
   /// In en, this message translates to:
-  /// **'Leave blank to use Bangumi only; fill to enable TMDB & backdrops'**
+  /// **'Leave blank to use Bangumi only'**
   String get metadataTmdbTokenPlaceholder;
 
   /// No description provided for @metadataTmdbApiBaseUrl.
@@ -3065,13 +3071,13 @@ abstract class AppLocalizations {
   /// No description provided for @metadataCacheSummary.
   ///
   /// In en, this message translates to:
-  /// **'{entities} titles · {bindings} path bindings cached'**
+  /// **'{entities} titles · {bindings} paths cached'**
   String metadataCacheSummary(int entities, int bindings);
 
   /// No description provided for @metadataClearCache.
   ///
   /// In en, this message translates to:
-  /// **'Clear metadata cache'**
+  /// **'Clear cache'**
   String get metadataClearCache;
 
   /// No description provided for @metadataClearCacheConfirm.
