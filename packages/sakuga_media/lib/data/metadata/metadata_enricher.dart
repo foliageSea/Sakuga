@@ -5,6 +5,7 @@ import 'filename_parser.dart';
 import 'metadata_models.dart';
 import 'metadata_provider.dart';
 import 'metadata_store.dart';
+import 'tmdb_provider.dart';
 
 /// Orchestrates dual-source metadata lookup (Bangumi + optional TMDB),
 /// rate limiting, negative caching, and manual overrides.
@@ -204,27 +205,51 @@ class MetadataEnricher {
       return null;
     }
 
-    final entity = await _fetchEntityRateLimited(
+    var entity = await _fetchEntityRateLimited(
       bestCandidate.provider,
       bestCandidate.externalId,
       kind: bestCandidate.mediaKind,
     );
     if (entity == null) return null;
-    store.saveEntity(entity);
 
-    // Optional backdrop enrichment: when Bangumi won and TMDB is configured,
-    // fetch a high-res landscape backdrop from TMDB if Bangumi has none.
+    // Optional artwork enrichment: when Bangumi won and TMDB is configured,
+    // supplement a high-res landscape backdrop and transparent Clearlogo.
     String? extraBackdrop;
     if (bestCandidate.provider == MetadataProviderKind.bangumi &&
-        (entity.backdropUrl == null || entity.backdropUrl!.isEmpty) &&
         tmdb != null &&
         config.hasTmdbToken) {
-      extraBackdrop = await _lookupTmdbBackdrop(
+      final supplement = await _lookupTmdbArtwork(
         entity: entity,
         parsed: parsed,
         mediaKind: bestCandidate.mediaKind,
       );
+      extraBackdrop = supplement.backdropUrl;
+      if ((entity.logoUrl == null || entity.logoUrl!.isEmpty) &&
+          supplement.logoUrl != null &&
+          supplement.logoUrl!.isNotEmpty) {
+        entity = ScrapedEntity(
+          provider: entity.provider,
+          externalId: entity.externalId,
+          language: entity.language,
+          title: entity.title,
+          originalTitle: entity.originalTitle,
+          overview: entity.overview,
+          year: entity.year,
+          rating: entity.rating,
+          officialRating: entity.officialRating,
+          posterUrl: entity.posterUrl,
+          backdropUrl: entity.backdropUrl ?? supplement.backdropUrl,
+          logoUrl: supplement.logoUrl,
+          genres: entity.genres,
+          studios: entity.studios,
+          people: entity.people,
+          isOngoing: entity.isOngoing,
+          fetchedAt: entity.fetchedAt,
+          expiresAt: entity.expiresAt,
+        );
+      }
     }
+    store.saveEntity(entity);
 
     final newBinding = MetadataBinding(
       serverId: serverId,
@@ -325,20 +350,18 @@ class MetadataEnricher {
     int? seasonNumber,
   }) async {
     final norm = WebDavPathCodec.normalizeRelativePath(normalizedPath);
-    final entity = await _fetchEntityRateLimited(
+    var entity = await _fetchEntityRateLimited(
       provider,
       externalId,
       kind: mediaKind,
     );
     if (entity == null) return null;
-    store.saveEntity(entity);
 
     String? extraBackdrop;
     if (provider == MetadataProviderKind.bangumi &&
-        (entity.backdropUrl == null || entity.backdropUrl!.isEmpty) &&
         tmdb != null &&
         config.hasTmdbToken) {
-      extraBackdrop = await _lookupTmdbBackdrop(
+      final supplement = await _lookupTmdbArtwork(
         entity: entity,
         parsed: ParsedMediaName(
           cleanTitle: entity.title,
@@ -348,7 +371,33 @@ class MetadataEnricher {
         ),
         mediaKind: mediaKind,
       );
+      extraBackdrop = supplement.backdropUrl;
+      if ((entity.logoUrl == null || entity.logoUrl!.isEmpty) &&
+          supplement.logoUrl != null &&
+          supplement.logoUrl!.isNotEmpty) {
+        entity = ScrapedEntity(
+          provider: entity.provider,
+          externalId: entity.externalId,
+          language: entity.language,
+          title: entity.title,
+          originalTitle: entity.originalTitle,
+          overview: entity.overview,
+          year: entity.year,
+          rating: entity.rating,
+          officialRating: entity.officialRating,
+          posterUrl: entity.posterUrl,
+          backdropUrl: entity.backdropUrl ?? supplement.backdropUrl,
+          logoUrl: supplement.logoUrl,
+          genres: entity.genres,
+          studios: entity.studios,
+          people: entity.people,
+          isOngoing: entity.isOngoing,
+          fetchedAt: entity.fetchedAt,
+          expiresAt: entity.expiresAt,
+        );
+      }
     }
+    store.saveEntity(entity);
 
     final binding = MetadataBinding(
       serverId: serverId,
@@ -407,13 +456,13 @@ class MetadataEnricher {
     };
   }
 
-  Future<String?> _lookupTmdbBackdrop({
+  Future<({String? backdropUrl, String? logoUrl})> _lookupTmdbArtwork({
     required ScrapedEntity entity,
     required ParsedMediaName parsed,
     required MetadataMediaKind mediaKind,
   }) async {
     final provider = tmdb;
-    if (provider == null) return null;
+    if (provider == null) return (backdropUrl: null, logoUrl: null);
     try {
       final query = entity.originalTitle ?? entity.title;
       final candidates = await _searchRateLimited(
@@ -431,7 +480,6 @@ class MetadataEnricher {
         animeScore: 1,
       );
       for (final c in candidates) {
-        if (c.backdropUrl == null || c.backdropUrl!.isEmpty) continue;
         final scored = c.withScore(
           scoreMetadataCandidate(
             parsed: ref,
@@ -442,12 +490,25 @@ class MetadataEnricher {
         if (best == null || scored.score > best.score) best = scored;
       }
       if (best != null && best.score >= 0.65) {
-        return best.backdropUrl;
+        String? logoUrl;
+        if (provider is TmdbProvider) {
+          try {
+            logoUrl = await _rateLimited(
+              MetadataProviderKind.tmdb,
+              () => provider.fetchLogoUrl(
+                best!.externalId,
+                kind: best.mediaKind,
+                language: config.language,
+              ),
+            );
+          } catch (_) {}
+        }
+        return (backdropUrl: best.backdropUrl, logoUrl: logoUrl);
       }
     } catch (_) {
-      // Best-effort backdrop supplement; never fail primary enrichment.
+      // Best-effort artwork supplement; never fail primary enrichment.
     }
-    return null;
+    return (backdropUrl: null, logoUrl: null);
   }
 
   MetadataProvider? _providerByKind(MetadataProviderKind kind) => switch (kind) {

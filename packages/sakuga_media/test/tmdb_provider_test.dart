@@ -103,6 +103,28 @@ void main() {
                   },
                 ],
               },
+              'images': {
+                'logos': [
+                  {
+                    'file_path': '/vector_logo.svg',
+                    'iso_639_1': 'zh',
+                    'vote_average': 9.0,
+                    'width': 1000,
+                  },
+                  {
+                    'file_path': '/frieren_en.png',
+                    'iso_639_1': 'en',
+                    'vote_average': 8.0,
+                    'width': 800,
+                  },
+                  {
+                    'file_path': '/frieren_zh.png',
+                    'iso_639_1': 'zh',
+                    'vote_average': 7.5,
+                    'width': 700,
+                  },
+                ],
+              },
             });
           }
           if (options.uri.path.endsWith('/tv/209867/season/1')) {
@@ -155,6 +177,10 @@ void main() {
       expect(entity!.isOngoing, isTrue);
       expect(entity.studios, ['MADHOUSE']);
       expect(entity.people.first.name, '种崎敦美');
+      expect(
+        entity.logoUrl,
+        'https://tmdb-img.example/t/p/w500/frieren_zh.png',
+      );
 
       final episodes = await provider.fetchEpisodes(
         'tv:209867',
@@ -220,6 +246,18 @@ void main() {
               ],
             });
           }
+          if (options.uri.path.endsWith('/tv/209867/images')) {
+            return _json({
+              'logos': [
+                {
+                  'file_path': '/frieren_logo_zh.png',
+                  'iso_639_1': 'zh',
+                  'vote_average': 8.5,
+                  'width': 900,
+                },
+              ],
+            });
+          }
           if (options.uri.path.endsWith('/search/movie')) {
             return _json({
               'results': [
@@ -274,6 +312,10 @@ void main() {
       expect(
         anime.effectiveBackdropUrl,
         'https://image.tmdb.org/t/p/w1280/frieren_tmdb_bg.jpg',
+      );
+      expect(
+        anime.entity.logoUrl,
+        'https://image.tmdb.org/t/p/w500/frieren_logo_zh.png',
       );
 
       // 2. Non-anime movie -> TMDB primary.

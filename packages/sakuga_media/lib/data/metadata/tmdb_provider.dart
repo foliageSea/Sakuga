@@ -155,11 +155,13 @@ class TmdbProvider implements MetadataProvider {
         ? '/tv/${parsed.rawId}'
         : '/movie/${parsed.rawId}';
 
+    final langPrefix = language.split('-').first.toLowerCase();
     final response = await _dio.get<dynamic>(
       '$_apiBase$endpoint',
       queryParameters: {
         'language': language,
-        'append_to_response': 'credits',
+        'append_to_response': 'credits,images',
+        'include_image_language': '$langPrefix,zh,en,ja,null',
       },
       options: Options(headers: _headers),
     );
@@ -234,6 +236,11 @@ class TmdbProvider implements MetadataProvider {
       }
     }
 
+    final logoUrl = _pickBestLogoUrl(
+      body['images'],
+      preferredLanguage: langPrefix,
+    );
+
     return ScrapedEntity(
       provider: MetadataProviderKind.tmdb,
       externalId: '${parsed.isTv ? 'tv' : 'movie'}:${parsed.rawId}',
@@ -245,6 +252,7 @@ class TmdbProvider implements MetadataProvider {
       rating: rating,
       posterUrl: _imageUrl(body['poster_path']?.toString(), 'w500'),
       backdropUrl: _imageUrl(body['backdrop_path']?.toString(), 'w1280'),
+      logoUrl: logoUrl,
       genres: genres,
       studios: studios,
       people: people,
@@ -252,6 +260,71 @@ class TmdbProvider implements MetadataProvider {
       fetchedAt: now,
       expiresAt: now.add(ttl),
     );
+  }
+
+  /// Fetches the best PNG/JPG Clearlogo URL for [externalId] from TMDB `/images`.
+  Future<String?> fetchLogoUrl(
+    String externalId, {
+    required MetadataMediaKind kind,
+    String language = 'zh-CN',
+  }) async {
+    if (readAccessToken.trim().isEmpty) return null;
+    final parsed = parseExternalId(externalId, kind);
+    final langPrefix = language.split('-').first.toLowerCase();
+    final endpoint = parsed.isTv
+        ? '/tv/${parsed.rawId}/images'
+        : '/movie/${parsed.rawId}/images';
+    final response = await _dio.get<dynamic>(
+      '$_apiBase$endpoint',
+      queryParameters: {
+        'include_image_language': '$langPrefix,zh,en,ja,null',
+      },
+      options: Options(headers: _headers),
+    );
+    return _pickBestLogoUrl(response.data, preferredLanguage: langPrefix);
+  }
+
+  String? _pickBestLogoUrl(
+    Object? imagesBody, {
+    required String preferredLanguage,
+  }) {
+    if (imagesBody is! Map) return null;
+    final rawLogos = imagesBody['logos'];
+    if (rawLogos is! List || rawLogos.isEmpty) return null;
+
+    int langRank(String? iso) {
+      final clean = iso?.trim().toLowerCase();
+      if (clean == preferredLanguage) return 0;
+      if (clean == 'zh') return 1;
+      if (clean == 'en') return 2;
+      if (clean == 'ja') return 3;
+      if (clean == null || clean.isEmpty) return 4;
+      return 5;
+    }
+
+    String? bestPath;
+    var bestRank = 999;
+    var bestScore = -1.0;
+
+    for (final raw in rawLogos) {
+      if (raw is! Map) continue;
+      final filePath = _nonEmpty(raw['file_path']?.toString());
+      if (filePath == null) continue;
+      // Flutter's Image.network does not decode SVG files; prefer raster PNG/WebP/JPG.
+      if (filePath.toLowerCase().endsWith('.svg')) continue;
+      final rank = langRank(raw['iso_639_1']?.toString());
+      final votes = raw['vote_average'] is num
+          ? (raw['vote_average'] as num).toDouble()
+          : 0.0;
+      final width = raw['width'] is num ? (raw['width'] as num).toDouble() : 0.0;
+      final score = votes * 1000 + width;
+      if (rank < bestRank || (rank == bestRank && score > bestScore)) {
+        bestRank = rank;
+        bestScore = score;
+        bestPath = filePath;
+      }
+    }
+    return _imageUrl(bestPath, 'w500');
   }
 
   @override
