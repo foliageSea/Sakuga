@@ -197,6 +197,7 @@ class MetadataSettingsSection extends ConsumerWidget {
                           final store = ref.read(metadataStoreProvider);
                           if (store == null) return;
                           store.clearAll();
+                          ref.read(metadataScrapeQueueProvider).resetCompleted();
                         }
                         ref
                             .read(metadataCacheRevisionProvider.notifier)

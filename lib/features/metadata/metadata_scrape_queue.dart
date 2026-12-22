@@ -28,6 +28,7 @@ class MetadataScrapeQueue {
   final _updates = StreamController<MetadataUpdateEvent>.broadcast();
   final _pending = <_ScrapeTask>[];
   final _queuedKeys = <String>{};
+  final _completedKeys = <String>{};
   int _active = 0;
   bool _disposed = false;
 
@@ -53,6 +54,22 @@ class MetadataScrapeQueue {
 
     final norm = WebDavPathCodec.normalizeRelativePath(normalizedPath);
     final key = '$serverId\u0000$norm\u0000$fetchEpisodes';
+    if (!forceRefresh && _completedKeys.contains(key)) return;
+    if (!forceRefresh) {
+      final cached = activeEnricher.store.resolveCached(
+        serverId,
+        norm,
+        language: activeEnricher.config.language,
+        includeEpisodes: fetchEpisodes,
+      );
+      if (cached != null &&
+          (!fetchEpisodes ||
+              cached.binding.mediaKind != MetadataMediaKind.series ||
+              cached.episodes.isNotEmpty)) {
+        _completedKeys.add(key);
+        return;
+      }
+    }
     if (!_queuedKeys.add(key)) return;
 
     _pending.add(
@@ -90,11 +107,19 @@ class MetadataScrapeQueue {
     required ResolvedMetadata? resolved,
   }) {
     if (_disposed || _updates.isClosed) return;
+    final norm = WebDavPathCodec.normalizeRelativePath(normalizedPath);
+    final prefix = '$serverId\u0000$norm\u0000';
+    _completedKeys.removeWhere((k) => k.startsWith(prefix));
     _updates.add((
       serverId: serverId,
-      normalizedPath: WebDavPathCodec.normalizeRelativePath(normalizedPath),
+      normalizedPath: norm,
       resolved: resolved,
     ));
+  }
+
+  /// Resets in-memory deduplication state (e.g. after clearing cache).
+  void resetCompleted() {
+    _completedKeys.clear();
   }
 
   void _pump() {
@@ -105,6 +130,13 @@ class MetadataScrapeQueue {
     while (_active < maxConcurrent && _pending.isNotEmpty) {
       final task = _pending.removeAt(0);
       _active++;
+      final beforeCached = activeEnricher.store.resolveCached(
+        task.serverId,
+        task.normalizedPath,
+        language: activeEnricher.config.language,
+        includeEpisodes: task.fetchEpisodes,
+      );
+      final beforeEpisodeCount = beforeCached?.episodes.length ?? 0;
       unawaited(
         activeEnricher
             .enrichPath(
@@ -118,12 +150,21 @@ class MetadataScrapeQueue {
               forceRefresh: task.forceRefresh,
             )
             .then((resolved) {
+              _completedKeys.add(task.key);
               if (!_disposed && resolved != null && !_updates.isClosed) {
-                _updates.add((
-                  serverId: task.serverId,
-                  normalizedPath: task.normalizedPath,
-                  resolved: resolved,
-                ));
+                final changed =
+                    task.forceRefresh ||
+                    beforeCached == null ||
+                    beforeCached.entity.externalId !=
+                        resolved.entity.externalId ||
+                    resolved.episodes.length != beforeEpisodeCount;
+                if (changed) {
+                  _updates.add((
+                    serverId: task.serverId,
+                    normalizedPath: task.normalizedPath,
+                    resolved: resolved,
+                  ));
+                }
               }
             })
             .catchError((Object _) {})

@@ -319,5 +319,17 @@ void main() {
     );
     expect(patched.name, '葬送的芙莉莲');
     expect(patched.poster?.url(), 'https://lain.bgm.tv/pic/cover/l/400602.jpg');
+
+    // Re-enqueuing an already-cached path (e.g. after provider invalidation)
+    // must NOT re-emit updates or cause an infinite reload loop.
+    queue.enqueue(
+      serverId: 'wd-1',
+      normalizedPath: '/Anime/葬送的芙莉莲',
+      isDirectory: true,
+      mediaKind: MetadataMediaKind.series,
+      scopeToken: scopeA,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(events, hasLength(1));
   });
 }
