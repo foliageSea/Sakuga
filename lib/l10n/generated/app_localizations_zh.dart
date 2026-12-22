@@ -1617,4 +1617,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get metadataMatchCleared => '已清除匹配，恢复为本地信息';
+
+  @override
+  String get directoryLibraries => '媒体库目录';
+
+  @override
+  String get directoryLibrariesHelp => '未选择目录，默认使用根目录（/）。';
+
+  @override
+  String get directoryLibrariesSelect => '选择目录';
+
+  @override
+  String get directoryLibrariesManage => '管理目录';
+
+  @override
+  String get directoryLibrariesPickerTitle => '选择媒体库目录';
+
+  @override
+  String get directoryLibrariesEmpty => '当前目录下没有子文件夹';
+
+  @override
+  String directoryLibrariesSelectedCount(int count) {
+    return '已选 $count 个目录';
+  }
+
+  @override
+  String get directoryLibrariesRenameTitle => '重命名分类';
+
+  @override
+  String get directoryLibrariesRenameHint => '留空则使用文件夹名称';
+
+  @override
+  String get directoryLibrariesRename => '重命名';
+
+  @override
+  String get directoryLibrariesRemove => '移除';
+
+  @override
+  String get directoryLibrariesReorder => '拖拽排序';
+
+  @override
+  String get directoryLibrariesConfirm => '确定';
 }

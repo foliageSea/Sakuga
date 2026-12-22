@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/emby/emby_auth.dart';
 import 'package:sakuga_media/data/emby/emby_client.dart';
 import 'package:sakuga_media/data/fnmovie/fnmovie_auth.dart';
@@ -59,6 +60,13 @@ class BoundServer {
       'certificateFingerprint': profile.certificateFingerprint,
     if (profile.type.supportsDirectoryMetadata)
       'webDavMetadataMode': profile.webDavMetadataMode.name,
+    if (profile.type.supportsDirectoryBrowsing)
+      'directoryLibraries': [
+        for (final lib in DirectoryLibrary.normalizeList(
+          profile.directoryLibraries,
+        ))
+          lib.toJson(),
+      ],
   };
 
   String toStorage() => jsonEncode({
@@ -330,6 +338,46 @@ class ServerDirectory {
     return candidate.users;
   }
 
+  Future<({String path, List<({String name, String path})> entries})>
+  listDirectories(
+    JsonObject input, {
+    required void Function() checkOwner,
+  }) async {
+    final id = str(input, 'id');
+    final prior = id == null ? null : server(id);
+    final expected = number(input, 'revision', min: 1);
+    if (expected != null && prior?.revision != expected) {
+      throw ApiError.conflict;
+    }
+    final path = DirectoryLibrary.normalizeDirectoryPath(
+      str(input, 'path', max: 1024) ?? '/',
+    );
+    final entries = await _bounded(() async {
+      final candidate = await _verify(input, prior, test: true);
+      if (!candidate.profile.type.supportsDirectoryBrowsing) {
+        throw ApiError.unsupported;
+      }
+      final scoped = _openAdapter(candidate.profile);
+      try {
+        final client = scoped.client;
+        if (client is! DirectoryMediaClient) {
+          throw ApiError.unsupported;
+        }
+        final listed = await client.listDirectory(path);
+        return [
+          for (final entry in listed)
+            if (entry.isDirectory)
+              (name: entry.name, path: entry.relativePath),
+        ];
+      } finally {
+        scoped.close();
+      }
+    });
+    if (prior != null) checkCurrent(prior);
+    checkOwner();
+    return (path: path, entries: entries);
+  }
+
   Future<BoundServer> save(
     JsonObject input, {
     String? id,
@@ -457,6 +505,19 @@ class ServerDirectory {
         metaMode = previous!.webDavMetadataMode;
       }
     }
+    var directoryLibraries = const <DirectoryLibrary>[];
+    if (type.supportsDirectoryBrowsing) {
+      if (input.containsKey('directoryLibraries')) {
+        directoryLibraries = _parseDirectoryLibraries(
+          input['directoryLibraries'],
+        );
+      } else if (previous?.type.supportsDirectoryBrowsing == true) {
+        directoryLibraries = previous!.directoryLibraries;
+      }
+    } else if (input['directoryLibraries'] case final List list
+        when list.isNotEmpty) {
+      throw ApiError.invalid;
+    }
     final same =
         prior != null &&
         previous != null &&
@@ -476,6 +537,7 @@ class ServerDirectory {
       username: username,
       certificateFingerprint: pin,
       webDavMetadataMode: metaMode,
+      directoryLibraries: directoryLibraries,
       deviceId: same ? previous.deviceId : newToken(),
       apiKey: account
           ? ''
@@ -612,6 +674,29 @@ class ServerDirectory {
     } finally {
       dio.close(force: true);
     }
+  }
+
+  static const _maxDirectoryLibraries = 32;
+
+  static List<DirectoryLibrary> _parseDirectoryLibraries(Object? raw) {
+    if (raw == null) return const [];
+    if (raw is! List || raw.length > _maxDirectoryLibraries) {
+      throw ApiError.invalid;
+    }
+    final parsed = <DirectoryLibrary>[];
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) throw ApiError.invalid;
+      final rawPath = str(item, 'path', max: 1024);
+      if (rawPath == null || rawPath.trim().isEmpty) throw ApiError.invalid;
+      final rawName = str(item, 'name', max: 128) ?? '';
+      parsed.add(
+        DirectoryLibrary(
+          path: DirectoryLibrary.normalizeDirectoryPath(rawPath),
+          name: rawName.trim(),
+        ),
+      );
+    }
+    return DirectoryLibrary.normalizeList(parsed);
   }
 
   static MediaServerType _serverType(String? name) =>

@@ -229,5 +229,50 @@ void main() {
     final subRes = await call('GET', (subs.single as Map)['url'] as String);
     expect(subRes.status, 200);
     expect(utf8.decode(subRes.bytes), contains('Hi'));
+
+    // 6. List subdirectories via draft endpoint and saved-server endpoint.
+    final draftDirs = await call(
+      'POST',
+      '/api/v1/servers/directories',
+      body: {...payload, 'path': '/'},
+    );
+    expect(draftDirs.status, 200);
+    expect(
+      ((draftDirs.json as Map)['entries'] as List).map((e) => (e as Map)['path']),
+      ['/Movies'],
+    );
+
+    final savedDirs = await call(
+      'GET',
+      '/api/v1/servers/$serverId/directories?path=/',
+    );
+    expect(savedDirs.status, 200);
+    expect(
+      ((savedDirs.json as Map)['entries'] as List).map((e) => (e as Map)['path']),
+      ['/Movies'],
+    );
+
+    // 7. Update directoryLibraries via PATCH and verify /libraries reflects categories.
+    final rev = (created.json as Map)['revision'] as int;
+    final patched = await call(
+      'PATCH',
+      '/api/v1/servers/$serverId',
+      body: {
+        'revision': rev,
+        'directoryLibraries': [
+          {'path': '/Movies', 'name': '电影'},
+        ],
+      },
+    );
+    expect(patched.status, 200);
+    expect((patched.json as Map)['directoryLibraries'], [
+      {'path': '/Movies', 'name': '电影'},
+    ]);
+
+    final updatedLibs = await call('GET', '/api/v1/servers/$serverId/libraries');
+    expect(updatedLibs.status, 200);
+    final updatedList = updatedLibs.json as List;
+    expect(updatedList.length, 1);
+    expect((updatedList.single as Map)['name'], '电影');
   });
 }

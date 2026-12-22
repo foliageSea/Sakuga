@@ -1683,4 +1683,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get metadataMatchCleared => 'Match cleared; restored local info';
+
+  @override
+  String get directoryLibraries => 'Media library directories';
+
+  @override
+  String get directoryLibrariesHelp =>
+      'No directories selected — defaults to the root directory (/).';
+
+  @override
+  String get directoryLibrariesSelect => 'Select directories';
+
+  @override
+  String get directoryLibrariesManage => 'Manage directories';
+
+  @override
+  String get directoryLibrariesPickerTitle => 'Select media directories';
+
+  @override
+  String get directoryLibrariesEmpty => 'No subdirectories in this folder';
+
+  @override
+  String directoryLibrariesSelectedCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get directoryLibrariesRenameTitle => 'Rename category';
+
+  @override
+  String get directoryLibrariesRenameHint => 'Leave blank to use folder name';
+
+  @override
+  String get directoryLibrariesRename => 'Rename';
+
+  @override
+  String get directoryLibrariesRemove => 'Remove';
+
+  @override
+  String get directoryLibrariesReorder => 'Drag to reorder';
+
+  @override
+  String get directoryLibrariesConfirm => 'Confirm';
 }

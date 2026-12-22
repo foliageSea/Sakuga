@@ -41,6 +41,14 @@ class ServerConfig {
               if (server.type.supportsDirectoryMetadata &&
                   server.webDavMetadataMode != WebDavMetadataMode.off)
                 'webDavMetadataMode': server.webDavMetadataMode.name,
+              if (server.type.supportsDirectoryBrowsing &&
+                  server.directoryLibraries.isNotEmpty)
+                'directoryLibraries': [
+                  for (final lib in DirectoryLibrary.normalizeList(
+                    server.directoryLibraries,
+                  ))
+                    lib.toJson(),
+                ],
             },
         ],
       }),
@@ -98,6 +106,9 @@ class ServerConfig {
                     .firstOrNull ??
                 WebDavMetadataMode.off)
           : WebDavMetadataMode.off,
+      directoryLibraries: type.supportsDirectoryBrowsing
+          ? _decodeDirectoryLibraries(entry['directoryLibraries'])
+          : const [],
     );
     if (server.apiKey.isNotEmpty &&
         (server.usesAccount ||
@@ -106,6 +117,21 @@ class ServerConfig {
       throw const FormatException();
     }
     return server;
+  }
+
+  static List<DirectoryLibrary> _decodeDirectoryLibraries(Object? raw) {
+    if (raw == null) return const [];
+    if (raw is! List) throw const FormatException();
+    final parsed = <DirectoryLibrary>[];
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) throw const FormatException();
+      final path = item['path'];
+      final name = item['name'];
+      if (path is! String || path.trim().isEmpty) throw const FormatException();
+      if (name != null && name is! String) throw const FormatException();
+      parsed.add(DirectoryLibrary(path: path, name: (name ?? '').trim()));
+    }
+    return DirectoryLibrary.normalizeList(parsed);
   }
 
   static String _baseUrl(String value, MediaServerType type) {

@@ -40,6 +40,13 @@ class GatewayServerRecord {
                 .where((m) => m.name == json['webDavMetadataMode'])
                 .firstOrNull ??
             WebDavMetadataMode.off,
+        directoryLibraries: json['directoryLibraries'] is List
+            ? DirectoryLibrary.normalizeList(
+                (json['directoryLibraries'] as List)
+                    .whereType<Map<String, dynamic>>()
+                    .map(DirectoryLibrary.fromJson),
+              )
+            : const [],
       ),
       accountMode: authMode == 'account',
       revision: json['revision'] as int,
@@ -59,6 +66,7 @@ class GatewayServerDraft {
     this.userId,
     this.fingerprint,
     this.webDavMetadataMode = WebDavMetadataMode.off,
+    this.directoryLibraries = const [],
   });
 
   final String name;
@@ -71,6 +79,7 @@ class GatewayServerDraft {
   final String? userId;
   final String? fingerprint;
   final WebDavMetadataMode webDavMetadataMode;
+  final List<DirectoryLibrary> directoryLibraries;
 
   Map<String, Object?> toJson({
     GatewayServerRecord? existing,
@@ -87,6 +96,11 @@ class GatewayServerDraft {
     'certificateFingerprint': ?fingerprint,
     if (type.supportsDirectoryMetadata)
       'webDavMetadataMode': webDavMetadataMode.name,
+    if (type.supportsDirectoryBrowsing)
+      'directoryLibraries': [
+        for (final lib in DirectoryLibrary.normalizeList(directoryLibraries))
+          lib.toJson(),
+      ],
     'revision': ?existing?.revision,
     if (test) 'id': ?existing?.profile.id,
   };
@@ -179,6 +193,64 @@ class GatewayServerDirectory {
       body: {'baseUrl': baseUrl},
     );
     if (result case {'fingerprint': final String value}) return value;
+    throw const GatewayFailure('invalidData');
+  }
+
+  Future<List<({String name, String path})>> listDraftDirectories(
+    GatewayServerDraft draft, {
+    required String path,
+    GatewayServerRecord? existing,
+  }) async {
+    final result = await api.request(
+      'POST',
+      ['servers', 'directories'],
+      body: {
+        ...draft.toJson(existing: existing, test: true),
+        'path': path,
+      },
+    );
+    return _decodeDirectories(result);
+  }
+
+  Future<List<({String name, String path})>> listServerDirectories(
+    String serverId, {
+    required String path,
+  }) async {
+    final result = await api.request(
+      'GET',
+      ['servers', serverId, 'directories'],
+      query: {'path': path},
+    );
+    return _decodeDirectories(result);
+  }
+
+  Future<void> updateDirectoryLibraries(
+    GatewayServerRecord existing,
+    List<DirectoryLibrary> libraries,
+  ) async {
+    final result = await api.request(
+      'PATCH',
+      ['servers', existing.profile.id],
+      body: {
+        'revision': existing.revision,
+        'directoryLibraries': [
+          for (final lib in DirectoryLibrary.normalizeList(libraries))
+            lib.toJson(),
+        ],
+      },
+    );
+    final record = GatewayServerRecord.fromJson(result);
+    _records[record.profile.id] = record;
+  }
+
+  static List<({String name, String path})> _decodeDirectories(Object? result) {
+    if (result case {'entries': final List entries}) {
+      return [
+        for (final entry in entries.whereType<Map<String, dynamic>>())
+          if (entry['name'] is String && entry['path'] is String)
+            (name: entry['name'] as String, path: entry['path'] as String),
+      ];
+    }
     throw const GatewayFailure('invalidData');
   }
 

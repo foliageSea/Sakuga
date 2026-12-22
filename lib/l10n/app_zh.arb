@@ -542,5 +542,19 @@
   "metadataMatchEmpty": "未找到匹配条目，可尝试更换关键词或切换数据源。",
   "metadataMatchProviderAll": "全部",
   "metadataMatchApplied": "已更新元数据匹配",
-  "metadataMatchCleared": "已清除匹配，恢复为本地信息"
+  "metadataMatchCleared": "已清除匹配，恢复为本地信息",
+  "directoryLibraries": "媒体库目录",
+  "directoryLibrariesHelp": "未选择目录，默认使用根目录（/）。",
+  "directoryLibrariesSelect": "选择目录",
+  "directoryLibrariesManage": "管理目录",
+  "directoryLibrariesPickerTitle": "选择媒体库目录",
+  "directoryLibrariesEmpty": "当前目录下没有子文件夹",
+  "directoryLibrariesSelectedCount": "已选 {count} 个目录",
+  "@directoryLibrariesSelectedCount": { "placeholders": { "count": { "type": "int" } } },
+  "directoryLibrariesRenameTitle": "重命名分类",
+  "directoryLibrariesRenameHint": "留空则使用文件夹名称",
+  "directoryLibrariesRename": "重命名",
+  "directoryLibrariesRemove": "移除",
+  "directoryLibrariesReorder": "拖拽排序",
+  "directoryLibrariesConfirm": "确定"
 }

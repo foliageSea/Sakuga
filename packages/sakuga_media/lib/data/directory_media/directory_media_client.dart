@@ -74,15 +74,50 @@ abstract class DirectoryMediaClient implements MediaServerClient {
   @override
   bool get isConfigured => server.baseUrl.trim().isNotEmpty;
 
+  List<DirectoryLibrary> get configuredLibraries =>
+      DirectoryLibrary.normalizeList(server.directoryLibraries);
+
+  List<String> get _discoveryRoots {
+    final libs = configuredLibraries;
+    return libs.isEmpty ? const ['/'] : [for (final lib in libs) lib.path];
+  }
+
+  bool isPathWithinConfiguredLibraries(String relativePath) {
+    final libs = configuredLibraries;
+    if (libs.isEmpty) return true;
+    final normalized = WebDavPathCodec.normalizeRelativePath(relativePath);
+    for (final lib in libs) {
+      if (lib.path == '/') return true;
+      if (normalized == lib.path || normalized.startsWith('${lib.path}/')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   Future<List<MediaLibrary>> views(String userId) async {
     requireReady();
+    final fallbackName = server.name.trim().isEmpty
+        ? defaultLabel
+        : server.name.trim();
+    final libs = configuredLibraries;
+    if (libs.isEmpty) {
+      return [
+        MediaLibrary(
+          id: webDavRootId,
+          name: fallbackName,
+          type: MediaLibraryType.unknown,
+        ),
+      ];
+    }
     return [
-      MediaLibrary(
-        id: webDavRootId,
-        name: server.name.trim().isEmpty ? defaultLabel : server.name.trim(),
-        type: MediaLibraryType.unknown,
-      ),
+      for (final lib in libs)
+        MediaLibrary(
+          id: codec.encode(lib.path, isDirectory: true),
+          name: lib.displayName(rootFallback: fallbackName),
+          type: MediaLibraryType.unknown,
+        ),
     ];
   }
 
@@ -554,9 +589,14 @@ abstract class DirectoryMediaClient implements MediaServerClient {
   _runHomeDiscovery() async {
     final discovered = <({MediaItem item, DateTime? lastModified})>[];
     final seenIds = <String>{};
-    final queue = Queue<({String path, int depth, List<WebDavEntry>? entries})>()
-      ..add((path: '/', depth: 0, entries: null));
+    final roots = _discoveryRoots;
+    final queue = Queue<({String path, int depth, List<WebDavEntry>? entries})>();
+    for (final root in roots) {
+      queue.add((path: root, depth: 0, entries: null));
+    }
     var listedDirs = 0;
+    var succeededRoots = 0;
+    Object? firstRootError;
 
     while (queue.isNotEmpty && discovered.length < maxHomeItems) {
       final current = queue.removeFirst();
@@ -566,8 +606,19 @@ abstract class DirectoryMediaClient implements MediaServerClient {
       } else {
         if (listedDirs >= maxHomeScanDirs) break;
         listedDirs++;
-        if (current.path == '/') {
-          entries = await listDirectory('/');
+        if (current.depth == 0) {
+          if (roots.length == 1) {
+            entries = await listDirectory(current.path);
+            succeededRoots++;
+          } else {
+            try {
+              entries = await listDirectory(current.path);
+              succeededRoots++;
+            } catch (error) {
+              firstRootError ??= error;
+              continue;
+            }
+          }
         } else {
           final fetched = await tryListDirectory(current.path);
           if (fetched == null) continue;
@@ -701,6 +752,10 @@ abstract class DirectoryMediaClient implements MediaServerClient {
       }
     }
 
+    if (discovered.isEmpty && succeededRoots == 0 && firstRootError != null) {
+      throw firstRootError;
+    }
+
     return discovered;
   }
 
@@ -730,8 +785,10 @@ abstract class DirectoryMediaClient implements MediaServerClient {
 
     final needle = trimmed.toLowerCase();
     final results = <MediaItem>[];
-    final queue = Queue<({String path, int depth})>()
-      ..add((path: '/', depth: 0));
+    final queue = Queue<({String path, int depth})>();
+    for (final root in _discoveryRoots) {
+      queue.add((path: root, depth: 0));
+    }
     var scannedDirs = 0;
 
     while (queue.isNotEmpty &&

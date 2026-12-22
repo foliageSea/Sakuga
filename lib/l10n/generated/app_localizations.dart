@@ -3169,6 +3169,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Match cleared; restored local info'**
   String get metadataMatchCleared;
+
+  /// No description provided for @directoryLibraries.
+  ///
+  /// In en, this message translates to:
+  /// **'Media library directories'**
+  String get directoryLibraries;
+
+  /// No description provided for @directoryLibrariesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'No directories selected — defaults to the root directory (/).'**
+  String get directoryLibrariesHelp;
+
+  /// No description provided for @directoryLibrariesSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select directories'**
+  String get directoryLibrariesSelect;
+
+  /// No description provided for @directoryLibrariesManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage directories'**
+  String get directoryLibrariesManage;
+
+  /// No description provided for @directoryLibrariesPickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Select media directories'**
+  String get directoryLibrariesPickerTitle;
+
+  /// No description provided for @directoryLibrariesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No subdirectories in this folder'**
+  String get directoryLibrariesEmpty;
+
+  /// No description provided for @directoryLibrariesSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String directoryLibrariesSelectedCount(int count);
+
+  /// No description provided for @directoryLibrariesRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename category'**
+  String get directoryLibrariesRenameTitle;
+
+  /// No description provided for @directoryLibrariesRenameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to use folder name'**
+  String get directoryLibrariesRenameHint;
+
+  /// No description provided for @directoryLibrariesRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get directoryLibrariesRename;
+
+  /// No description provided for @directoryLibrariesRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get directoryLibrariesRemove;
+
+  /// No description provided for @directoryLibrariesReorder.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder'**
+  String get directoryLibrariesReorder;
+
+  /// No description provided for @directoryLibrariesConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get directoryLibrariesConfirm;
 }
 
 class _AppLocalizationsDelegate
