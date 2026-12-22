@@ -396,14 +396,51 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
           if (isMobileDownloadPlatform) ...[
             const Divider(height: 24),
-            FSwitch(
-              key: const ValueKey('download-wifi-only-switch'),
-              label: Text(l.downloadWifiOnly),
-              description: Text(l.downloadWifiOnlyHelp),
-              enabled: !_saving,
-              value: settings.downloadWifiOnly,
-              onChange: (value) =>
-                  _update((s) => s.copyWith(downloadWifiOnly: value)),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: _saving
+                  ? null
+                  : () => _update(
+                      (s) => s.copyWith(downloadWifiOnly: !s.downloadWifiOnly),
+                    ),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          Text(
+                            l.downloadWifiOnly,
+                            style: context.theme.typography.body.sm,
+                          ),
+                          Text(
+                            l.downloadWifiOnlyHelp,
+                            style: context.theme.typography.body.xs.copyWith(
+                              color: context.theme.colors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Transform.scale(
+                    scale: 0.75,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FSwitch(
+                      key: const ValueKey('download-wifi-only-switch'),
+                      semanticsLabel: l.downloadWifiOnly,
+                      enabled: !_saving,
+                      value: settings.downloadWifiOnly,
+                      onChange: (value) =>
+                          _update((s) => s.copyWith(downloadWifiOnly: value)),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
           const Divider(height: 24),
