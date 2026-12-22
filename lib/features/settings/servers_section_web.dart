@@ -15,6 +15,7 @@ import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../home/home_providers.dart';
 import '../metadata/metadata_providers.dart';
+import 'directory_library_widgets.dart';
 import 'server_secret_field.dart';
 import 'server_tile.dart';
 import 'server_type_field.dart';
@@ -243,6 +244,9 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
   late bool _account = widget.existing?.accountMode ?? true;
   late WebDavMetadataMode _webDavMetadataMode =
       widget.existing?.profile.webDavMetadataMode ?? WebDavMetadataMode.off;
+  late List<DirectoryLibrary> _directoryLibraries = List<DirectoryLibrary>.of(
+    widget.existing?.profile.directoryLibraries ?? const [],
+  );
   late List<MediaUser> _users = <MediaUser>[
     if (widget.existing
         case GatewayServerRecord(accountMode: false, :final profile)
@@ -254,6 +258,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
   ];
   late String? _userId = _users.firstOrNull?.id;
   bool _busy = false;
+  bool _pickingDirectories = false;
   bool _relogin = false;
   String? _error;
   FToasterEntry? _testToast;
@@ -380,6 +385,9 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       webDavMetadataMode: _type.supportsDirectoryMetadata
           ? _webDavMetadataMode
           : WebDavMetadataMode.off,
+      directoryLibraries: _type.supportsDirectoryBrowsing
+          ? _directoryLibraries
+          : const [],
       password:
           _account && (!sameIdentity || _relogin || _password.text.isNotEmpty)
           ? _password.text
@@ -464,6 +472,57 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       confirmedOrigin: origin,
     );
     return true;
+  }
+
+  Future<void> _pickDirectories() async {
+    if (_busy || !_type.supportsDirectoryBrowsing) return;
+    _testToast?.dismiss();
+    final draft = _draft(save: false);
+    if (draft == null) return;
+    final directory = ref.read(gatewayServerDirectoryProvider);
+    setState(() {
+      _busy = true;
+      _pickingDirectories = true;
+      _clearTest();
+    });
+    try {
+      final authorized = await _authorize(
+        directory,
+        baseUrl: draft.baseUrl,
+        type: draft.type,
+      );
+      if (!mounted || !authorized || !_editorIsCurrent) return;
+      setState(() => _pickingDirectories = false);
+      final selected = await showDirectoryPickerDialog(
+        context,
+        initialSelection: _directoryLibraries,
+        listDirectory: (path) => directory.listDraftDirectories(
+          draft,
+          path: path,
+          existing: widget.existing,
+        ),
+      );
+      if (selected != null && mounted && _editorIsCurrent) {
+        setState(() {
+          _directoryLibraries = selected;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        if (error is GatewayFailure && error.code == 'conflict') {
+          ref.invalidate(serversProvider);
+        }
+        setState(() => _error = _failure(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _pickingDirectories = false;
+        });
+      }
+    }
   }
 
   Future<void> _submit({required bool save}) async {
@@ -644,6 +703,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                           setState(() {
                             _type = type;
                             _account = true;
+                            _directoryLibraries = const [];
                             _clearTest(users: true);
                           });
                         },
@@ -787,6 +847,14 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     ),
                 ],
                 if (_type.supportsDirectoryMetadata) ...[
+                  DirectoryLibrariesSection(
+                    libraries: _directoryLibraries,
+                    enabled: !_busy,
+                    loading: _pickingDirectories,
+                    onSelectDirectories: _busy ? null : _pickDirectories,
+                    onChanged: (updated) =>
+                        setState(() => _directoryLibraries = updated),
+                  ),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     excludeFromSemantics: true,

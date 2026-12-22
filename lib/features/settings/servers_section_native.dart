@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
+
 import '../../core/app_exception.dart';
 import '../../data/emby/emby_auth.dart';
 import '../../data/fnmovie/fnmovie_auth.dart';
@@ -25,6 +27,7 @@ import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../home/home_providers.dart';
 import '../metadata/metadata_providers.dart';
+import 'directory_library_widgets.dart';
 import 'server_config_dialogs.dart';
 import 'server_config_files.dart';
 import 'server_secret_field.dart';
@@ -365,9 +368,11 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   late bool _secure;
   late bool _account;
   late WebDavMetadataMode _webDavMetadataMode;
+  late List<DirectoryLibrary> _directoryLibraries;
   bool _identityReset = false;
   bool _busy = false;
   bool _fetchingFingerprint = false;
+  bool _pickingDirectories = false;
   bool _saving = false;
   bool _sessionRejected = false;
   int _revision = 0;
@@ -392,6 +397,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     _account = server?.usesAccount ?? true;
     _secure = isSecureBaseUrl(server?.baseUrl ?? '');
     _webDavMetadataMode = server?.webDavMetadataMode ?? WebDavMetadataMode.off;
+    _directoryLibraries = List<DirectoryLibrary>.of(
+      server?.directoryLibraries ?? const [],
+    );
     for (final controller in [
       _name,
       _url,
@@ -416,6 +424,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   void _selectServerType(MediaServerType selected) {
     if (_busy || selected == _type) return;
     _type = selected;
+    _directoryLibraries = const [];
     _changeAuthentication(true);
   }
 
@@ -500,6 +509,131 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
       type: failed ? .error : .success,
       messageKey: ValueKey(failed ? 'server-test-error' : 'server-test-result'),
     );
+  }
+
+  Future<void> _pickDirectories() async {
+    if (_busy || !_isDirectoryServer) return;
+    _testToast?.dismiss();
+    final l = context.l10n;
+    final String baseUrl;
+    try {
+      baseUrl = composeBaseUrl(_url.text, secure: _secure);
+    } on FormatException {
+      setState(() => _error = l.serverUrlInvalid);
+      return;
+    }
+    final old = widget.server;
+    final username = _username.text.trim();
+    final password = _password.text;
+    final account = _account;
+    if (_isOpenList && !account && _apiKey.text.trim().isEmpty) {
+      setState(() => _error = l.serverLoginRequired);
+      return;
+    }
+    final identityChanged =
+        old == null ||
+        _identityReset ||
+        old.type != _type ||
+        old.usesAccount != account ||
+        old.baseUrl != baseUrl ||
+        (account && old.username != username);
+    final needsLogin = _isWebDav
+        ? (identityChanged || _sessionRejected || password.isNotEmpty)
+        : (account &&
+              (identityChanged ||
+                  _sessionRejected ||
+                  password.isNotEmpty ||
+                  (username.isNotEmpty && old.accessToken.isEmpty) ||
+                  old.userId.isEmpty));
+
+    final revision = _revision;
+    setState(() {
+      _busy = true;
+      _pickingDirectories = true;
+      _error = null;
+    });
+    try {
+      var profile = ServerProfile(
+        id: identityChanged
+            ? DateTime.now().microsecondsSinceEpoch.toString()
+            : old.id,
+        name: _name.text.trim(),
+        baseUrl: baseUrl,
+        type: _type,
+        apiKey: account ? '' : _apiKey.text.trim(),
+        accessToken: _isWebDav
+            ? (password.isNotEmpty
+                  ? password
+                  : (!identityChanged ? old.accessToken : ''))
+            : (account && !identityChanged ? old.accessToken : ''),
+        userId: _isWebDav
+            ? 'webdav'
+            : (account && !identityChanged ? old.userId : ''),
+        username: account ? username : '',
+        deviceId: account && !identityChanged ? old.deviceId : '',
+        remoteServerId: account && !identityChanged ? old.remoteServerId : '',
+        webDavMetadataMode: _webDavMetadataMode,
+        directoryLibraries: _directoryLibraries,
+      );
+      if (needsLogin) {
+        if (_authenticated != null) {
+          profile = _authenticated!.copyWith(
+            name: profile.name,
+            webDavMetadataMode: _webDavMetadataMode,
+            directoryLibraries: _directoryLibraries,
+          );
+        } else if (_isOpenList) {
+          final result = await ref
+              .read(openListAuthProvider)
+              .authenticate(
+                baseUrl: baseUrl,
+                username: username,
+                password: password,
+              );
+          if (!_acceptsResponse(revision)) return;
+          profile = profile.copyWith(
+            accessToken: result.accessToken,
+            userId: result.userId,
+            username: result.username,
+            remoteServerId: result.remoteServerId,
+          );
+          _authenticated = profile;
+        }
+      }
+      final client = ref.read(mediaServerFactoryProvider).createClient(profile);
+      if (client is! DirectoryMediaClient) return;
+      if (!mounted) return;
+      setState(() => _pickingDirectories = false);
+      final selected = await showDirectoryPickerDialog(
+        context,
+        initialSelection: _directoryLibraries,
+        listDirectory: (path) async {
+          final entries = await client.listDirectory(path);
+          return [
+            for (final entry in entries)
+              if (entry.isDirectory)
+                (name: entry.name, path: entry.relativePath),
+          ];
+        },
+      );
+      if (selected != null && mounted && _acceptsResponse(revision)) {
+        setState(() {
+          _directoryLibraries = selected;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted && _acceptsResponse(revision)) {
+        setState(() => _error = failureMessage(context, error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _pickingDirectories = false;
+        });
+      }
+    }
   }
 
   Future<void> _submit({required bool save}) async {
@@ -599,10 +733,17 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         webDavMetadataMode: _isDirectoryServer
             ? _webDavMetadataMode
             : WebDavMetadataMode.off,
+        directoryLibraries: _isDirectoryServer
+            ? _directoryLibraries
+            : const [],
       );
       if (needsLogin) {
         if (_authenticated != null) {
-          profile = _authenticated!;
+          profile = _authenticated!.copyWith(
+            name: profile.name,
+            webDavMetadataMode: profile.webDavMetadataMode,
+            directoryLibraries: profile.directoryLibraries,
+          );
         } else if (_isWebDav) {
           await ref
               .read(mediaServerFactoryProvider)
@@ -930,6 +1071,15 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   ],
                 ],
                 if (_isDirectoryServer) ...[
+                  const SizedBox(height: 12),
+                  DirectoryLibrariesSection(
+                    libraries: _directoryLibraries,
+                    enabled: !_saving,
+                    loading: _pickingDirectories,
+                    onSelectDirectories: _busy ? null : _pickDirectories,
+                    onChanged: (updated) =>
+                        setState(() => _directoryLibraries = updated),
+                  ),
                   const SizedBox(height: 12),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,

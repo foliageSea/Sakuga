@@ -4,6 +4,86 @@ enum MediaServerType { jellyfin, emby, fnmovie, ugreen, webdav, openlist }
 /// (WebDAV, OpenList / AList, and future SMB).
 enum WebDavMetadataMode { off, auto, bangumi, tmdb }
 
+/// A user-selected directory mapped to a media library category on a
+/// directory-browsing server (WebDAV, OpenList / AList, and future SMB).
+class DirectoryLibrary {
+  const DirectoryLibrary({required this.path, this.name = ''});
+
+  /// Canonical relative path from the server root, e.g. `/Anime` or `/Media/Movies`.
+  final String path;
+
+  /// Optional custom display name. When empty, falls back to the directory's
+  /// basename (or server label if root `/`).
+  final String name;
+
+  String get defaultName {
+    final normalized = normalizeDirectoryPath(path);
+    if (normalized == '/') return '/';
+    final idx = normalized.lastIndexOf('/');
+    return idx < 0 ? normalized : normalized.substring(idx + 1);
+  }
+
+  String displayName({String rootFallback = '/'}) {
+    final trimmed = name.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    final normalized = normalizeDirectoryPath(path);
+    if (normalized == '/') return rootFallback;
+    return defaultName;
+  }
+
+  DirectoryLibrary copyWith({String? path, String? name}) =>
+      DirectoryLibrary(path: path ?? this.path, name: name ?? this.name);
+
+  Map<String, Object> toJson() => {
+    'path': normalizeDirectoryPath(path),
+    if (name.trim().isNotEmpty) 'name': name.trim(),
+  };
+
+  factory DirectoryLibrary.fromJson(Map<String, dynamic> json) =>
+      DirectoryLibrary(
+        path: normalizeDirectoryPath(json['path'] as String? ?? '/'),
+        name: (json['name'] as String? ?? '').trim(),
+      );
+
+  static String normalizeDirectoryPath(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed == '/') return '/';
+    final segments = <String>[];
+    for (final segment in trimmed.split('/')) {
+      if (segment.isEmpty || segment == '.') continue;
+      if (segment == '..') {
+        if (segments.isNotEmpty) segments.removeLast();
+        continue;
+      }
+      segments.add(segment);
+    }
+    return segments.isEmpty ? '/' : '/${segments.join('/')}';
+  }
+
+  static List<DirectoryLibrary> normalizeList(
+    Iterable<DirectoryLibrary> entries,
+  ) {
+    final seen = <String>{};
+    final result = <DirectoryLibrary>[];
+    for (final entry in entries) {
+      final normalized = normalizeDirectoryPath(entry.path);
+      if (seen.add(normalized)) {
+        result.add(DirectoryLibrary(path: normalized, name: entry.name.trim()));
+      }
+    }
+    return result;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DirectoryLibrary &&
+      normalizeDirectoryPath(path) == normalizeDirectoryPath(other.path) &&
+      name.trim() == other.name.trim();
+
+  @override
+  int get hashCode => Object.hash(normalizeDirectoryPath(path), name.trim());
+}
+
 extension MediaServerCapabilities on MediaServerType {
   bool get supportsPlaybackQuality =>
       this == MediaServerType.jellyfin || this == MediaServerType.emby;
@@ -40,6 +120,7 @@ class ServerProfile {
     this.remoteServerId = '',
     this.certificateFingerprint = '',
     this.webDavMetadataMode = WebDavMetadataMode.off,
+    this.directoryLibraries = const [],
   });
 
   final String id;
@@ -55,6 +136,7 @@ class ServerProfile {
   final String remoteServerId;
   final String certificateFingerprint;
   final WebDavMetadataMode webDavMetadataMode;
+  final List<DirectoryLibrary> directoryLibraries;
 
   bool get isWebDavMetadataEnabled =>
       type.supportsDirectoryMetadata &&
@@ -82,6 +164,7 @@ class ServerProfile {
     String? remoteServerId,
     String? certificateFingerprint,
     WebDavMetadataMode? webDavMetadataMode,
+    List<DirectoryLibrary>? directoryLibraries,
   }) => ServerProfile(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -96,6 +179,7 @@ class ServerProfile {
     certificateFingerprint:
         certificateFingerprint ?? this.certificateFingerprint,
     webDavMetadataMode: webDavMetadataMode ?? this.webDavMetadataMode,
+    directoryLibraries: directoryLibraries ?? this.directoryLibraries,
   );
 
   Map<String, Object> toJson() => {
@@ -109,6 +193,11 @@ class ServerProfile {
     if (type.supportsDirectoryMetadata &&
         webDavMetadataMode != WebDavMetadataMode.off)
       'webDavMetadataMode': webDavMetadataMode.name,
+    if (type.supportsDirectoryBrowsing && directoryLibraries.isNotEmpty)
+      'directoryLibraries': [
+        for (final lib in DirectoryLibrary.normalizeList(directoryLibraries))
+          lib.toJson(),
+      ],
     if (usesAccount) ...{
       'accessToken': accessToken,
       'userId': userId,
@@ -137,5 +226,12 @@ class ServerProfile {
             .where((m) => m.name == json['webDavMetadataMode'])
             .firstOrNull ??
         WebDavMetadataMode.off,
+    directoryLibraries: json['directoryLibraries'] is List
+        ? DirectoryLibrary.normalizeList(
+            (json['directoryLibraries'] as List)
+                .whereType<Map<String, dynamic>>()
+                .map(DirectoryLibrary.fromJson),
+          )
+        : const [],
   );
 }

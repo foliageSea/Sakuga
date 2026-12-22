@@ -134,6 +134,7 @@ class OpenListClient extends DirectoryMediaClient {
 
     for (final hit in hits) {
       final relPath = hit.relativePath;
+      if (!isPathWithinConfiguredLibraries(relPath)) continue;
       final entry = WebDavEntry(
         relativePath: relPath,
         name: hit.name,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:logging/logging.dart';
+import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/gateway_codec.dart';
@@ -210,6 +211,18 @@ class Gateway {
         return _restResponse(200, {
           'users': users.map(GatewayCodec.encodeUser).toList(),
         });
+      case ['servers', 'directories'] when method == 'POST':
+        final listed = await _directory.listDirectories(
+          await _readRestJson(shelfRequest),
+          checkOwner: checkOwner,
+        );
+        return _restResponse(200, {
+          'path': listed.path,
+          'entries': [
+            for (final entry in listed.entries)
+              {'name': entry.name, 'path': entry.path},
+          ],
+        });
       case ['servers', 'fingerprint'] when method == 'POST':
         final fingerprint = await _directory.fingerprint(
           await _readRestJson(shelfRequest),
@@ -410,6 +423,23 @@ class Gateway {
           200,
           views.map(GatewayCodec.encodeLibrary).toList(),
         );
+      case ['directories']:
+        if (client is! DirectoryMediaClient) {
+          throw ApiError.unsupported;
+        }
+        final rawPath = query.string('path') ?? '/';
+        if (rawPath.length > 1024) throw ApiError.invalid;
+        final path = DirectoryLibrary.normalizeDirectoryPath(rawPath);
+        final listed = await client.listDirectory(path);
+        fence();
+        return _restResponse(200, {
+          'path': path,
+          'entries': [
+            for (final entry in listed)
+              if (entry.isDirectory)
+                {'name': entry.name, 'path': entry.relativePath},
+          ],
+        });
       case ['libraries', final parentId, 'genres']:
         final genres = await client.genres(user, identifier(parentId));
         fence();

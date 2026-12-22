@@ -560,5 +560,19 @@
   "metadataMatchEmpty": "No matching titles found. Try another keyword or source.",
   "metadataMatchProviderAll": "All",
   "metadataMatchApplied": "Metadata match updated",
-  "metadataMatchCleared": "Match cleared; restored local info"
+  "metadataMatchCleared": "Match cleared; restored local info",
+  "directoryLibraries": "Media library directories",
+  "directoryLibrariesHelp": "No directories selected — defaults to the root directory (/).",
+  "directoryLibrariesSelect": "Select directories",
+  "directoryLibrariesManage": "Manage directories",
+  "directoryLibrariesPickerTitle": "Select media directories",
+  "directoryLibrariesEmpty": "No subdirectories in this folder",
+  "directoryLibrariesSelectedCount": "{count} selected",
+  "@directoryLibrariesSelectedCount": { "placeholders": { "count": { "type": "int" } } },
+  "directoryLibrariesRenameTitle": "Rename category",
+  "directoryLibrariesRenameHint": "Leave blank to use folder name",
+  "directoryLibrariesRename": "Rename",
+  "directoryLibrariesRemove": "Remove",
+  "directoryLibrariesReorder": "Drag to reorder",
+  "directoryLibrariesConfirm": "Confirm"
 }

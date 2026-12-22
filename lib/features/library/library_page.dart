@@ -2,16 +2,21 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 
+import '../../data/gateway/gateway_api.dart';
+import '../../data/gateway/gateway_servers.dart';
 import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/media_server_factory.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/server_profile.dart';
+import '../../data/media_server/server_repository.dart';
 import '../../shared/localization.dart';
 import '../../shared/media_preview_card.dart';
 import '../../shared/media_widgets.dart';
@@ -19,6 +24,8 @@ import '../../shared/poster_background.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../detail/detail_page.dart';
+import '../home/home_providers.dart';
+import '../settings/directory_library_widgets.dart';
 import 'library_filters.dart';
 import 'library_providers.dart';
 import 'library_server_picker.dart';
@@ -83,12 +90,13 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   }
 
   void _selectView(String id) {
-    if (_selectedViewId == id) return;
+    if (_selectedViewId == id && _folderStack.isEmpty) return;
     setState(() {
       _selectedViewId = id;
       _selectedGenre = null;
       _isPlayed = null;
       _selectedYear = null;
+      _folderStack.clear();
     });
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
@@ -166,23 +174,104 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     );
   }
 
+  Future<void> _manageDirectoryLibraries(ServerProfile server) async {
+    if (!server.type.supportsDirectoryBrowsing) return;
+    final DirectoryLister listDirectory;
+    final Future<void> Function(List<DirectoryLibrary>) onSave;
+    if (kIsWeb) {
+      final directory = ref.read(gatewayServerDirectoryProvider);
+      final record = directory.recordFor(server.id);
+      if (record == null) {
+        ref.invalidate(serversProvider);
+        return;
+      }
+      listDirectory = (path) =>
+          directory.listServerDirectories(server.id, path: path);
+      onSave = (libraries) async {
+        await directory.updateDirectoryLibraries(record, libraries);
+        ref.invalidate(serversProvider);
+        refreshHome(ref);
+      };
+    } else {
+      final client = ref.read(mediaServerClientProvider(server));
+      if (client is! DirectoryMediaClient) return;
+      listDirectory = (path) async {
+        final entries = await client.listDirectory(path);
+        return [
+          for (final entry in entries)
+            if (entry.isDirectory)
+              (name: entry.name, path: entry.relativePath),
+        ];
+      };
+      onSave = (libraries) async {
+        await ref
+            .read(serversProvider.notifier)
+            .upsert(
+              server.copyWith(directoryLibraries: libraries),
+              replacingId: server.id,
+            );
+        refreshHome(ref);
+      };
+    }
+
+    final saved = await showManageDirectoryLibrariesDialog(
+      context,
+      initialLibraries: server.directoryLibraries,
+      listDirectory: listDirectory,
+      onSave: (libraries) async {
+        try {
+          await onSave(libraries);
+        } on GatewayFailure catch (error) {
+          if (error.code == 'conflict') ref.invalidate(serversProvider);
+          rethrow;
+        }
+      },
+    );
+    if (saved == true && mounted) {
+      setState(() => _folderStack.clear());
+      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    }
+  }
+
+  static bool _sameDirectoryLibraries(
+    List<DirectoryLibrary> a,
+    List<DirectoryLibrary> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(activeServerProvider, (previous, next) {
-      if (previous?.id == next?.id) return;
-      _searchDebounce?.cancel();
-      setState(() {
-        _searchTerm = '';
-        _selectedViewId = null;
-        _selectedGenre = null;
-        _isPlayed = null;
-        _selectedYear = null;
-        _sort = MediaSort.name;
-        _descending = false;
-        _folderStack.clear();
-      });
-      _searchController.clear();
-      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      if (previous?.id != next?.id) {
+        _searchDebounce?.cancel();
+        setState(() {
+          _searchTerm = '';
+          _selectedViewId = null;
+          _selectedGenre = null;
+          _isPlayed = null;
+          _selectedYear = null;
+          _sort = MediaSort.name;
+          _descending = false;
+          _folderStack.clear();
+        });
+        _searchController.clear();
+        if (_scrollController.hasClients) _scrollController.jumpTo(0);
+        return;
+      }
+      if (previous != null &&
+          next != null &&
+          !_sameDirectoryLibraries(
+            previous.directoryLibraries,
+            next.directoryLibraries,
+          )) {
+        setState(() => _folderStack.clear());
+        if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      }
     });
     final l = context.l10n;
     final server = ref.watch(activeServerProvider);
@@ -245,12 +334,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final views = data.hasError || data.isReloading ? null : data.value?.views;
     final hasViews = views != null && views.isNotEmpty;
     final directoryBrowsing = server.type.supportsDirectoryBrowsing;
+    final selectedRootView = hasViews
+        ? views.firstWhere(
+            (view) => view.id == _selectedViewId,
+            orElse: () => views.first,
+          )
+        : null;
+    final selectedRootViewId = selectedRootView?.id;
     final activeViewId = hasViews
         ? (directoryBrowsing && _folderStack.isNotEmpty
               ? _folderStack.last.id
-              : views.any((view) => view.id == _selectedViewId)
-              ? _selectedViewId!
-              : views.first.id)
+              : selectedRootViewId)
         : null;
     final query = activeViewId == null
         ? null
@@ -258,11 +352,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final viewSwitcher =
         views != null &&
             views.length > 1 &&
-            activeViewId != null &&
+            selectedRootViewId != null &&
             _searchTerm.isEmpty
         ? _LibraryViewSwitcher(
             views: views,
-            selectedId: activeViewId,
+            selectedId: selectedRootViewId,
             onSelect: _selectView,
           )
         : null;
@@ -270,7 +364,20 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final showSort = server.type.supportsLibraryOptions;
     final showSearchToggle = mobile && !showFilters;
     final searchVisible = _showFilters || (!mobile && !showSort);
-    final toolbar = showFilters || showSort || showSearchToggle
+    final manageDirsAction = directoryBrowsing
+        ? FTooltip(
+            tipBuilder: (_, _) => Text(l.directoryLibrariesManage),
+            child: FButton.icon(
+              key: const ValueKey('library-manage-directories'),
+              variant: .ghost,
+              size: .sm,
+              semanticsLabel: l.directoryLibrariesManage,
+              onPress: () => _manageDirectoryLibraries(server),
+              child: const Icon(FLucideIcons.folderCog),
+            ),
+          )
+        : null;
+    final filterToolbar = showFilters || showSort || showSearchToggle
         ? LibraryToolbar(
             showFilters: showFilters,
             showSearchToggle: showSearchToggle,
@@ -290,6 +397,16 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             onClear: _clearFilters,
           )
         : null;
+    final toolbar = manageDirsAction != null && filterToolbar != null
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              manageDirsAction,
+              const SizedBox(width: 4),
+              filterToolbar,
+            ],
+          )
+        : (manageDirsAction ?? filterToolbar);
 
     final content = NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
@@ -330,8 +447,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               ),
             ?viewSwitcher,
             if (directoryBrowsing && _searchTerm.isEmpty) ...[
+              if (viewSwitcher != null) const SizedBox(height: 8),
               _FolderBreadcrumbs(
                 stack: _folderStack,
+                rootLabel: server.directoryLibraries.isNotEmpty
+                    ? selectedRootView?.name
+                    : null,
                 onSelect: _navigateToBreadcrumb,
               ),
               const SizedBox(height: 8),
@@ -622,14 +743,22 @@ class _SearchGrid extends ConsumerWidget {
 }
 
 class _FolderBreadcrumbs extends StatelessWidget {
-  const _FolderBreadcrumbs({required this.stack, required this.onSelect});
+  const _FolderBreadcrumbs({
+    required this.stack,
+    required this.onSelect,
+    this.rootLabel,
+  });
 
   final List<({String id, String name})> stack;
   final ValueChanged<int> onSelect;
+  final String? rootLabel;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final rootText = (rootLabel != null && rootLabel!.trim().isNotEmpty)
+        ? rootLabel!.trim()
+        : l.webdavRootFolder;
     return SizedBox(
       key: const ValueKey('webdav-breadcrumbs'),
       height: 36,
@@ -655,7 +784,7 @@ class _FolderBreadcrumbs extends StatelessWidget {
                   key: const ValueKey('webdav-crumb-root'),
                   current: stack.isEmpty,
                   onPress: stack.isEmpty ? null : () => onSelect(-1),
-                  child: Text(l.webdavRootFolder),
+                  child: Text(rootText),
                 ),
                 for (var i = 0; i < stack.length; i++)
                   FBreadcrumbItem(
