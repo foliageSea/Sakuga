@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/openlist/openlist_client.dart';

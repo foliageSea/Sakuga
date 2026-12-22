@@ -8,6 +8,8 @@ import '../media_server/playback_models.dart';
 import '../media_server/server_profile.dart';
 import '../metadata/metadata_models.dart';
 import '../metadata/metadata_store.dart';
+import '../search/pinyin_matcher.dart';
+import '../search/pinyin_title_index.dart';
 import '../webdav/webdav_nfo.dart';
 import '../webdav/webdav_protocol.dart';
 
@@ -781,9 +783,33 @@ abstract class DirectoryMediaClient implements MediaServerClient {
     if (trimmed.isEmpty || limit <= 0) return const [];
 
     final native = await nativeSearch(userId, trimmed, limit: limit);
-    if (native != null) return native;
+    if (native != null) {
+      if (!PinyinMatcher.isPinyinQuery(trimmed) || native.length >= limit) {
+        return native;
+      }
+      final fallback = await _bfsSearch(trimmed, limit: limit);
+      return mergeSearchResults(
+        primary: native,
+        secondary: fallback,
+        limit: limit,
+      );
+    }
 
-    final needle = trimmed.toLowerCase();
+    return _bfsSearch(trimmed, limit: limit);
+  }
+
+  bool _matchesSearchEntry(WebDavEntry entry, String term) {
+    if (PinyinMatcher.matchesText(entry.name, term)) return true;
+    final scrapedTitle = _lookupMetadata(entry.relativePath)?.entity.title;
+    if (scrapedTitle != null &&
+        scrapedTitle.isNotEmpty &&
+        PinyinMatcher.matchesText(scrapedTitle, term)) {
+      return true;
+    }
+    return false;
+  }
+
+  Future<List<MediaItem>> _bfsSearch(String term, {required int limit}) async {
     final results = <MediaItem>[];
     final queue = Queue<({String path, int depth})>();
     for (final root in _discoveryRoots) {
@@ -807,15 +833,14 @@ abstract class DirectoryMediaClient implements MediaServerClient {
       for (final entry in entries) {
         if (results.length >= limit) break;
         if (entry.isDirectory) {
-          if (entry.name.toLowerCase().contains(needle)) {
+          if (_matchesSearchEntry(entry, term)) {
             final inspected = await inspectSubfolder(entry);
             results.add(inspected);
           }
           if (current.depth < maxSearchDepth) {
             queue.add((path: entry.relativePath, depth: current.depth + 1));
           }
-        } else if (entry.isVideo &&
-            entry.name.toLowerCase().contains(needle)) {
+        } else if (entry.isVideo && _matchesSearchEntry(entry, term)) {
           results.add(
             buildVideoItem(
               video: entry,
