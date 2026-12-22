@@ -998,16 +998,42 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     ),
                   ],
                 ] else
-                  FSwitch(
-                    key: const ValueKey('server-secure'),
-                    value: _secure,
-                    label: Text(l.secureConnection),
-                    onChange: _saving
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _saving
                         ? null
-                        : (value) {
-                            _secure = value;
+                        : () {
+                            _secure = !_secure;
                             _inputsChanged();
                           },
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              l.secureConnection,
+                              style: context.theme.typography.body.sm,
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.75,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FSwitch(
+                            key: const ValueKey('server-secure'),
+                            semanticsLabel: l.secureConnection,
+                            value: _secure,
+                            enabled: !_saving,
+                            onChange: (value) {
+                              _secure = value;
+                              _inputsChanged();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
