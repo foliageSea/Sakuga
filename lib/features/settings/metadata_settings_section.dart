@@ -11,6 +11,7 @@ import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../home/home_providers.dart';
 import '../metadata/metadata_providers.dart';
+import 'server_secret_field.dart';
 
 class MetadataSettingsSection extends ConsumerWidget {
   const MetadataSettingsSection({
@@ -320,6 +321,8 @@ class _MetadataTokensDialogState extends State<_MetadataTokensDialog> {
           const SizedBox(height: 16),
           FTextField.password(
             key: const ValueKey('metadata-tmdb-token-field'),
+            style: serverSecretFieldStyle,
+            suffixBuilder: buildServerSecretToggle,
             control: .managed(controller: _tmdbToken),
             label: Text(l.metadataTmdbToken),
             hint: l.metadataTmdbTokenPlaceholder,
@@ -341,6 +344,8 @@ class _MetadataTokensDialogState extends State<_MetadataTokensDialog> {
           const SizedBox(height: 12),
           FTextField.password(
             key: const ValueKey('metadata-bangumi-token-field'),
+            style: serverSecretFieldStyle,
+            suffixBuilder: buildServerSecretToggle,
             control: .managed(controller: _bangumiToken),
             label: Text(l.metadataBangumiToken),
           ),
