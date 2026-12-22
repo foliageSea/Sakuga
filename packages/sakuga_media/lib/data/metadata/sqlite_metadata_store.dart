@@ -377,6 +377,49 @@ class SqliteMetadataStore implements MetadataStore {
   }
 
   @override
+  void clearServer(String serverId, {bool preserveManual = false}) {
+    _db.execute('BEGIN IMMEDIATE;');
+    try {
+      if (preserveManual) {
+        _db.execute(
+          '''
+          DELETE FROM metadata_bindings
+          WHERE server_id = ? AND match_source != 'manual';
+          ''',
+          [serverId],
+        );
+      } else {
+        _db.execute(
+          'DELETE FROM metadata_bindings WHERE server_id = ?;',
+          [serverId],
+        );
+      }
+      _db.execute('''
+        DELETE FROM metadata_entities
+        WHERE NOT EXISTS (
+          SELECT 1 FROM metadata_bindings b
+          WHERE b.provider = metadata_entities.provider
+            AND b.external_id = metadata_entities.external_id
+        );
+      ''');
+      _db.execute('''
+        DELETE FROM metadata_episodes
+        WHERE NOT EXISTS (
+          SELECT 1 FROM metadata_bindings b
+          WHERE b.provider = metadata_episodes.provider
+            AND b.external_id = metadata_episodes.external_id
+        );
+      ''');
+      _db.execute('COMMIT;');
+    } catch (_) {
+      try {
+        _db.execute('ROLLBACK;');
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  @override
   MetadataCacheStats stats() {
     int count(String table) {
       final rows = _db.select('SELECT COUNT(*) AS c FROM $table;');
@@ -388,6 +431,43 @@ class SqliteMetadataStore implements MetadataStore {
       bindings: count('metadata_bindings'),
       entities: count('metadata_entities'),
       episodes: count('metadata_episodes'),
+    );
+  }
+
+  @override
+  MetadataCacheStats statsForServer(String serverId) {
+    final bindingsRows = _db.select(
+      'SELECT COUNT(*) AS c FROM metadata_bindings WHERE server_id = ?;',
+      [serverId],
+    );
+    final entitiesRows = _db.select(
+      '''
+      SELECT COUNT(*) AS c FROM metadata_entities e
+      WHERE EXISTS (
+        SELECT 1 FROM metadata_bindings b
+        WHERE b.server_id = ?
+          AND b.provider = e.provider
+          AND b.external_id = e.external_id
+      );
+      ''',
+      [serverId],
+    );
+    final episodesRows = _db.select(
+      '''
+      SELECT COUNT(*) AS c FROM metadata_episodes ep
+      WHERE EXISTS (
+        SELECT 1 FROM metadata_bindings b
+        WHERE b.server_id = ?
+          AND b.provider = ep.provider
+          AND b.external_id = ep.external_id
+      );
+      ''',
+      [serverId],
+    );
+    return MetadataCacheStats(
+      bindings: (bindingsRows.firstOrNull?['c'] as int?) ?? 0,
+      entities: (entitiesRows.firstOrNull?['c'] as int?) ?? 0,
+      episodes: (episodesRows.firstOrNull?['c'] as int?) ?? 0,
     );
   }
 

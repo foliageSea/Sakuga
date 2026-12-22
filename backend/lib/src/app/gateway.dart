@@ -227,12 +227,14 @@ class Gateway {
       case ['servers', final id] when method == 'DELETE':
         final revision = query.integer('revision', min: 1);
         if (revision == null) throw ApiError.conflict;
+        final serverId = identifier(id);
         await _directory.remove(
-          identifier(id),
+          serverId,
           revision,
           checkOwner: checkOwner,
           invalidate: _playback.revokeServer,
         );
+        _metadata.clearServerCache(serverId);
         return _restResponse(204);
       case ['metadata', 'settings'] when method == 'GET':
         return _restResponse(200, _metadata.publicSettings());
@@ -283,6 +285,18 @@ class Gateway {
           if (rawPath == null || rawPath.isEmpty) throw ApiError.invalid;
           checkOwner();
           _metadata.clearBinding(server.id, rawPath);
+          return _restResponse(204);
+        }
+        if (subpath case ['metadata', 'cache'] when method == 'DELETE') {
+          if (server.profile.type != MediaServerType.webdav) {
+            throw ApiError.unsupported;
+          }
+          checkOwner();
+          final preserveManual = query.boolean('preserveManual') ?? false;
+          _metadata.clearServerCache(
+            server.id,
+            preserveManual: preserveManual,
+          );
           return _restResponse(204);
         }
         if (subpath case ['items', final itemId, 'playback']

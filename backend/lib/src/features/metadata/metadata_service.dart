@@ -243,6 +243,10 @@ class MetadataService {
     _store.clearAll(preserveManual: preserveManual);
   }
 
+  void clearServerCache(String serverId, {bool preserveManual = false}) {
+    _store.clearServer(serverId, preserveManual: preserveManual);
+  }
+
   Future<List<JsonObject>> search(
     String serverId,
     JsonObject input, {

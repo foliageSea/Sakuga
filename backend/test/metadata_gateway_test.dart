@@ -300,7 +300,16 @@ void main() {
     expect(show['name'], '葬送的芙莉莲');
     expect((show['poster'] as Map?)?['url'], startsWith('/media/'));
 
-    // Clear binding -> reverts to raw folder name.
+    // Clear single-server cache endpoint succeeds and removes /Frieren binding.
+    final clearServer = await call(
+      'DELETE',
+      '/api/v1/servers/$serverId/metadata/cache',
+    );
+    expect(clearServer.status, 204);
+    final afterClearSettings = await call('GET', '/api/v1/metadata/settings');
+    expect(((afterClearSettings.json as Map)['stats'] as Map)['bindings'], 0);
+
+    // Clear binding -> succeeds idempotently.
     final clearBind = await call(
       'DELETE',
       '/api/v1/servers/$serverId/metadata/binding?path=%2FFrieren',

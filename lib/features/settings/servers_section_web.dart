@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/gateway/gateway_api.dart';
+import '../../data/gateway/gateway_metadata.dart';
 import '../../data/gateway/gateway_servers.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/server_profile.dart';
@@ -12,6 +13,8 @@ import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import '../home/home_providers.dart';
+import '../metadata/metadata_providers.dart';
 import 'server_secret_field.dart';
 import 'server_tile.dart';
 import 'server_type_field.dart';
@@ -776,6 +779,37 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                               value: mode,
                             ),
                         ],
+                      ),
+                    if (widget.existing case final existing?
+                        when existing.profile.type == MediaServerType.webdav)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: FButton(
+                          key: const ValueKey(
+                            'webdav-server-clear-metadata-cache',
+                          ),
+                          builder: responsiveButtonContent,
+                          size: .sm,
+                          variant: .outline,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: _busy
+                              ? null
+                              : () async {
+                                  await ref
+                                      .read(gatewayMetadataClientProvider)
+                                      .clearServerCache(existing.profile.id);
+                                  ref.invalidate(
+                                    gatewayMetadataSettingsProvider,
+                                  );
+                                  ref
+                                      .read(
+                                        metadataCacheRevisionProvider.notifier,
+                                      )
+                                      .bump();
+                                  refreshHome(ref);
+                                },
+                          child: Text(l.metadataClearCache),
+                        ),
                       ),
                   ],
                   if (widget.existing != null)

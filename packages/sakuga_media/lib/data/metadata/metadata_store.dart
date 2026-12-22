@@ -43,5 +43,11 @@ abstract interface class MetadataStore {
   /// When [preserveManual] is true, user-locked manual bindings are retained.
   void clearAll({bool preserveManual = false});
 
+  /// Clears bindings belonging to [serverId] and garbage-collects any entities
+  /// or episodes no longer referenced by other servers.
+  void clearServer(String serverId, {bool preserveManual = false});
+
   MetadataCacheStats stats();
+
+  MetadataCacheStats statsForServer(String serverId);
 }

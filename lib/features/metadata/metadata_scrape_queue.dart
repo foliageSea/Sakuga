@@ -140,6 +140,13 @@ class MetadataScrapeQueue {
     if (!_disposed && !_statsChanged.isClosed) _statsChanged.add(null);
   }
 
+  /// Resets in-memory deduplication state for a single server.
+  void resetCompletedForServer(String serverId) {
+    final prefix = '$serverId\u0000';
+    _completedKeys.removeWhere((k) => k.startsWith(prefix));
+    if (!_disposed && !_statsChanged.isClosed) _statsChanged.add(null);
+  }
+
   void _pump() {
     if (_disposed) return;
     final activeEnricher = enricher;

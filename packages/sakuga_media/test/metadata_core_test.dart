@@ -194,6 +194,101 @@ void main() {
       expect(store.getBinding('wd-1', '/Anime/ManualLocked'), isNotNull);
       expect(store.stats().entities, 0);
     });
+
+    test('clearServer removes only target server bindings and GCs orphaned entities', () {
+      final db = sqlite3.openInMemory();
+      addTearDown(db.dispose);
+      SqliteMetadataStore.ensureTables(db);
+      final store = SqliteMetadataStore(db);
+      final now = DateTime.utc(2026, 12, 22, 11, 0);
+
+      // Shared entity referenced by both wd-1 and wd-2.
+      store.saveEntity(
+        ScrapedEntity(
+          provider: MetadataProviderKind.bangumi,
+          externalId: 'shared-1',
+          language: 'zh-CN',
+          title: 'Shared Show',
+          fetchedAt: now,
+          expiresAt: now.add(const Duration(days: 30)),
+        ),
+      );
+      // Exclusive entity referenced only by wd-1.
+      store.saveEntity(
+        ScrapedEntity(
+          provider: MetadataProviderKind.bangumi,
+          externalId: 'only-1',
+          language: 'zh-CN',
+          title: 'Exclusive Show',
+          fetchedAt: now,
+          expiresAt: now.add(const Duration(days: 30)),
+        ),
+      );
+      store.saveEpisodes([
+        ScrapedEpisode(
+          provider: MetadataProviderKind.bangumi,
+          externalId: 'shared-1',
+          seasonNumber: 1,
+          episodeNumber: 1,
+          title: 'Shared Ep1',
+          fetchedAt: now,
+        ),
+        ScrapedEpisode(
+          provider: MetadataProviderKind.bangumi,
+          externalId: 'only-1',
+          seasonNumber: 1,
+          episodeNumber: 1,
+          title: 'Exclusive Ep1',
+          fetchedAt: now,
+        ),
+      ]);
+      store.saveBinding(
+        MetadataBinding(
+          serverId: 'wd-1',
+          normalizedPath: '/Shared',
+          provider: MetadataProviderKind.bangumi,
+          externalId: 'shared-1',
+          mediaKind: MetadataMediaKind.series,
+          matchSource: MetadataMatchSource.auto,
+          updatedAt: now,
+        ),
+      );
+      store.saveBinding(
+        MetadataBinding(
+          serverId: 'wd-1',
+          normalizedPath: '/Exclusive',
+          provider: MetadataProviderKind.bangumi,
+          externalId: 'only-1',
+          mediaKind: MetadataMediaKind.series,
+          matchSource: MetadataMatchSource.auto,
+          updatedAt: now,
+        ),
+      );
+      store.saveBinding(
+        MetadataBinding(
+          serverId: 'wd-2',
+          normalizedPath: '/Shared',
+          provider: MetadataProviderKind.bangumi,
+          externalId: 'shared-1',
+          mediaKind: MetadataMediaKind.series,
+          matchSource: MetadataMatchSource.auto,
+          updatedAt: now,
+        ),
+      );
+
+      expect(store.statsForServer('wd-1').bindings, 2);
+      expect(store.statsForServer('wd-1').entities, 2);
+
+      store.clearServer('wd-1');
+
+      expect(store.statsForServer('wd-1').bindings, 0);
+      expect(store.getEntity(MetadataProviderKind.bangumi, 'only-1', 'zh-CN'), isNull);
+      expect(store.getEpisodes(MetadataProviderKind.bangumi, 'only-1'), isEmpty);
+      // Shared entity & episode still referenced by wd-2 must remain intact.
+      expect(store.getEntity(MetadataProviderKind.bangumi, 'shared-1', 'zh-CN'), isNotNull);
+      expect(store.getEpisodes(MetadataProviderKind.bangumi, 'shared-1'), isNotEmpty);
+      expect(store.statsForServer('wd-2').bindings, 1);
+    });
   });
 
   group('BangumiProvider & MetadataEnricher', () {

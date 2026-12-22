@@ -22,6 +22,8 @@ import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import '../home/home_providers.dart';
+import '../metadata/metadata_providers.dart';
 import 'server_config_dialogs.dart';
 import 'server_config_files.dart';
 import 'server_secret_field.dart';
@@ -328,6 +330,13 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
     );
     if (confirmed == true) {
       await ref.read(serversProvider.notifier).remove(server.id);
+      if (server.type == MediaServerType.webdav) {
+        ref.read(metadataStoreProvider)?.clearServer(server.id);
+        ref
+            .read(metadataScrapeQueueProvider)
+            .resetCompletedForServer(server.id);
+        ref.read(metadataCacheRevisionProvider.notifier).bump();
+      }
     }
   }
 }
@@ -951,6 +960,66 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                             value: mode,
                           ),
                       ],
+                    ),
+                  ],
+                  if (widget.server case final existing?
+                      when existing.type == MediaServerType.webdav) ...[
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (context) {
+                        ref.watch(metadataCacheRevisionProvider);
+                        final store = ref.watch(metadataStoreProvider);
+                        final serverStats =
+                            store?.statsForServer(existing.id);
+                        final count = serverStats?.bindings ?? 0;
+                        return Row(
+                          spacing: 12,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l.metadataCacheSummary(
+                                  serverStats?.entities ?? 0,
+                                  count,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.theme.typography.body.sm
+                                    .copyWith(
+                                      color: context
+                                          .theme
+                                          .colors
+                                          .mutedForeground,
+                                    ),
+                              ),
+                            ),
+                            FButton(
+                              key: const ValueKey(
+                                'webdav-server-clear-metadata-cache',
+                              ),
+                              builder: responsiveButtonContent,
+                              size: .sm,
+                              variant: .outline,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: _saving || count == 0
+                                  ? null
+                                  : () {
+                                      store?.clearServer(existing.id);
+                                      ref
+                                          .read(metadataScrapeQueueProvider)
+                                          .resetCompletedForServer(existing.id);
+                                      ref
+                                          .read(
+                                            metadataCacheRevisionProvider
+                                                .notifier,
+                                          )
+                                          .bump();
+                                      refreshHome(ref);
+                                    },
+                              child: Text(l.metadataClearCache),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ],

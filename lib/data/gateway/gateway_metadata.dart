@@ -106,6 +106,17 @@ class GatewayMetadataClient {
     );
   }
 
+  Future<void> clearServerCache(
+    String serverId, {
+    bool preserveManual = false,
+  }) async {
+    await _api.request(
+      'DELETE',
+      ['servers', serverId, 'metadata', 'cache'],
+      query: preserveManual ? const {'preserveManual': 'true'} : null,
+    );
+  }
+
   Future<List<MetadataSearchCandidate>> search(
     String serverId,
     String query, {
