@@ -261,10 +261,14 @@ class SakugaDatabase {
 }
 
 Future<SakugaDatabase?> openDefaultSakugaDatabase() async {
+  if (Platform.environment.containsKey('FLUTTER_TEST')) {
+    // Keep unit and widget tests isolated, synchronous, and off real user data.
+    return SakugaDatabase.openInMemory();
+  }
   try {
     return await SakugaDatabase.open();
   } on MissingPluginException {
-    // Headless unit/widget tests without path_provider registered.
+    // Headless environments without path_provider registered.
     _log.fine(
       'path_provider unavailable; opening in-memory SakugaDatabase',
     );

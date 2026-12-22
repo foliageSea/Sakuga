@@ -9,6 +9,8 @@ import '../media_server/media_server_client.dart';
 import '../media_server/playback_models.dart';
 import '../media_server/playback_resource.dart';
 import '../media_server/server_profile.dart';
+import '../metadata/metadata_models.dart';
+import '../metadata/metadata_store.dart';
 import 'webdav_api.dart';
 import 'webdav_auth.dart';
 import 'webdav_nfo.dart';
@@ -25,7 +27,11 @@ class WebDavClient implements MediaServerClient {
     required this.server,
     Dio? dio,
     WebDavPlaybackStarter? startPlayback,
+    this.metadataStore,
+    this.metadataLanguage = 'zh-CN',
+    MediaImageResource Function(String url)? externalImageBuilder,
   }) : _startPlayback = startPlayback ?? WebDavPlaybackProxy.start,
+       _externalImageBuilder = externalImageBuilder ?? _defaultExternalImage,
        _api = server.baseUrl.trim().isEmpty
            ? null
            : WebDavApi(
@@ -37,9 +43,18 @@ class WebDavClient implements MediaServerClient {
 
   @override
   final ServerProfile server;
+  final MetadataStore? metadataStore;
+  final String metadataLanguage;
+  final MediaImageResource Function(String url) _externalImageBuilder;
   final WebDavApi? _api;
   final WebDavPlaybackStarter _startPlayback;
   final _codec = WebDavPathCodec();
+
+  String? decodeItemPath(String itemId) => _codec.decode(itemId);
+  bool isFolderItemId(String itemId) => _codec.isFolderId(itemId);
+
+  static MediaImageResource _defaultExternalImage(String url) =>
+      MediaImageResource(urlTemplate: url, cacheKey: 'meta:$url');
 
   static const _maxConcurrentProbe = 6;
   static const _maxSearchDepth = 3;
@@ -169,29 +184,78 @@ class WebDavClient implements MediaServerClient {
         final parentTvNfo = parentEntries != null
             ? await _fetchNamedNfo(api, parentEntries, 'tvshow.nfo')
             : null;
+        final parentMeta = _lookupMetadata(parentPath);
         final parentArtwork = parentEntries != null
             ? matchDirectoryArtwork(parentEntries)
             : (poster: null, backdrop: null, logo: null);
         final artwork = matchDirectoryArtwork(entries);
         final videos = entries.where((e) => e.isVideo).toList();
+        final manualParent = parentMeta?.isManual ?? false;
+        final metaPoster = _externalImage(parentMeta?.entity.posterUrl);
+        final metaBackdrop = _externalImage(parentMeta?.effectiveBackdropUrl);
+        final metaLogo = _externalImage(parentMeta?.entity.logoUrl);
+        final localPoster = _imageResource(
+          artwork.poster ?? parentArtwork.poster,
+        );
+        final localSeriesPoster = _imageResource(parentArtwork.poster);
+        final localBackdrop = _imageResource(
+          artwork.backdrop ?? parentArtwork.backdrop,
+        );
+        final localLogo = _imageResource(artwork.logo ?? parentArtwork.logo);
         return MediaItem(
           id: itemId,
           name: folderName,
           type: MediaType.season,
           seriesId: _codec.encode(parentPath, isDirectory: true),
-          seriesName: parentTvNfo?.title ?? _folderDisplayName(parentPath),
+          seriesName: manualParent
+              ? (parentMeta?.entity.title ??
+                    parentTvNfo?.title ??
+                    _folderDisplayName(parentPath))
+              : (parentTvNfo?.title ??
+                    parentMeta?.entity.title ??
+                    _folderDisplayName(parentPath)),
           indexNumber: seasonNum,
-          poster: _imageResource(artwork.poster ?? parentArtwork.poster),
-          seriesPoster: _imageResource(parentArtwork.poster),
-          backdrop: _imageResource(artwork.backdrop ?? parentArtwork.backdrop),
-          logo: _imageResource(artwork.logo ?? parentArtwork.logo),
-          overview: parentTvNfo?.plot,
-          productionYear: parentTvNfo?.year,
-          communityRating: parentTvNfo?.rating,
-          officialRating: parentTvNfo?.officialRating,
-          genres: parentTvNfo?.genres ?? const [],
-          studios: parentTvNfo?.studios ?? const [],
-          people: parentTvNfo?.people ?? const [],
+          poster: manualParent
+              ? (metaPoster ?? localPoster)
+              : (localPoster ?? metaPoster),
+          seriesPoster: manualParent
+              ? (metaPoster ?? localSeriesPoster)
+              : (localSeriesPoster ?? metaPoster),
+          backdrop: manualParent
+              ? (metaBackdrop ?? localBackdrop)
+              : (localBackdrop ?? metaBackdrop),
+          logo: manualParent
+              ? (metaLogo ?? localLogo)
+              : (localLogo ?? metaLogo),
+          overview: manualParent
+              ? (parentMeta?.entity.overview ?? parentTvNfo?.plot)
+              : (parentTvNfo?.plot ?? parentMeta?.entity.overview),
+          productionYear: manualParent
+              ? (parentMeta?.entity.year ?? parentTvNfo?.year)
+              : (parentTvNfo?.year ?? parentMeta?.entity.year),
+          communityRating: manualParent
+              ? (parentMeta?.entity.rating ?? parentTvNfo?.rating)
+              : (parentTvNfo?.rating ?? parentMeta?.entity.rating),
+          officialRating: manualParent
+              ? (parentMeta?.entity.officialRating ??
+                    parentTvNfo?.officialRating)
+              : (parentTvNfo?.officialRating ??
+                    parentMeta?.entity.officialRating),
+          genres: _pickList(
+            manualParent,
+            parentTvNfo?.genres,
+            parentMeta?.entity.genres,
+          ),
+          studios: _pickList(
+            manualParent,
+            parentTvNfo?.studios,
+            parentMeta?.entity.studios,
+          ),
+          people: _pickList(
+            manualParent,
+            parentTvNfo?.people,
+            parentMeta?.entity.people,
+          ),
           childCount: videos.length,
         );
       }
@@ -254,8 +318,22 @@ class WebDavClient implements MediaServerClient {
     if (path == null || !_codec.isFolderId(seriesId)) return const [];
     final entries = await api.listDirectory(path);
     final tvNfo = await _fetchNamedNfo(api, entries, 'tvshow.nfo');
+    final seriesMeta = _lookupMetadata(path);
     final seriesArtwork = matchDirectoryArtwork(entries);
-    final seriesName = tvNfo?.title ?? _folderDisplayName(path);
+    final manualSeries = seriesMeta?.isManual ?? false;
+    final seriesName = manualSeries
+        ? (seriesMeta?.entity.title ?? tvNfo?.title ?? _folderDisplayName(path))
+        : (tvNfo?.title ?? seriesMeta?.entity.title ?? _folderDisplayName(path));
+    final seriesPosterRes = manualSeries
+        ? (_externalImage(seriesMeta?.entity.posterUrl) ??
+              _imageResource(seriesArtwork.poster))
+        : (_imageResource(seriesArtwork.poster) ??
+              _externalImage(seriesMeta?.entity.posterUrl));
+    final seriesBackdropRes = manualSeries
+        ? (_externalImage(seriesMeta?.effectiveBackdropUrl) ??
+              _imageResource(seriesArtwork.backdrop))
+        : (_imageResource(seriesArtwork.backdrop) ??
+              _externalImage(seriesMeta?.effectiveBackdropUrl));
 
     final seasonDirs = _seasonSubdirectories(entries);
     if (seasonDirs.isNotEmpty) {
@@ -276,11 +354,9 @@ class WebDavClient implements MediaServerClient {
               seriesId: seriesId,
               seriesName: seriesName,
               indexNumber: seasonNum,
-              poster: _imageResource(artwork.poster ?? seriesArtwork.poster),
-              seriesPoster: _imageResource(seriesArtwork.poster),
-              backdrop: _imageResource(
-                artwork.backdrop ?? seriesArtwork.backdrop,
-              ),
+              poster: _imageResource(artwork.poster) ?? seriesPosterRes,
+              seriesPoster: seriesPosterRes,
+              backdrop: _imageResource(artwork.backdrop) ?? seriesBackdropRes,
               childCount: childVideos.length,
             );
           }),
@@ -308,9 +384,9 @@ class WebDavClient implements MediaServerClient {
         seriesId: seriesId,
         seriesName: seriesName,
         indexNumber: 1,
-        poster: _imageResource(seriesArtwork.poster),
-        seriesPoster: _imageResource(seriesArtwork.poster),
-        backdrop: _imageResource(seriesArtwork.backdrop),
+        poster: seriesPosterRes,
+        seriesPoster: seriesPosterRes,
+        backdrop: seriesBackdropRes,
         childCount: videos.length,
       ),
     ];
@@ -379,21 +455,30 @@ class WebDavClient implements MediaServerClient {
         ? entries
         : (await _tryListDirectory(api, seriesPath) ?? const <WebDavEntry>[]);
     final tvNfo = await _fetchNamedNfo(api, seriesEntries, 'tvshow.nfo');
+    final seriesMeta = _lookupMetadata(seriesPath, includeEpisodes: true);
     final seriesArtwork = matchDirectoryArtwork(seriesEntries);
     final seasonNum =
         explicitSeasonNumber ??
         (folderPath == seriesPath
             ? null
             : parseSeasonNumberFromName(_folderDisplayName(folderPath)));
+    final manualSeries = seriesMeta?.isManual ?? false;
     final context = _SeriesContext(
       seriesId: seriesId,
       seasonId: seasonId,
-      seriesName: tvNfo?.title ?? _folderDisplayName(seriesPath),
+      seriesName: manualSeries
+          ? (seriesMeta?.entity.title ??
+                tvNfo?.title ??
+                _folderDisplayName(seriesPath))
+          : (tvNfo?.title ??
+                seriesMeta?.entity.title ??
+                _folderDisplayName(seriesPath)),
       seasonNumber: seasonNum,
       tvNfo: tvNfo,
       seriesPoster: seriesArtwork.poster,
       seriesBackdrop: seriesArtwork.backdrop,
       seriesLogo: seriesArtwork.logo,
+      scraped: seriesMeta,
     );
 
     final nfos = await _fetchVideoNfosBounded(api, entries, videos);
@@ -966,20 +1051,43 @@ class WebDavClient implements MediaServerClient {
     final artwork = matchDirectoryArtwork(entries);
     final seasonDirs = _seasonSubdirectories(entries);
     final directVideos = entries.where((e) => e.isVideo).toList();
+    final meta = _lookupMetadata(folderPath);
+    final manual = meta?.isManual ?? false;
+    final entity = meta?.entity;
+    final localPoster = _imageResource(artwork.poster);
+    final localBackdrop = _imageResource(artwork.backdrop);
+    final localLogo = _imageResource(artwork.logo);
+    final metaPoster = _externalImage(entity?.posterUrl);
+    final metaBackdrop = _externalImage(meta?.effectiveBackdropUrl);
+    final metaLogo = _externalImage(entity?.logoUrl);
     return MediaItem(
       id: _codec.encode(folderPath, isDirectory: true),
-      name: tvNfo?.title ?? folderName,
+      name: manual
+          ? (entity?.title ?? tvNfo?.title ?? folderName)
+          : (tvNfo?.title ?? entity?.title ?? folderName),
       type: MediaType.series,
-      poster: _imageResource(artwork.poster),
-      backdrop: _imageResource(artwork.backdrop),
-      logo: _imageResource(artwork.logo),
-      overview: tvNfo?.plot,
-      productionYear: tvNfo?.year,
-      communityRating: tvNfo?.rating,
-      officialRating: tvNfo?.officialRating,
-      genres: tvNfo?.genres ?? const [],
-      studios: tvNfo?.studios ?? const [],
-      people: tvNfo?.people ?? const [],
+      poster: manual
+          ? (metaPoster ?? localPoster)
+          : (localPoster ?? metaPoster),
+      backdrop: manual
+          ? (metaBackdrop ?? localBackdrop)
+          : (localBackdrop ?? metaBackdrop),
+      logo: manual ? (metaLogo ?? localLogo) : (localLogo ?? metaLogo),
+      overview: manual
+          ? (entity?.overview ?? tvNfo?.plot)
+          : (tvNfo?.plot ?? entity?.overview),
+      productionYear: manual
+          ? (entity?.year ?? tvNfo?.year)
+          : (tvNfo?.year ?? entity?.year),
+      communityRating: manual
+          ? (entity?.rating ?? tvNfo?.rating)
+          : (tvNfo?.rating ?? entity?.rating),
+      officialRating: manual
+          ? (entity?.officialRating ?? tvNfo?.officialRating)
+          : (tvNfo?.officialRating ?? entity?.officialRating),
+      genres: _pickList(manual, tvNfo?.genres, entity?.genres),
+      studios: _pickList(manual, tvNfo?.studios, entity?.studios),
+      people: _pickList(manual, tvNfo?.people, entity?.people),
       childCount: seasonDirs.isNotEmpty ? seasonDirs.length : 1,
       recursiveItemCount:
           seasonDirs.isEmpty && directVideos.isNotEmpty ? directVideos.length : null,
@@ -993,17 +1101,26 @@ class WebDavClient implements MediaServerClient {
     required List<WebDavEntry> parentEntries,
   }) async {
     final parentTvNfo = await _fetchNamedNfo(api, parentEntries, 'tvshow.nfo');
+    final parentMeta = _lookupMetadata(parentPath, includeEpisodes: true);
     if (parentTvNfo != null) {
       final art = matchDirectoryArtwork(parentEntries);
+      final manual = parentMeta?.isManual ?? false;
       return _SeriesContext(
         seriesId: parentId,
         seasonId: parentId,
-        seriesName: parentTvNfo.title ?? _folderDisplayName(parentPath),
+        seriesName: manual
+            ? (parentMeta?.entity.title ??
+                  parentTvNfo.title ??
+                  _folderDisplayName(parentPath))
+            : (parentTvNfo.title ??
+                  parentMeta?.entity.title ??
+                  _folderDisplayName(parentPath)),
         seasonNumber: null,
         tvNfo: parentTvNfo,
         seriesPoster: art.poster,
         seriesBackdrop: art.backdrop,
         seriesLogo: art.logo,
+        scraped: parentMeta,
       );
     }
 
@@ -1018,15 +1135,39 @@ class WebDavClient implements MediaServerClient {
           : null;
       if (grandTvNfo != null || (seasonNum != null && grandEntries != null)) {
         final grandArt = matchDirectoryArtwork(grandEntries ?? const []);
+        final grandMeta = _lookupMetadata(grandPath, includeEpisodes: true);
+        final manual = grandMeta?.isManual ?? false;
         return _SeriesContext(
           seriesId: _codec.encode(grandPath, isDirectory: true),
           seasonId: parentId,
-          seriesName: grandTvNfo?.title ?? _folderDisplayName(grandPath),
+          seriesName: manual
+              ? (grandMeta?.entity.title ??
+                    grandTvNfo?.title ??
+                    _folderDisplayName(grandPath))
+              : (grandTvNfo?.title ??
+                    grandMeta?.entity.title ??
+                    _folderDisplayName(grandPath)),
           seasonNumber: seasonNum,
           tvNfo: grandTvNfo,
           seriesPoster: grandArt.poster,
           seriesBackdrop: grandArt.backdrop,
           seriesLogo: grandArt.logo,
+          scraped: grandMeta,
+        );
+      }
+      if (parentMeta != null &&
+          parentMeta.binding.mediaKind == MetadataMediaKind.series) {
+        final art = matchDirectoryArtwork(parentEntries);
+        return _SeriesContext(
+          seriesId: parentId,
+          seasonId: parentId,
+          seriesName: parentMeta.entity.title,
+          seasonNumber: parentMeta.binding.seasonNumber,
+          tvNfo: null,
+          seriesPoster: art.poster,
+          seriesBackdrop: art.backdrop,
+          seriesLogo: art.logo,
+          scraped: parentMeta,
         );
       }
     }
@@ -1060,40 +1201,146 @@ class WebDavClient implements MediaServerClient {
         (isEpisodic ? (parsedNumbers.season ?? 1) : null);
     final episodeNum = videoNfo?.episode ?? parsedNumbers.episode;
 
+    final resolvedMeta = isEpisodic
+        ? (seriesContext?.scraped ??
+              _lookupMetadata(parentPath, includeEpisodes: true))
+        : (_lookupMetadata(video.relativePath) ??
+              (videosInDir.length == 1 && parentPath != '/'
+                  ? _lookupMetadata(parentPath)
+                  : null));
+    final manual = resolvedMeta?.isManual ?? false;
+    final entity = resolvedMeta?.entity;
+    final scrapedEp = isEpisodic
+        ? resolvedMeta?.episodeFor(seasonNum, episodeNum)
+        : null;
+
+    final localPoster = _imageResource(
+      artwork.poster ?? seriesContext?.seriesPoster,
+    );
+    final localSeriesPoster = _imageResource(seriesContext?.seriesPoster);
+    final localBackdrop = _imageResource(
+      artwork.backdrop ?? seriesContext?.seriesBackdrop,
+    );
+    final localLogo = _imageResource(artwork.logo ?? seriesContext?.seriesLogo);
+
+    final metaSeriesPoster = _externalImage(entity?.posterUrl);
+    final metaEpStill = _externalImage(scrapedEp?.stillUrl);
+    final metaPoster = isEpisodic
+        ? (metaEpStill ?? metaSeriesPoster)
+        : metaSeriesPoster;
+    final metaBackdrop = _externalImage(resolvedMeta?.effectiveBackdropUrl);
+    final metaLogo = _externalImage(entity?.logoUrl);
+
+    final scrapedName = isEpisodic ? scrapedEp?.title : entity?.title;
+    final scrapedOverview = isEpisodic
+        ? (scrapedEp?.overview ?? entity?.overview)
+        : entity?.overview;
+    final scrapedRuntime = isEpisodic && scrapedEp?.runtimeMinutes != null
+        ? Duration(minutes: scrapedEp!.runtimeMinutes!)
+        : null;
+
+    final nfoGenres = (primaryNfo?.genres.isNotEmpty ?? false)
+        ? primaryNfo!.genres
+        : tvNfo?.genres;
+    final nfoStudios = (primaryNfo?.studios.isNotEmpty ?? false)
+        ? primaryNfo!.studios
+        : tvNfo?.studios;
+    final nfoPeople = (primaryNfo?.people.isNotEmpty ?? false)
+        ? primaryNfo!.people
+        : tvNfo?.people;
+
     return MediaItem(
       id: _codec.encode(video.relativePath, isDirectory: false),
-      name: primaryNfo?.title ?? video.stem,
+      name: manual
+          ? (scrapedName ?? primaryNfo?.title ?? video.stem)
+          : (primaryNfo?.title ?? scrapedName ?? video.stem),
       type: isEpisodic ? MediaType.episode : MediaType.movie,
-      poster: _imageResource(artwork.poster ?? seriesContext?.seriesPoster),
-      seriesPoster: _imageResource(seriesContext?.seriesPoster),
-      backdrop: _imageResource(
-        artwork.backdrop ?? seriesContext?.seriesBackdrop,
-      ),
-      logo: _imageResource(artwork.logo ?? seriesContext?.seriesLogo),
+      poster: manual
+          ? (metaPoster ?? localPoster)
+          : (localPoster ?? metaPoster),
+      seriesPoster: manual
+          ? (metaSeriesPoster ?? localSeriesPoster)
+          : (localSeriesPoster ?? metaSeriesPoster),
+      backdrop: manual
+          ? (metaBackdrop ?? localBackdrop)
+          : (localBackdrop ?? metaBackdrop),
+      logo: manual ? (metaLogo ?? localLogo) : (localLogo ?? metaLogo),
       seriesId: isEpisodic ? (seriesContext?.seriesId ?? parentId) : null,
       seriesName: isEpisodic
-          ? (videoNfo?.showTitle ??
-                seriesContext?.seriesName ??
-                _folderDisplayName(parentPath))
+          ? (manual
+                ? (entity?.title ??
+                      videoNfo?.showTitle ??
+                      seriesContext?.seriesName ??
+                      _folderDisplayName(parentPath))
+                : (videoNfo?.showTitle ??
+                      seriesContext?.seriesName ??
+                      entity?.title ??
+                      _folderDisplayName(parentPath)))
           : null,
       seasonId: isEpisodic ? (seriesContext?.seasonId ?? parentId) : null,
       parentIndexNumber: seasonNum,
       indexNumber: episodeNum,
-      overview: primaryNfo?.plot ?? tvNfo?.plot,
-      productionYear: primaryNfo?.year ?? tvNfo?.year,
-      communityRating: primaryNfo?.rating ?? tvNfo?.rating,
-      officialRating: primaryNfo?.officialRating ?? tvNfo?.officialRating,
-      runtime: primaryNfo?.runtime ?? tvNfo?.runtime,
-      genres: (primaryNfo?.genres.isNotEmpty ?? false)
-          ? primaryNfo!.genres
-          : (tvNfo?.genres ?? const []),
-      studios: (primaryNfo?.studios.isNotEmpty ?? false)
-          ? primaryNfo!.studios
-          : (tvNfo?.studios ?? const []),
-      people: (primaryNfo?.people.isNotEmpty ?? false)
-          ? primaryNfo!.people
-          : (tvNfo?.people ?? const []),
+      overview: manual
+          ? (scrapedOverview ?? primaryNfo?.plot ?? tvNfo?.plot)
+          : (primaryNfo?.plot ?? tvNfo?.plot ?? scrapedOverview),
+      productionYear: manual
+          ? (entity?.year ?? primaryNfo?.year ?? tvNfo?.year)
+          : (primaryNfo?.year ?? tvNfo?.year ?? entity?.year),
+      communityRating: manual
+          ? (entity?.rating ?? primaryNfo?.rating ?? tvNfo?.rating)
+          : (primaryNfo?.rating ?? tvNfo?.rating ?? entity?.rating),
+      officialRating: manual
+          ? (entity?.officialRating ??
+                primaryNfo?.officialRating ??
+                tvNfo?.officialRating)
+          : (primaryNfo?.officialRating ??
+                tvNfo?.officialRating ??
+                entity?.officialRating),
+      runtime: primaryNfo?.runtime ?? tvNfo?.runtime ?? scrapedRuntime,
+      genres: _pickList(manual, nfoGenres, entity?.genres),
+      studios: _pickList(manual, nfoStudios, entity?.studios),
+      people: _pickList(manual, nfoPeople, entity?.people),
     );
+  }
+
+  ResolvedMetadata? _lookupMetadata(
+    String normalizedPath, {
+    bool includeEpisodes = false,
+  }) {
+    final store = metadataStore;
+    if (store == null) return null;
+    try {
+      return store.resolveCached(
+        server.id,
+        normalizedPath,
+        language: metadataLanguage,
+        includeEpisodes: includeEpisodes,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  MediaImageResource? _externalImage(String? url) {
+    if (url == null || url.trim().isEmpty) return null;
+    return _externalImageBuilder(url.trim());
+  }
+
+  static List<T> _pickList<T>(
+    bool manual,
+    List<T>? local,
+    List<T>? scraped,
+  ) {
+    final hasLocal = local != null && local.isNotEmpty;
+    final hasScraped = scraped != null && scraped.isNotEmpty;
+    if (manual) {
+      if (hasScraped) return scraped;
+      if (hasLocal) return local;
+      return const [];
+    }
+    if (hasLocal) return local;
+    if (hasScraped) return scraped;
+    return const [];
   }
 
   String _folderDisplayName(String path) => path == '/'
@@ -1197,6 +1444,7 @@ class _SeriesContext {
     required this.seriesPoster,
     required this.seriesBackdrop,
     required this.seriesLogo,
+    this.scraped,
   });
 
   final String seriesId;
@@ -1207,4 +1455,5 @@ class _SeriesContext {
   final WebDavEntry? seriesPoster;
   final WebDavEntry? seriesBackdrop;
   final WebDavEntry? seriesLogo;
+  final ResolvedMetadata? scraped;
 }

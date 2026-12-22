@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/metadata/metadata_models.dart';
+import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
 
 import '../../core/app_exception.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/media_server_factory.dart';
 import '../../data/media_server/server_profile.dart';
 import '../library/library_providers.dart';
+import '../metadata/metadata_providers.dart';
 import '../player/playback_progress_repository.dart';
 
 typedef ItemQuery = ({String userId, String itemId});
@@ -53,8 +56,50 @@ NextEpisode? resolveNextEpisode(List<MediaItem> episodes) {
 
 final libraryItemProvider = FutureProvider.autoDispose
     .family<MediaItem, ItemQuery>((ref, query) async {
+      ref.watch(metadataCacheRevisionProvider);
+      final scrapingEnabled = ref.watch(
+        metadataConfigProvider.select((c) => c.enabled),
+      );
+      final queue = scrapingEnabled
+          ? ref.watch(metadataScrapeQueueProvider)
+          : null;
       final library = await ref.watch(libraryViewsProvider.future);
       final item = await library.client.item(query.userId, query.itemId);
+      if (queue != null && library.client.server.type == MediaServerType.webdav) {
+        final codec = WebDavPathCodec();
+        final path = codec.decode(query.itemId);
+        if (path != null &&
+            path != '/' &&
+            (item.type == MediaType.series || item.type == MediaType.movie)) {
+          final scopeToken = Object();
+          final norm = WebDavPathCodec.normalizeRelativePath(path);
+          final sub = queue.updates.listen((event) {
+            if (event.serverId == library.client.server.id &&
+                event.normalizedPath == norm) {
+              ref.invalidateSelf();
+            }
+          });
+          ref.onDispose(() {
+            sub.cancel();
+            queue.cancelScope(scopeToken);
+          });
+          if (item.overview == null ||
+              item.overview!.isEmpty ||
+              item.poster == null) {
+            queue.enqueue(
+              serverId: library.client.server.id,
+              normalizedPath: norm,
+              isDirectory: codec.isFolderId(query.itemId),
+              mediaKind: item.type == MediaType.series
+                  ? MetadataMediaKind.series
+                  : MetadataMediaKind.movie,
+              displayName: item.name,
+              fetchEpisodes: item.type == MediaType.series,
+              scopeToken: scopeToken,
+            );
+          }
+        }
+      }
       return ref
           .watch(playbackProgressRepositoryProvider)
           .overlayItem(
@@ -66,12 +111,20 @@ final libraryItemProvider = FutureProvider.autoDispose
 
 final seriesSeasonsProvider = FutureProvider.autoDispose
     .family<List<MediaItem>, SeriesQuery>((ref, query) async {
+      ref.watch(metadataCacheRevisionProvider);
       final library = await ref.watch(libraryViewsProvider.future);
       return library.client.seasons(query.userId, query.seriesId);
     });
 
 final seriesEpisodesProvider = FutureProvider.autoDispose
     .family<List<MediaItem>, EpisodesQuery>((ref, query) async {
+      ref.watch(metadataCacheRevisionProvider);
+      final scrapingEnabled = ref.watch(
+        metadataConfigProvider.select((c) => c.enabled),
+      );
+      final queue = scrapingEnabled
+          ? ref.watch(metadataScrapeQueueProvider)
+          : null;
       final progress = ref.watch(playbackProgressRepositoryProvider);
       final server = ref.watch(activeServerProvider);
       final client =
@@ -79,6 +132,32 @@ final seriesEpisodesProvider = FutureProvider.autoDispose
               server?.userId == query.userId
           ? ref.watch(mediaServerClientProvider(server!))
           : (await ref.watch(libraryViewsProvider.future)).client;
+      if (queue != null && client.server.type == MediaServerType.webdav) {
+        final codec = WebDavPathCodec();
+        final path = codec.decode(query.seriesId);
+        if (path != null && path != '/') {
+          final scopeToken = Object();
+          final norm = WebDavPathCodec.normalizeRelativePath(path);
+          final sub = queue.updates.listen((event) {
+            if (event.serverId == client.server.id &&
+                event.normalizedPath == norm) {
+              ref.invalidateSelf();
+            }
+          });
+          ref.onDispose(() {
+            sub.cancel();
+            queue.cancelScope(scopeToken);
+          });
+          queue.enqueue(
+            serverId: client.server.id,
+            normalizedPath: norm,
+            isDirectory: true,
+            mediaKind: MetadataMediaKind.series,
+            fetchEpisodes: true,
+            scopeToken: scopeToken,
+          );
+        }
+      }
       final episodes = await client
           .episodes(query.userId, query.seriesId, seasonId: query.seasonId)
           .timeout(

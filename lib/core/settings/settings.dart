@@ -43,6 +43,12 @@ class AppSettings {
     this.downloadWifiOnly = true,
     this.downloadMaxConcurrent = 2,
     this.downloadAutoClean = 'off',
+    this.metadataScrapingEnabled = false,
+    this.metadataSourceMode = 'auto',
+    this.tmdbReadAccessToken = '',
+    this.tmdbApiBaseUrl = '',
+    this.tmdbImageBaseUrl = '',
+    this.bangumiAccessToken = '',
   }) : assert(radiusScale >= 0 && radiusScale <= 2),
        assert(fontScale >= 0.8 && fontScale <= 1.2),
        assert(subtitleFontSize >= 16 && subtitleFontSize <= 64),
@@ -79,6 +85,12 @@ class AppSettings {
   final bool downloadWifiOnly;
   final int downloadMaxConcurrent;
   final String downloadAutoClean;
+  final bool metadataScrapingEnabled;
+  final String metadataSourceMode;
+  final String tmdbReadAccessToken;
+  final String tmdbApiBaseUrl;
+  final String tmdbImageBaseUrl;
+  final String bangumiAccessToken;
   Locale? get locale => language == 'system' ? null : Locale(language);
   AppSettings copyWith({
     ThemeMode? themeMode,
@@ -102,6 +114,12 @@ class AppSettings {
     bool? downloadWifiOnly,
     int? downloadMaxConcurrent,
     String? downloadAutoClean,
+    bool? metadataScrapingEnabled,
+    String? metadataSourceMode,
+    String? tmdbReadAccessToken,
+    String? tmdbApiBaseUrl,
+    String? tmdbImageBaseUrl,
+    String? bangumiAccessToken,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
@@ -127,6 +145,13 @@ class AppSettings {
     downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
     downloadMaxConcurrent: downloadMaxConcurrent ?? this.downloadMaxConcurrent,
     downloadAutoClean: downloadAutoClean ?? this.downloadAutoClean,
+    metadataScrapingEnabled:
+        metadataScrapingEnabled ?? this.metadataScrapingEnabled,
+    metadataSourceMode: metadataSourceMode ?? this.metadataSourceMode,
+    tmdbReadAccessToken: tmdbReadAccessToken ?? this.tmdbReadAccessToken,
+    tmdbApiBaseUrl: tmdbApiBaseUrl ?? this.tmdbApiBaseUrl,
+    tmdbImageBaseUrl: tmdbImageBaseUrl ?? this.tmdbImageBaseUrl,
+    bangumiAccessToken: bangumiAccessToken ?? this.bangumiAccessToken,
   );
   Map<String, Object> toJson() => {
     'theme': themeMode.name,
@@ -150,6 +175,12 @@ class AppSettings {
     'downloadWifiOnly': downloadWifiOnly,
     'downloadMaxConcurrent': downloadMaxConcurrent,
     'downloadAutoClean': downloadAutoClean,
+    'metadataScrapingEnabled': metadataScrapingEnabled,
+    'metadataSourceMode': metadataSourceMode,
+    'tmdbReadAccessToken': tmdbReadAccessToken,
+    'tmdbApiBaseUrl': tmdbApiBaseUrl,
+    'tmdbImageBaseUrl': tmdbImageBaseUrl,
+    'bangumiAccessToken': bangumiAccessToken,
   };
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
     themeMode: ThemeMode.values.firstWhere(
@@ -235,6 +266,23 @@ class AppSettings {
         )
         ? json['downloadAutoClean'] as String
         : 'off',
+    metadataScrapingEnabled: json['metadataScrapingEnabled'] == true,
+    metadataSourceMode:
+        ['auto', 'bangumi', 'tmdb'].contains(json['metadataSourceMode'])
+        ? json['metadataSourceMode'] as String
+        : 'auto',
+    tmdbReadAccessToken: json['tmdbReadAccessToken'] is String
+        ? json['tmdbReadAccessToken'] as String
+        : '',
+    tmdbApiBaseUrl: json['tmdbApiBaseUrl'] is String
+        ? json['tmdbApiBaseUrl'] as String
+        : '',
+    tmdbImageBaseUrl: json['tmdbImageBaseUrl'] is String
+        ? json['tmdbImageBaseUrl'] as String
+        : '',
+    bangumiAccessToken: json['bangumiAccessToken'] is String
+        ? json['bangumiAccessToken'] as String
+        : '',
   );
 }
 

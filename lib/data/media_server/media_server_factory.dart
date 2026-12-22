@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/metadata/metadata_store.dart';
 
+import '../../features/metadata/metadata_providers.dart';
 import '../gateway/gateway_api.dart';
 import '../gateway/gateway_auth.dart';
 import '../gateway/gateway_client.dart';
@@ -12,9 +14,19 @@ import 'server_probe.dart';
 import 'server_profile.dart';
 
 class MediaServerFactory {
-  const MediaServerFactory();
-  MediaServerClient createClient(ServerProfile server) =>
-      native.createClient(server);
+  const MediaServerFactory({
+    this.metadataStore,
+    this.metadataLanguage = 'zh-CN',
+  });
+
+  final MetadataStore? metadataStore;
+  final String metadataLanguage;
+
+  MediaServerClient createClient(ServerProfile server) => native.createClient(
+    server,
+    metadataStore: metadataStore,
+    metadataLanguage: metadataLanguage,
+  );
   ServerProbe createProbe(MediaServerType type) => native.createProbe(type);
 }
 
@@ -28,7 +40,16 @@ class _GatewayFactory extends MediaServerFactory {
 }
 
 final mediaServerFactoryProvider = Provider<MediaServerFactory>((ref) {
-  if (!kIsWeb) return const MediaServerFactory();
+  if (!kIsWeb) {
+    final store = ref.watch(metadataStoreProvider);
+    final language = ref.watch(
+      metadataConfigProvider.select((c) => c.language),
+    );
+    return MediaServerFactory(
+      metadataStore: store,
+      metadataLanguage: language,
+    );
+  }
   ref.watch(gatewayAuthProvider.select((auth) => auth.value == true));
   return _GatewayFactory(ref.watch(gatewayApiProvider));
 });

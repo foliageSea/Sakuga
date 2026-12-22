@@ -28,6 +28,7 @@ import '../player/controls/player_shortcuts.dart';
 import 'player_style_choices.dart';
 import 'runtime_environment_section.dart';
 import 'live_logs_section.dart';
+import 'metadata_settings_section.dart';
 import 'servers_section.dart';
 import 'theme_choices.dart';
 
@@ -304,6 +305,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             final downloads = isOfflineDownloadsSupported
                 ? _downloadsSettings(context, settings, padding)
                 : null;
+            final metadata = MetadataSettingsSection(
+              settings: settings,
+              padding: padding,
+              saving: _saving,
+              onUpdate: _update,
+            );
             if (wide) {
               return Row(
                 spacing: 16,
@@ -316,14 +323,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       children: [language, avatars, ?downloads],
                     ),
                   ),
-                  Expanded(child: playback),
+                  Expanded(
+                    child: Column(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [playback, metadata],
+                    ),
+                  ),
                 ],
               );
             }
             return Column(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [language, avatars, ?downloads, playback],
+              children: [language, avatars, ?downloads, playback, metadata],
             );
           },
         ),

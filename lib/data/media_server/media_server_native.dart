@@ -1,3 +1,5 @@
+import 'package:sakuga_media/data/metadata/metadata_store.dart';
+
 import '../emby/emby_client.dart';
 import '../emby/emby_probe.dart';
 import '../fnmovie/fnmovie_client.dart';
@@ -10,12 +12,20 @@ import 'media_server_client.dart';
 import 'server_probe.dart';
 import 'server_profile.dart';
 
-MediaServerClient createClient(ServerProfile server) => switch (server.type) {
+MediaServerClient createClient(
+  ServerProfile server, {
+  MetadataStore? metadataStore,
+  String metadataLanguage = 'zh-CN',
+}) => switch (server.type) {
   MediaServerType.jellyfin => JellyfinClient(server: server),
   MediaServerType.emby => EmbyClient(server: server),
   MediaServerType.fnmovie => FnMovieClient(server: server),
   MediaServerType.ugreen => UgreenClient(server: server),
-  MediaServerType.webdav => WebDavClient(server: server),
+  MediaServerType.webdav => WebDavClient(
+    server: server,
+    metadataStore: metadataStore,
+    metadataLanguage: metadataLanguage,
+  ),
 };
 
 ServerProbe createProbe(MediaServerType type) => switch (type) {

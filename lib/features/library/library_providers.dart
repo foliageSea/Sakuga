@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/metadata/metadata_models.dart';
+import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/logging.dart';
@@ -8,6 +12,8 @@ import '../../data/media_server/media_server_factory.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
+import '../metadata/metadata_providers.dart';
+import '../metadata/metadata_scrape_queue.dart';
 import '../player/playback_progress_repository.dart';
 
 typedef LibraryViewQuery = ({String userId, String viewId});
@@ -146,18 +152,98 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
   final LibraryQuery query;
 
   static const pageSize = 60;
+  final _codec = WebDavPathCodec();
 
   @override
   Future<LibraryItemsState> build() async {
+    final scrapingEnabled = ref.watch(
+      metadataConfigProvider.select((c) => c.enabled),
+    );
+    final queue = scrapingEnabled
+        ? ref.watch(metadataScrapeQueueProvider)
+        : null;
     final data = await ref.watch(libraryViewsProvider.future);
     final page = await _fetch(data, startIndex: 0);
     debugPrint('LIB_ITEMS ${page.items.length}/${page.totalRecordCount}');
+    if (queue != null && data.client.server.type == MediaServerType.webdav) {
+      _attachMetadataEnrichment(queue, data.client.server.id, page.items);
+    }
     return LibraryItemsState(
       items: page.items,
       totalRecordCount: page.totalRecordCount,
       nextStartIndex: page.nextStartIndex,
       moreAvailable: page.hasMore,
     );
+  }
+
+  void _attachMetadataEnrichment(
+    MetadataScrapeQueue queue,
+    String serverId,
+    List<MediaItem> initialItems,
+  ) {
+    final scopeToken = Object();
+    final sub = queue.updates.listen((event) {
+      if (!ref.mounted || event.serverId != serverId) return;
+      final current = state.value;
+      if (current == null) return;
+      final resolved = event.resolved;
+      if (resolved == null) {
+        ref.invalidateSelf();
+        return;
+      }
+      var changed = false;
+      final updated = <MediaItem>[];
+      for (final item in current.items) {
+        final itemPath = _codec.decode(item.id);
+        final matchesPath =
+            itemPath != null &&
+            WebDavPathCodec.normalizeRelativePath(itemPath) ==
+                event.normalizedPath;
+        if (matchesPath) {
+          changed = true;
+          updated.add(applyResolvedMetadataToItem(item, resolved));
+        } else {
+          updated.add(item);
+        }
+      }
+      if (changed) {
+        state = AsyncData(current.copyWith(items: updated));
+      }
+    });
+    ref.onDispose(() {
+      sub.cancel();
+      queue.cancelScope(scopeToken);
+    });
+    _enqueueWebDavItems(queue, serverId, initialItems, scopeToken);
+  }
+
+  void _enqueueWebDavItems(
+    MetadataScrapeQueue queue,
+    String serverId,
+    List<MediaItem> items,
+    Object scopeToken,
+  ) {
+    for (final item in items) {
+      if (item.type != MediaType.series && item.type != MediaType.movie) {
+        continue;
+      }
+      // Skip items that already have full local metadata + poster.
+      if (item.poster != null && item.overview != null && item.overview!.isNotEmpty) {
+        continue;
+      }
+      final path = _codec.decode(item.id);
+      if (path == null || path == '/') continue;
+      queue.enqueue(
+        serverId: serverId,
+        normalizedPath: path,
+        isDirectory: _codec.isFolderId(item.id),
+        mediaKind: item.type == MediaType.series
+            ? MetadataMediaKind.series
+            : MetadataMediaKind.movie,
+        displayName: item.name,
+        scopeToken: scopeToken,
+      );
+    }
   }
 
   /// Appends the next page.
@@ -181,18 +267,27 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
       );
       if (!ref.mounted || !identical(state.value, loading)) return;
       final existingIds = {for (final item in current.items) item.id};
+      final merged = [
+        ...current.items,
+        for (final item in page.items)
+          if (existingIds.add(item.id)) item,
+      ];
       state = AsyncData(
         LibraryItemsState(
-          items: [
-            ...current.items,
-            for (final item in page.items)
-              if (existingIds.add(item.id)) item,
-          ],
+          items: merged,
           totalRecordCount: page.totalRecordCount,
           nextStartIndex: page.nextStartIndex,
           moreAvailable: page.hasMore,
         ),
       );
+      if (data.client.server.type == MediaServerType.webdav) {
+        _enqueueWebDavItems(
+          ref.read(metadataScrapeQueueProvider),
+          data.client.server.id,
+          page.items,
+          this,
+        );
+      }
     } catch (error, stackTrace) {
       if (!ref.mounted || !identical(state.value, loading)) return;
       log.warning('Failed to load more items', error, stackTrace);

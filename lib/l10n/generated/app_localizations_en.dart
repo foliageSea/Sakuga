@@ -1576,4 +1576,80 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webdavEmptyFolder => 'No videos or subfolders in this directory';
+
+  @override
+  String get metadataSettingsTitle => 'Online Metadata (WebDAV)';
+
+  @override
+  String get metadataScrapingEnable => 'Auto-match online metadata';
+
+  @override
+  String get metadataScrapingEnableHelp =>
+      'Off by default. Sends cleaned WebDAV folder/file names to Bangumi or TMDB to fetch posters and synopses. Local NFO and artwork always take priority.';
+
+  @override
+  String get metadataSourceMode => 'Metadata source';
+
+  @override
+  String get metadataSourceAuto =>
+      'Auto (Bangumi for anime, TMDB for movies/TV)';
+
+  @override
+  String get metadataSourceBangumi => 'Bangumi only';
+
+  @override
+  String get metadataSourceTmdb => 'TMDB only';
+
+  @override
+  String get metadataTmdbToken => 'TMDB Read Access Token (optional)';
+
+  @override
+  String get metadataTmdbTokenPlaceholder =>
+      'Leave blank to use Bangumi only; fill to enable TMDB & backdrops';
+
+  @override
+  String get metadataTmdbApiBaseUrl => 'TMDB API proxy URL (optional)';
+
+  @override
+  String get metadataTmdbImageBaseUrl => 'TMDB image proxy URL (optional)';
+
+  @override
+  String get metadataBangumiToken => 'Bangumi Access Token (optional)';
+
+  @override
+  String metadataCacheSummary(int entities, int bindings) {
+    return '$entities titles · $bindings path bindings cached';
+  }
+
+  @override
+  String get metadataClearCache => 'Clear metadata cache';
+
+  @override
+  String get metadataClearCacheConfirm =>
+      'Clear all locally cached online metadata?';
+
+  @override
+  String get metadataMatchAction => 'Fix match';
+
+  @override
+  String get metadataClearMatchAction => 'Clear match';
+
+  @override
+  String get metadataMatchDialogTitle => 'Match metadata';
+
+  @override
+  String get metadataMatchSearchPlaceholder => 'Search title';
+
+  @override
+  String get metadataMatchEmpty =>
+      'No matching titles found. Try another keyword or source.';
+
+  @override
+  String get metadataMatchProviderAll => 'All';
+
+  @override
+  String get metadataMatchApplied => 'Metadata match updated';
+
+  @override
+  String get metadataMatchCleared => 'Match cleared; restored local info';
 }

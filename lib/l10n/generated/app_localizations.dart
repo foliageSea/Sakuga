@@ -2989,6 +2989,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No videos or subfolders in this directory'**
   String get webdavEmptyFolder;
+
+  /// No description provided for @metadataSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Online Metadata (WebDAV)'**
+  String get metadataSettingsTitle;
+
+  /// No description provided for @metadataScrapingEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-match online metadata'**
+  String get metadataScrapingEnable;
+
+  /// No description provided for @metadataScrapingEnableHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. Sends cleaned WebDAV folder/file names to Bangumi or TMDB to fetch posters and synopses. Local NFO and artwork always take priority.'**
+  String get metadataScrapingEnableHelp;
+
+  /// No description provided for @metadataSourceMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata source'**
+  String get metadataSourceMode;
+
+  /// No description provided for @metadataSourceAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (Bangumi for anime, TMDB for movies/TV)'**
+  String get metadataSourceAuto;
+
+  /// No description provided for @metadataSourceBangumi.
+  ///
+  /// In en, this message translates to:
+  /// **'Bangumi only'**
+  String get metadataSourceBangumi;
+
+  /// No description provided for @metadataSourceTmdb.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB only'**
+  String get metadataSourceTmdb;
+
+  /// No description provided for @metadataTmdbToken.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB Read Access Token (optional)'**
+  String get metadataTmdbToken;
+
+  /// No description provided for @metadataTmdbTokenPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to use Bangumi only; fill to enable TMDB & backdrops'**
+  String get metadataTmdbTokenPlaceholder;
+
+  /// No description provided for @metadataTmdbApiBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB API proxy URL (optional)'**
+  String get metadataTmdbApiBaseUrl;
+
+  /// No description provided for @metadataTmdbImageBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB image proxy URL (optional)'**
+  String get metadataTmdbImageBaseUrl;
+
+  /// No description provided for @metadataBangumiToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Bangumi Access Token (optional)'**
+  String get metadataBangumiToken;
+
+  /// No description provided for @metadataCacheSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{entities} titles · {bindings} path bindings cached'**
+  String metadataCacheSummary(int entities, int bindings);
+
+  /// No description provided for @metadataClearCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear metadata cache'**
+  String get metadataClearCache;
+
+  /// No description provided for @metadataClearCacheConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all locally cached online metadata?'**
+  String get metadataClearCacheConfirm;
+
+  /// No description provided for @metadataMatchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix match'**
+  String get metadataMatchAction;
+
+  /// No description provided for @metadataClearMatchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear match'**
+  String get metadataClearMatchAction;
+
+  /// No description provided for @metadataMatchDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Match metadata'**
+  String get metadataMatchDialogTitle;
+
+  /// No description provided for @metadataMatchSearchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search title'**
+  String get metadataMatchSearchPlaceholder;
+
+  /// No description provided for @metadataMatchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching titles found. Try another keyword or source.'**
+  String get metadataMatchEmpty;
+
+  /// No description provided for @metadataMatchProviderAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get metadataMatchProviderAll;
+
+  /// No description provided for @metadataMatchApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata match updated'**
+  String get metadataMatchApplied;
+
+  /// No description provided for @metadataMatchCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Match cleared; restored local info'**
+  String get metadataMatchCleared;
 }
 
 class _AppLocalizationsDelegate

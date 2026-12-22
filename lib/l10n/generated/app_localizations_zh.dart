@@ -1518,4 +1518,76 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get webdavEmptyFolder => '此目录暂无视频或子目录';
+
+  @override
+  String get metadataSettingsTitle => '在线元数据刮削（WebDAV）';
+
+  @override
+  String get metadataScrapingEnable => '启用自动匹配元数据';
+
+  @override
+  String get metadataScrapingEnableHelp =>
+      '默认关闭。开启后将清洗后的 WebDAV 文件夹/文件名发送至 Bangumi 或 TMDB 补充海报与简介（本地 NFO 与封面优先）。';
+
+  @override
+  String get metadataSourceMode => '刮削源偏好';
+
+  @override
+  String get metadataSourceAuto => '自动（动画优先 Bangumi，影视优先 TMDB）';
+
+  @override
+  String get metadataSourceBangumi => '仅 Bangumi';
+
+  @override
+  String get metadataSourceTmdb => '仅 TMDB';
+
+  @override
+  String get metadataTmdbToken => 'TMDB Read Access Token（选填）';
+
+  @override
+  String get metadataTmdbTokenPlaceholder => '留空仅使用 Bangumi；填写后支持 TMDB 与背景图补全';
+
+  @override
+  String get metadataTmdbApiBaseUrl => 'TMDB API 反代地址（选填）';
+
+  @override
+  String get metadataTmdbImageBaseUrl => 'TMDB 图片反代地址（选填）';
+
+  @override
+  String get metadataBangumiToken => 'Bangumi Access Token（选填）';
+
+  @override
+  String metadataCacheSummary(int entities, int bindings) {
+    return '已缓存 $entities 部作品 · $bindings 条路径绑定';
+  }
+
+  @override
+  String get metadataClearCache => '清空元数据缓存';
+
+  @override
+  String get metadataClearCacheConfirm => '确定清空本地元数据缓存吗？';
+
+  @override
+  String get metadataMatchAction => '修正匹配';
+
+  @override
+  String get metadataClearMatchAction => '清除匹配';
+
+  @override
+  String get metadataMatchDialogTitle => '匹配元数据';
+
+  @override
+  String get metadataMatchSearchPlaceholder => '输入影片或番剧名称';
+
+  @override
+  String get metadataMatchEmpty => '未找到匹配条目，可尝试更换关键词或切换数据源。';
+
+  @override
+  String get metadataMatchProviderAll => '全部';
+
+  @override
+  String get metadataMatchApplied => '已更新元数据匹配';
+
+  @override
+  String get metadataMatchCleared => '已清除匹配，恢复为本地信息';
 }
