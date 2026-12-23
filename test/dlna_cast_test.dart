@@ -11,6 +11,7 @@ import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/playback_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/features/cast/cast_controller.dart';
+import 'package:sakuga/features/cast/cast_device_sheet.dart';
 import 'package:sakuga/features/cast/cast_platform.dart';
 import 'package:sakuga/features/cast/cast_remote_page.dart';
 import 'package:sakuga/features/cast/lan_cast_proxy.dart';
@@ -445,6 +446,72 @@ void main() {
       await tester.pumpAndSettle();
       expect(pushedCast, isTrue);
       expect(find.byKey(const ValueKey('cast-route-reached')), findsOneWidget);
+    });
+
+    testWidgets('showCastDevicePicker works with semantics enabled', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final gateway = _FakeTransportGateway();
+        final theme = createAppTheme(
+          const AppSettings(),
+          brightness: Brightness.dark,
+          touch: false,
+        );
+        final router = GoRouter(
+          initialLocation: '/',
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (context, _) => Center(
+                child: FButton(
+                  key: const ValueKey('open-cast-picker'),
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: () => showCastDevicePicker(context, itemId: 'ep-8'),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              dlnaTransportGatewayProvider.overrideWithValue(gateway),
+              castPlatformBridgeProvider.overrideWithValue(
+                const NoopCastPlatformBridge(),
+              ),
+              dlnaDiscoveryProvider.overrideWithValue(
+                ({
+                  Duration timeout = const Duration(seconds: 3),
+                  void Function(DlnaDevice device)? onDeviceFound,
+                }) async => [device],
+              ),
+            ],
+            child: WidgetsApp.router(
+              color: theme.colors.background,
+              locale: const Locale('zh'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              routerConfig: router,
+              builder: (context, child) => FTheme(
+                data: theme,
+                child: FToaster(child: child!),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('open-cast-picker')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        expect(find.text('客厅索尼电视 · Bravia XR'), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
     });
   });
 }

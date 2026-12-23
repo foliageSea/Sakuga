@@ -193,6 +193,7 @@ class _CastDevicePickerBodyState extends ConsumerState<_CastDevicePickerBody> {
               FButton(
                 key: const ValueKey('cast-picker-close'),
                 builder: responsiveButtonContent,
+                mainAxisSize: MainAxisSize.min,
                 variant: .outline,
                 size: .sm,
                 onPress: () => Navigator.of(context).pop(),

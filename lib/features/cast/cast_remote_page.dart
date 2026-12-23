@@ -63,6 +63,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                 const SizedBox(height: 16),
                 FButton(
                   builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
                   variant: .outline,
                   onPress: () => _collapse(context),
                   child: Text(context.l10n.back),
@@ -385,6 +386,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                   alignment: Alignment.centerRight,
                   child: FButton(
                     builder: responsiveButtonContent,
+                    mainAxisSize: MainAxisSize.min,
                     variant: .outline,
                     size: .sm,
                     onPress: () => Navigator.of(context).pop(),
@@ -482,6 +484,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                   alignment: Alignment.centerRight,
                   child: FButton(
                     builder: responsiveButtonContent,
+                    mainAxisSize: MainAxisSize.min,
                     variant: .outline,
                     size: .sm,
                     onPress: () => Navigator.of(context).pop(),
@@ -586,6 +589,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                   alignment: Alignment.centerRight,
                   child: FButton(
                     builder: responsiveButtonContent,
+                    mainAxisSize: MainAxisSize.min,
                     variant: .outline,
                     size: .sm,
                     onPress: () => Navigator.of(context).pop(),
@@ -668,6 +672,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                   alignment: Alignment.centerRight,
                   child: FButton(
                     builder: responsiveButtonContent,
+                    mainAxisSize: MainAxisSize.min,
                     variant: .outline,
                     size: .sm,
                     onPress: () => Navigator.of(context).pop(),
