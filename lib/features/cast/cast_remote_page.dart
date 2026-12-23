@@ -1580,7 +1580,7 @@ class _SelectableOptionRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.typography.body.sm.copyWith(
                         fontWeight: FontWeight.w600,
@@ -1591,7 +1591,7 @@ class _SelectableOptionRow extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         subtitle!,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.typography.body.xs.copyWith(
                           color: colors.mutedForeground,
