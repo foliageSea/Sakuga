@@ -86,6 +86,15 @@ Response _restResponse(int status, [Object? value, ApiError? error]) =>
       context: {if (error != null) _errorKey: error},
     );
 
+Response _restBytesResponse(int status, Uint8List bytes) => Response(
+  status,
+  body: bytes,
+  headers: {
+    HttpHeaders.cacheControlHeader: 'no-store',
+    HttpHeaders.contentTypeHeader: ContentType.json.toString(),
+  },
+);
+
 Handler _restErrors(Handler inner) => (request) async {
   try {
     return await inner(request);
@@ -173,7 +182,16 @@ String _loggedRestPath(List<String>? path) => switch (path) {
   ['auth', final action && ('session' || 'login' || 'logout')] =>
     'auth/$action',
   ['servers'] => 'servers',
-  ['servers', final action && ('authorize' || 'test' || 'fingerprint')] =>
+  [
+    'servers',
+    final action &&
+        ('authorize' ||
+            'test' ||
+            'directories' ||
+            'fingerprint' ||
+            'export' ||
+            'import'),
+  ] =>
     'servers/$action',
   ['servers', _] => 'servers/:serverId',
   [
@@ -209,8 +227,10 @@ String _loggedRestPath(List<String>? path) => switch (path) {
   _ => 'unknown',
 };
 
-Future<JsonObject> _readRestJson(Request request) async {
-  const maximum = 16 * 1024;
+Future<Uint8List> _readRestBytes(
+  Request request, {
+  required int maximum,
+}) async {
   final native = _nativeRequest(request);
   if (native.contentLength > maximum) {
     throw const ApiError(413, 'invalidData');
@@ -219,15 +239,20 @@ Future<JsonObject> _readRestJson(Request request) async {
   if (native.headers.contentType?.mimeType != 'application/json') {
     throw const ApiError(415, 'invalidData');
   }
-  final bytes = <int>[];
+  final bytes = BytesBuilder(copy: false);
   await for (final block in request.read().timeout(
     const Duration(seconds: 10),
   )) {
     if (bytes.length + block.length > maximum) {
       throw const ApiError(413, 'invalidData');
     }
-    bytes.addAll(block);
+    bytes.add(block);
   }
+  return bytes.takeBytes();
+}
+
+Future<JsonObject> _readRestJson(Request request) async {
+  final bytes = await _readRestBytes(request, maximum: 16 * 1024);
   final data = jsonDecode(utf8.decode(bytes));
   if (data is! JsonObject) throw ApiError.invalid;
   return data;

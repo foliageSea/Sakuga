@@ -417,6 +417,14 @@ void main() {
         expect((await policy.resolveAddress(base)).address, '192.168.2.1');
         answer = [InternetAddress('192.168.2.1'), InternetAddress.loopbackIPv4];
         await expectLater(policy.resolveAddress(base), throwsA(_status(502)));
+        answer = [InternetAddress('198.18.2.63')];
+        expect((await policy.resolveAddress(base)).address, '198.18.2.63');
+        await expectLater(
+          OutboundPolicy(
+            allowedOrigins: [Uri.parse('http://198.18.2.63')],
+          ).resolveAddress(Uri.parse('http://198.18.2.63')),
+          throwsA(_status(502)),
+        );
         answer = [InternetAddress('169.254.169.254')];
         await expectLater(policy.resolveAddress(base), throwsA(_status(502)));
         answer = [];

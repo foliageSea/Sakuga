@@ -7,11 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../data/media_server/server_config.dart';
+import 'server_config_files_native.dart'
+    if (dart.library.js_interop) 'server_config_files_web.dart'
+    as platform;
 
 enum ServerConfigExportResult { saved, shared, presented, cancelled }
 
 final serverConfigFilesProvider = Provider<ServerConfigFiles>(
-  (ref) => NativeServerConfigFiles(),
+  (ref) => platform.createPlatformServerConfigFiles(),
 );
 
 abstract interface class ServerConfigFiles {

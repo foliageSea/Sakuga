@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,9 +13,11 @@ import 'package:sakuga/data/gateway/gateway_auth.dart';
 import 'package:sakuga/data/gateway/gateway_client.dart';
 import 'package:sakuga/data/gateway/gateway_servers.dart';
 import 'package:sakuga/data/media_server/media_models.dart';
+import 'package:sakuga/data/media_server/server_config.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/data/media_server/server_repository.dart';
 import 'package:sakuga/features/settings/gateway_login_page.dart';
+import 'package:sakuga/features/settings/server_config_files.dart';
 import 'package:sakuga/features/settings/servers_section_web.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 import 'package:sakuga_media/gateway_codec.dart';
@@ -25,6 +28,29 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 class _EmptyServers extends ServersNotifier {
   @override
   Future<List<ServerProfile>> build() async => const [];
+}
+
+class _GatewayBackedServers extends ServersNotifier {
+  @override
+  Future<List<ServerProfile>> build() =>
+      ref.read(gatewayServerDirectoryProvider).load();
+}
+
+class _FakeConfigFiles implements ServerConfigFiles {
+  Uint8List? picked;
+  Uint8List? exported;
+
+  @override
+  Future<Uint8List?> pick() async => picked;
+
+  @override
+  Future<ServerConfigExportResult> export(
+    Uint8List bytes, {
+    Rect? sharePositionOrigin,
+  }) async {
+    exported = bytes;
+    return ServerConfigExportResult.saved;
+  }
 }
 
 void main() {
@@ -455,8 +481,10 @@ void main() {
 
   Future<GatewayServerDirectory> openServers(
     WidgetTester tester,
-    GatewayApi gateway,
-  ) async {
+    GatewayApi gateway, {
+    ServerConfigFiles? configFiles,
+    bool loadFromGateway = false,
+  }) async {
     tester.view.physicalSize = const Size(1100, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -470,7 +498,11 @@ void main() {
       ProviderScope(
         overrides: [
           gatewayServerDirectoryProvider.overrideWithValue(directory),
-          serversProvider.overrideWith(_EmptyServers.new),
+          serversProvider.overrideWith(
+            loadFromGateway ? _GatewayBackedServers.new : _EmptyServers.new,
+          ),
+          if (configFiles != null)
+            serverConfigFilesProvider.overrideWithValue(configFiles),
         ],
         child: MaterialApp(
           locale: const Locale('en'),
@@ -759,6 +791,129 @@ void main() {
     await tap(tester, 'confirm-server-origin');
     expect(paths, [authorize, authorize, authorize, authorize, fingerprint]);
     expect(find.text('CA:FE'), findsOneWidget);
+  });
+
+  testWidgets('Web ServersSection exports and imports server config', (
+    tester,
+  ) async {
+    final files = _FakeConfigFiles();
+    final stored = <Map<String, Object?>>[
+      {
+        'id': 's1',
+        'name': 'Existing Key',
+        'type': 'jellyfin',
+        'baseUrl': 'https://existing.invalid',
+        'username': 'Viewer',
+        'authMode': 'apiKey',
+        'configured': true,
+        'revision': 1,
+        'userId': 'viewer',
+      },
+    ];
+    final authorizedOrigins = <String>{'https://existing.invalid'};
+    final exportCalls = <bool>[];
+    var importCalls = 0;
+
+    final gateway = api((request) async {
+      switch ((request.method, request.url.path)) {
+        case ('GET', '/api/v1/servers'):
+          return json(stored);
+        case ('POST', '/api/v1/servers/export'):
+          final body = jsonDecode(request.body) as Map;
+          final includeCredentials = body['includeCredentials'] as bool;
+          exportCalls.add(includeCredentials);
+          return http.Response.bytes(
+            ServerConfig.encode([
+              const ServerProfile(
+                id: 's1',
+                name: 'Existing Key',
+                baseUrl: 'https://existing.invalid',
+                apiKey: 'secret-key',
+              ),
+            ], includeCredentials: includeCredentials),
+            200,
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+          );
+        case ('POST', '/api/v1/servers/authorize'):
+          final body = jsonDecode(request.body) as Map;
+          final origin = Uri.parse(body['baseUrl'] as String).origin;
+          if (body['confirmedOrigin'] == origin) {
+            authorizedOrigins.add(origin);
+          }
+          return json({
+            'origin': authorizedOrigins.contains(origin) ? null : origin,
+          });
+        case ('POST', '/api/v1/servers/import'):
+          importCalls++;
+          final incoming = ServerConfig.decode(request.bodyBytes);
+          expect(incoming, hasLength(2));
+          stored.add({
+            'id': 's2',
+            'name': 'New NAS',
+            'type': 'emby',
+            'baseUrl': 'https://new-nas.invalid:8920',
+            'username': 'alice',
+            'authMode': 'account',
+            'configured': false,
+            'revision': 1,
+            'userId': '',
+          });
+          return json({'added': 1, 'skipped': 1});
+        default:
+          return json({'error': 'notFound'}, 404);
+      }
+    });
+
+    await openServers(
+      tester,
+      gateway,
+      configFiles: files,
+      loadFromGateway: true,
+    );
+
+    // Export without credentials (default).
+    await tap(tester, 'server-config-menu');
+    await tap(tester, 'export-servers');
+    await tap(tester, 'confirm-server-config');
+    expect(exportCalls, [false]);
+    expect(ServerConfig.decode(files.exported!).single.apiKey, isEmpty);
+
+    // Export with credentials opt-in.
+    await tap(tester, 'server-config-menu');
+    await tap(tester, 'export-servers');
+    await tap(tester, 'server-export-credentials');
+    await tap(tester, 'confirm-server-config');
+    expect(exportCalls, [false, true]);
+    expect(ServerConfig.decode(files.exported!).single.apiKey, 'secret-key');
+
+    // Import containing 1 duplicate (API key) and 1 new server needing origin
+    // authorization.
+    files.picked = ServerConfig.encode([
+      const ServerProfile(
+        id: '',
+        name: 'Duplicate Key',
+        baseUrl: 'https://existing.invalid/',
+        type: MediaServerType.jellyfin,
+      ),
+      const ServerProfile(
+        id: '',
+        name: 'New NAS',
+        baseUrl: 'https://new-nas.invalid:8920',
+        type: MediaServerType.emby,
+        username: 'alice',
+      ),
+    ], includeCredentials: false);
+
+    await tap(tester, 'server-config-menu');
+    await tap(tester, 'import-servers');
+    expect(find.text('To add: 1'), findsOneWidget);
+    expect(find.text('Duplicates to skip: 1'), findsOneWidget);
+    await tap(tester, 'confirm-server-config');
+    expect(find.text('https://new-nas.invalid:8920'), findsOneWidget);
+    await tap(tester, 'confirm-server-origin');
+
+    expect(importCalls, 1);
+    expect(find.text('New NAS'), findsOneWidget);
   });
 
   test('late 401 cannot sign a user out of a newer session', () async {

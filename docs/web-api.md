@@ -20,6 +20,7 @@ Docker 部署中，同一个 Dart 网关提供 Flutter Web 静态文件，以及
 - `GET /servers` 返回可用服务器列表；`POST /servers` 新增；`PATCH /servers/{id}` 编辑；`DELETE /servers/{id}?revision=N` 删除（删除 WebDAV / OpenList 服务器时同步清理其元数据缓存）。响应记录包含 `id/name/type/baseUrl/username/authMode/configured/revision/userId`，绿联还返回可选的证书指纹，WebDAV / OpenList 返回 `webDavMetadataMode`（`off` / `auto` / `bangumi` / `tmdb`）。编辑请求用现有 `revision` 避免覆盖并发更新。
 - 创建／编辑／`POST /servers/test` 发送显示名、服务器类型、地址、认证方式及认证所需字段；测试不保存。账号模式下显式发送空 `password` 表示使用无密码账号（WebDAV / OpenList 用户名留空表示匿名/游客模式），而编辑时省略该字段才表示保留已有会话。Jellyfin API Key 模式用测试结果里的 `users` 选择并绑定用户；OpenList 静态令牌模式（`authMode: "apiKey"`）直接绑定 `/api/me` 返回的用户；后续媒体操作只使用后端绑定的上游用户。站点口令、上游账号密码、令牌和 API Key 均不作为服务器记录返回。
 - `POST /servers/fingerprint` 接收 `{baseUrl}`，返回 `{fingerprint}`。指纹读取不会验证证书身份；应独立核对再保存。
+- `POST /servers/export` 接收 `{includeCredentials: boolean}`，返回与原生端兼容的 `sakuga-server-config` v1 JSON 文件；默认不导出凭据，仅在显式开启时包含 API Key 或访问令牌。`POST /servers/import` 接收不超过 1 MiB 的 `sakuga-server-config` v1 JSON 正文，跳过已存在的重复项，校验新增条目的出站 origin 策略后追加保存，返回 `{added, skipped}`；未含凭据（或未绑定用户的 Jellyfin API Key）的条目导入后需在设置中编辑补全登录或用户绑定。
 - 服务器路径下提供 `GET /users`、`/libraries`、`/libraries/{id}/items`、`/libraries/{id}/genres`、`/libraries/{id}/years`、`/items/{id}`、`/series/{id}/seasons`、`/series/{id}/episodes`、`/search?term=…`、`/resume`、`/latest`、`/random`。分页保留 `totalRecordCount`、`hasMore`、`nextStartIndex`（无对应信息时可为 null）。所有服务器类型均支持 `PUT /items/{id}/played`，请求为 `{played: boolean}`（Jellyfin／Emby 同步到上游，其余服务器写入网关进度存储）。
 
 ## 播放与资源

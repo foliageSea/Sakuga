@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:logging/logging.dart';
 import 'package:sakuga_backend/src/app/gateway.dart';
 import 'package:sakuga_backend/src/core/security/security.dart';
+import 'package:sakuga_media/data/media_server/server_config.dart';
+import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:test/test.dart';
 
 import 'security_tls_fixture.dart';
@@ -796,6 +799,176 @@ void main() {
       });
       expect(app.upstreamRequests, 0);
     });
+  });
+
+  group('POST servers/export and servers/import', () {
+    test(
+      'exports servers with opt-in credentials and imports with deduplication',
+      () async {
+        final unauth = await app.api('POST', 'servers/export', {
+          'includeCredentials': false,
+        });
+        expect(unauth.status, 401);
+
+        await app.login();
+        final created = await app.api('POST', 'servers', {
+          'name': 'Primary Emby',
+          'type': 'emby',
+          'baseUrl': app.upstreamUrl,
+          'authMode': 'account',
+          'username': 'viewer',
+          'password': 'media password',
+        });
+        expect(created.status, 201);
+        final existingId = (created.json as Map)['id'] as String;
+        expect(existingId, isNotEmpty);
+
+        // Export without credentials omits tokens and keys.
+        final safe = await app.api('POST', 'servers/export', {
+          'includeCredentials': false,
+        });
+        expect(safe.status, 200);
+        final safeDecoded = ServerConfig.decode(
+          Uint8List.fromList(utf8.encode(safe.raw)),
+        );
+        expect(safeDecoded, hasLength(1));
+        expect(safeDecoded.single.name, 'Primary Emby');
+        expect(safeDecoded.single.username, 'Viewer');
+        expect(safeDecoded.single.accessToken, isEmpty);
+
+        // Export with credentials preserves accessToken and deviceId.
+        final full = await app.api('POST', 'servers/export', {
+          'includeCredentials': true,
+        });
+        expect(full.status, 200);
+        final fullDecoded = ServerConfig.decode(
+          Uint8List.fromList(utf8.encode(full.raw)),
+        );
+        expect(fullDecoded.single.accessToken, secret);
+        expect(fullDecoded.single.deviceId, isNotEmpty);
+
+        // Re-importing the exact same server skips it as duplicate, while
+        // adding new servers on the allowed origin succeeds.
+        final bundle = ServerConfig.encode([
+          fullDecoded.single,
+          ServerProfile(
+            id: '',
+            name: 'Imported Jellyfin Account',
+            baseUrl: app.upstreamUrl,
+            type: MediaServerType.jellyfin,
+            username: 'viewer',
+            userId: 'viewer',
+            accessToken: secret,
+            deviceId: 'dev-1',
+          ),
+          ServerProfile(
+            id: '',
+            name: 'Imported Jellyfin Key',
+            baseUrl: app.upstreamUrl,
+            type: MediaServerType.jellyfin,
+            apiKey: secret,
+          ),
+          ServerProfile(
+            id: '',
+            name: 'Imported Without Creds',
+            baseUrl: app.upstreamUrl,
+            type: MediaServerType.emby,
+            username: 'alice',
+          ),
+        ], includeCredentials: true);
+        final imported = await app.api(
+          'POST',
+          'servers/import',
+          jsonDecode(utf8.decode(bundle)),
+        );
+        expect(imported.status, 200);
+        expect(imported.json, {'added': 3, 'skipped': 1});
+
+        final list = ((await app.api('GET', 'servers')).json as List)
+            .cast<Map<String, dynamic>>();
+        expect(list, hasLength(4));
+
+        final accountServer = list.firstWhere(
+          (s) => s['name'] == 'Imported Jellyfin Account',
+        );
+        expect(accountServer['configured'], isTrue);
+        expect(
+          (await app.api(
+            'GET',
+            'servers/${accountServer['id']}/libraries',
+          )).status,
+          200,
+        );
+
+        final noCreds = list.firstWhere(
+          (s) => s['name'] == 'Imported Without Creds',
+        );
+        expect(noCreds['configured'], isFalse);
+        expect(
+          (await app.api('GET', 'servers/${noCreds['id']}/libraries')).status,
+          403,
+        );
+
+        // Imported Jellyfin API key server is unconfigured until bound to a
+        // user, and keeps its saved API key when bound via PATCH.
+        final keyServer = list.firstWhere(
+          (s) => s['name'] == 'Imported Jellyfin Key',
+        );
+        expect(keyServer['authMode'], 'apiKey');
+        expect(keyServer['configured'], isFalse);
+        expect(
+          (await app.api('GET', 'servers/${keyServer['id']}/libraries')).status,
+          403,
+        );
+        final bound = await app.api('PATCH', 'servers/${keyServer['id']}', {
+          'revision': keyServer['revision'],
+          'userId': 'viewer',
+        });
+        expect(bound.status, 200);
+        expect((bound.json as Map)['configured'], isTrue);
+        expect(
+          (await app.api('GET', 'servers/${keyServer['id']}/libraries')).status,
+          200,
+        );
+      },
+    );
+
+    test(
+      'import rejects invalid config and unauthorized origins atomically',
+      () async {
+        await app.login();
+        final invalid = await app.api('POST', 'servers/import', {
+          'format': 'wrong',
+          'version': 1,
+          'servers': [],
+        });
+        expect(invalid.status, 400);
+        expect(invalid.json, {'error': 'invalidData'});
+
+        final forbiddenBundle = ServerConfig.encode([
+          ServerProfile(
+            id: '',
+            name: 'Allowed',
+            baseUrl: app.upstreamUrl,
+            type: MediaServerType.webdav,
+          ),
+          const ServerProfile(
+            id: '',
+            name: 'Forbidden',
+            baseUrl: 'https://unlisted.example.test:8096',
+            type: MediaServerType.jellyfin,
+          ),
+        ], includeCredentials: false);
+        final denied = await app.api(
+          'POST',
+          'servers/import',
+          jsonDecode(utf8.decode(forbiddenBundle)),
+        );
+        expect(denied.status, 502);
+        expect(denied.json, {'error': 'forbidden'});
+        expect((await app.api('GET', 'servers')).json, isEmpty);
+      },
+    );
   });
 
   test(
