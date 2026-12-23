@@ -114,7 +114,6 @@ class _CastDevicePickerBodyState extends ConsumerState<_CastDevicePickerBody> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = context.theme;
-    final colors = theme.colors;
     final castState = ref.watch(castControllerProvider);
     final activeUdn = castState.session?.device.udn;
 
@@ -127,23 +126,11 @@ class _CastDevicePickerBodyState extends ConsumerState<_CastDevicePickerBody> {
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l.castSelectDevice,
-                      style: theme.typography.body.lg.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l.castSelectDeviceSubtitle,
-                      style: theme.typography.body.xs.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  l.castSelectDevice,
+                  style: theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -236,14 +223,6 @@ class _EmptyDevicesView extends StatelessWidget {
             textAlign: TextAlign.center,
             style: theme.typography.body.sm.copyWith(
               fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            l.castNoDevicesHint,
-            textAlign: TextAlign.center,
-            style: theme.typography.body.xs.copyWith(
-              color: colors.mutedForeground,
             ),
           ),
         ],

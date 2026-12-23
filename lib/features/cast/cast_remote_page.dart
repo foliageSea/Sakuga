@@ -16,6 +16,7 @@ import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
 import '../../shared/responsive_button.dart';
 import '../player/controls/player_slider.dart';
+import '../player/controls/player_window_drag_region.dart';
 import '../player/player_route.dart';
 import 'cast_controller.dart';
 import 'cast_device_sheet.dart';
@@ -123,22 +124,27 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                       builder: (context, constraints) {
                         final wide = constraints.maxWidth >= 760;
                         return SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(
-                            wide ? 32 : 20,
-                            8,
-                            wide ? 32 : 20,
-                            28,
-                          ),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: wide ? 920 : 460,
-                              ),
-                              child: wide
-                                  ? Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: Center(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  wide ? 32 : 20,
+                                  8,
+                                  wide ? 32 : 20,
+                                  28,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: wide ? 920 : 460,
+                                  ),
+                                  child: wide
+                                      ? Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
                                         Expanded(
                                           flex: 5,
                                           child: _MediaHeroColumn(
@@ -292,6 +298,8 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                                         ),
                                       ],
                                     ),
+                                ),
+                              ),
                             ),
                           ),
                         );
@@ -415,7 +423,6 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
         animation: animation,
         builder: (context, style) {
           final theme = context.theme;
-          final colors = theme.colors;
           final tracks = session.audioTracks;
           return Padding(
             padding: const EdgeInsets.all(20),
@@ -429,18 +436,10 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  l.castAudioTrackSubtitle,
-                  style: theme.typography.body.xs.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
                 const SizedBox(height: 14),
                 if (tracks.isEmpty)
                   _SelectableOptionRow(
                     title: l.castAudioDefault,
-                    subtitle: l.castAudioTrackHint,
                     selected: true,
                     onTap: () => Navigator.of(context).pop(),
                   )
@@ -472,14 +471,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                       },
                     ),
                   ),
-                const SizedBox(height: 12),
-                Text(
-                  l.castAudioTrackHint,
-                  style: theme.typography.body.xs.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerRight,
                   child: FButton(
@@ -513,7 +505,6 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
         animation: animation,
         builder: (context, style) {
           final theme = context.theme;
-          final colors = theme.colors;
           final subs = session.subtitles;
           return Padding(
             padding: const EdgeInsets.all(20),
@@ -527,13 +518,6 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  l.castSubtitleSubtitle,
-                  style: theme.typography.body.xs.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
                 const SizedBox(height: 14),
                 Flexible(
                   child: ListView.separated(
@@ -545,7 +529,6 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                         return _SelectableOptionRow(
                           key: const ValueKey('cast-subtitle-off'),
                           title: l.castSubtitleOff,
-                          subtitle: subs.isEmpty ? l.castSubtitleNone : null,
                           selected: session.selectedSubtitleIndex == null,
                           onTap: () {
                             Navigator.of(context).pop();
@@ -577,14 +560,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                     },
                   ),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  l.castSubtitleHint,
-                  style: theme.typography.body.xs.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerRight,
                   child: FButton(
@@ -705,72 +681,82 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final primary = context.theme.colors.primary;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-      child: Row(
-        children: [
-          _GlassIconCircle(
-            key: const ValueKey('cast-remote-collapse'),
-            icon: FLucideIcons.chevronDown,
-            semanticsLabel: l.castCollapse,
-            onTap: onCollapse,
+    return Stack(
+      children: [
+        const Positioned.fill(
+          child: PlayerWindowDragRegion(
+            fullscreen: false,
+            child: SizedBox.expand(),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Center(
-              child: GestureDetector(
-                key: const ValueKey('cast-device-pill'),
-                onTap: onSwitchDevice,
-                child: _GlassSurface(
-                  borderRadius: BorderRadius.circular(999),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 7,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: primary,
-                          shape: BoxShape.circle,
-                        ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: Row(
+            children: [
+              _GlassIconCircle(
+                key: const ValueKey('cast-remote-collapse'),
+                icon: FLucideIcons.chevronDown,
+                semanticsLabel: l.castCollapse,
+                onTap: onCollapse,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Center(
+                  child: GestureDetector(
+                    key: const ValueKey('cast-device-pill'),
+                    onTap: onSwitchDevice,
+                    child: _GlassSurface(
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          session.device.friendlyName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.theme.typography.body.xs.copyWith(
-                            color: const Color(0xFFFFFFFF),
-                            fontWeight: FontWeight.w600,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: primary,
+                              shape: BoxShape.circle,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              session.device.friendlyName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.theme.typography.body.xs.copyWith(
+                                color: const Color(0xFFFFFFFF),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            FLucideIcons.chevronDown,
+                            size: 14,
+                            color: Color(0x99FFFFFF),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      const Icon(
-                        FLucideIcons.chevronDown,
-                        size: 14,
-                        color: Color(0x99FFFFFF),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 12),
+              _GlassIconCircle(
+                key: const ValueKey('cast-diagnostics-button'),
+                icon: FLucideIcons.info,
+                semanticsLabel: l.castDiagnostics,
+                onTap: onShowDiagnostics,
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          _GlassIconCircle(
-            key: const ValueKey('cast-diagnostics-button'),
-            icon: FLucideIcons.info,
-            semanticsLabel: l.castDiagnostics,
-            onTap: onShowDiagnostics,
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -874,19 +860,11 @@ class _MediaHeroColumn extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Wrap(
-          alignment: wide ? WrapAlignment.start : WrapAlignment.center,
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _StatusPill(
-              dotColor: badgeColor,
-              label: isDirect
-                  ? l.castDirectRoute(session.serverName)
-                  : l.castRelayRoute(session.localRelayIp ?? 'LAN'),
-            ),
-            _StatusPill(label: l.castProgressAutoSync),
-          ],
+        _StatusPill(
+          dotColor: badgeColor,
+          label: isDirect
+              ? l.castDirectRoute(session.serverName)
+              : l.castRelayRoute(session.localRelayIp ?? 'LAN'),
         ),
       ],
     );
@@ -1226,23 +1204,12 @@ class _ControlsColumn extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      l.episodes,
-                      style: theme.typography.body.xs.copyWith(
-                        color: const Color(0xCCFFFFFF),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      l.castAutoPlayNext,
-                      style: theme.typography.body.xs.copyWith(
-                        color: const Color(0x80FFFFFF),
-                      ),
-                    ),
-                  ],
+                Text(
+                  l.episodes,
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0xCCFFFFFF),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Wrap(

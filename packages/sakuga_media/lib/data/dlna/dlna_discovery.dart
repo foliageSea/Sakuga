@@ -195,6 +195,11 @@ String? selectLocalIpv4ForTarget(
         lowerName.startsWith('tap') ||
         lowerName.startsWith('wg') ||
         lowerName.startsWith('tailscale') ||
+        lowerName.contains('meta') ||
+        lowerName.contains('clash') ||
+        lowerName.contains('mihomo') ||
+        lowerName.contains('wintun') ||
+        lowerName.contains('sing-box') ||
         lowerName.contains('vbox') ||
         lowerName.contains('vmware');
 
@@ -203,6 +208,8 @@ String? selectLocalIpv4ForTarget(
       if (octets == null) continue;
       if (octets[0] == 127) continue;
       if (octets[0] == 169 && octets[1] == 254) continue;
+      // Skip RFC 2544 benchmarking / Clash fake-ip TUN pool (198.18.0.0/15).
+      if (octets[0] == 198 && (octets[1] == 18 || octets[1] == 19)) continue;
 
       var score = isVirtual ? 1 : 10;
       if (_isPrivateIpv4(octets)) score += 20;

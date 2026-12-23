@@ -136,10 +136,11 @@ void main() {
       expect(picked, '192.168.1.50');
     });
 
-    test('skips loopback and link-local addresses', () {
+    test('skips loopback, link-local, and Clash 198.18.0.0/15 fake-ip TUN', () {
       final picked = selectLocalIpv4ForTarget('192.168.50.10', const [
         (name: 'lo', addresses: ['127.0.0.1']),
         (name: 'awdl0', addresses: ['169.254.12.34']),
+        (name: 'Meta', addresses: ['198.18.0.1']),
         (name: 'wlan0', addresses: ['192.168.50.42']),
       ]);
       expect(picked, '192.168.50.42');
