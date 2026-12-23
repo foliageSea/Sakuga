@@ -182,6 +182,23 @@ void main() {
       expect(switched.queryParameters['api_key'], 'k');
     });
 
+    test('normalizeDlnaSubtitleUrl converts Jellyfin/Emby ASS URLs to SRT', () {
+      const assUrl =
+          'http://192.168.1.22:8096/Videos/item1/ms1/Subtitles/3/0/Stream.ass?api_key=k';
+      expect(
+        normalizeDlnaSubtitleUrl(assUrl, serverType: MediaServerType.jellyfin),
+        'http://192.168.1.22:8096/Videos/item1/ms1/Subtitles/3/0/Stream.srt?api_key=k',
+      );
+      expect(
+        normalizeDlnaSubtitleUrl(assUrl, serverType: MediaServerType.emby),
+        'http://192.168.1.22:8096/Videos/item1/ms1/Subtitles/3/0/Stream.srt?api_key=k',
+      );
+      expect(
+        normalizeDlnaSubtitleUrl(assUrl, serverType: MediaServerType.webdav),
+        assUrl,
+      );
+    });
+
     test('LanCastProxy serves local file with Range 206 and DLNA headers', () async {
       final previousOverrides = HttpOverrides.current;
       HttpOverrides.global = null;
@@ -219,6 +236,10 @@ void main() {
         'bytes 10-19/100',
       );
       expect(rangeResp.headers.value('transferMode.dlna.org'), 'Streaming');
+      expect(
+        rangeResp.headers.value('CaptionInfo.sec'),
+        proxy.subtitleUri.toString(),
+      );
       final bytes = await rangeResp.fold<List<int>>(
         [],
         (acc, chunk) => acc..addAll(chunk),
@@ -230,6 +251,95 @@ void main() {
       expect(subResp.statusCode, HttpStatus.ok);
       final subBody = await subResp.transform(const SystemEncoding().decoder).join();
       expect(subBody, contains('Hello'));
+    });
+
+    test('LanCastProxy proxies HLS master/variant playlists and segments with auth headers', () async {
+      final previousOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = previousOverrides);
+
+      final receivedPaths = <String>[];
+      final receivedTokens = <String?>[];
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => upstream.close(force: true));
+
+      upstream.listen((req) async {
+        receivedPaths.add(req.uri.toString());
+        receivedTokens.add(req.headers.value('X-Emby-Token'));
+        final res = req.response;
+        if (req.uri.path == '/videos/ep1/master.m3u8') {
+          res.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'application/vnd.apple.mpegurl',
+          );
+          res.write(
+            '#EXTM3U\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=8000000\n'
+            'main.m3u8?SubtitleStreamIndex=3&SubtitleMethod=Encode\n',
+          );
+        } else if (req.uri.path == '/videos/ep1/main.m3u8') {
+          res.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'application/vnd.apple.mpegurl',
+          );
+          res.write(
+            '#EXTM3U\n'
+            '#EXTINF:3.0,\n'
+            '/videos/ep1/hls1/main/0.ts?PlaySessionId=ps1\n',
+          );
+        } else if (req.uri.path == '/videos/ep1/hls1/main/0.ts') {
+          res.headers.set(HttpHeaders.contentTypeHeader, 'video/mp2t');
+          res.add([0x47, 0x40, 0x00, 0x10]);
+        } else {
+          res.statusCode = HttpStatus.notFound;
+        }
+        await res.close();
+      });
+
+      final masterUpstream = Uri.parse(
+        'http://127.0.0.1:${upstream.port}/videos/ep1/master.m3u8?PlaySessionId=ps1',
+      );
+      final proxy = await LanCastProxy.start(
+        bindAddress: '127.0.0.1',
+        upstreamHeaders: const {'X-Emby-Token': 'secret-tok'},
+        filenameHint: 'master.m3u8',
+        mimeType: 'application/vnd.apple.mpegurl',
+        upstreamMediaUri: masterUpstream,
+      );
+      addTearDown(proxy.close);
+
+      expect(proxy.mediaUri!.path, endsWith('/master.m3u8'));
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+
+      final masterResp = await (await client.getUrl(proxy.mediaUri!)).close();
+      expect(masterResp.statusCode, HttpStatus.ok);
+      final masterBody =
+          await masterResp.transform(const SystemEncoding().decoder).join();
+      expect(masterBody, contains('main.m3u8?SubtitleStreamIndex=3'));
+
+      final variantUri = proxy.mediaUri!.resolve(
+        'main.m3u8?SubtitleStreamIndex=3&SubtitleMethod=Encode',
+      );
+      final variantResp = await (await client.getUrl(variantUri)).close();
+      expect(variantResp.statusCode, HttpStatus.ok);
+      final variantBody =
+          await variantResp.transform(const SystemEncoding().decoder).join();
+      final segLine = variantBody
+          .split('\n')
+          .firstWhere((l) => l.contains('0.ts'));
+      expect(segLine, contains('/__root__/videos/ep1/hls1/main/0.ts'));
+
+      final segUri = proxy.mediaUri!.resolve(segLine.trim());
+      final segResp = await (await client.getUrl(segUri)).close();
+      expect(segResp.statusCode, HttpStatus.ok);
+      final segBytes = await segResp.fold<List<int>>(
+        [],
+        (acc, chunk) => acc..addAll(chunk),
+      );
+      expect(segBytes, [0x47, 0x40, 0x00, 0x10]);
+      expect(receivedTokens, everyElement('secret-tok'));
+      expect(receivedPaths, hasLength(3));
     });
   });
 

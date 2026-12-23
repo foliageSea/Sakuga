@@ -182,6 +182,115 @@ abstract class MediaBrowserClient implements MediaServerClient {
     }
   }
 
+  /// Negotiates a server-side HLS stream for DLNA casting when the renderer
+  /// cannot switch or disable embedded container subtitle tracks (e.g. Macast
+  /// / mpv or smart TVs).
+  ///
+  /// When [subtitleStreamIndex] is non-null, requests `SubtitleMethod: Encode`
+  /// so the server burns the exact chosen track (including ASS styling) into
+  /// the video. When [subtitleStreamIndex] is null, requests `-1` with empty
+  /// `SubtitleProfiles` and `AllowVideoStreamCopy: true` so the server remuxes
+  /// without embedded subtitles.
+  ///
+  /// Returns `null` when the server does not provide a `TranscodingUrl` (for
+  /// example when transcoding is disabled), allowing the caller to fall back
+  /// cleanly to Direct Play.
+  Future<PlaybackSource?> castPlaybackSource(
+    String userId,
+    String itemId, {
+    String? mediaSourceId,
+    int? audioStreamIndex,
+    int? subtitleStreamIndex,
+    Duration startPosition = Duration.zero,
+    int maxStreamingBitrate = defaultMaxStreamingBitrate,
+  }) async {
+    final startTimeTicks = mediaBrowserTicks(startPosition);
+    final burnIn = subtitleStreamIndex != null;
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/Items/$itemId/PlaybackInfo',
+      queryParameters: {'userId': userId},
+      data: {
+        'UserId': userId,
+        if (emby) 'IsPlayback': true,
+        'StartTimeTicks': startTimeTicks,
+        'MaxStreamingBitrate': maxStreamingBitrate,
+        'EnableDirectPlay': false,
+        'EnableDirectStream': !burnIn,
+        if (mediaSourceId != null && mediaSourceId.isNotEmpty)
+          'MediaSourceId': mediaSourceId,
+        if (audioStreamIndex != null) 'AudioStreamIndex': audioStreamIndex,
+        'SubtitleStreamIndex': subtitleStreamIndex ?? -1,
+        'EnableTranscoding': true,
+        'AllowVideoStreamCopy': !burnIn,
+        'AllowAudioStreamCopy': false,
+        'DeviceProfile': {
+          'Name': 'Sakuga-DLNA',
+          'MaxStreamingBitrate': maxStreamingBitrate,
+          'MaxStaticBitrate': maxStreamingBitrate,
+          'DirectPlayProfiles': const <Map<String, dynamic>>[],
+          'TranscodingProfiles': const [
+            {
+              'Container': 'ts',
+              'Type': 'Video',
+              'VideoCodec': 'h264',
+              'AudioCodec': 'aac',
+              'Protocol': 'hls',
+              'Context': 'Streaming',
+              'MinSegments': 1,
+              'BreakOnNonKeyFrames': true,
+            },
+          ],
+          'SubtitleProfiles': burnIn
+              ? const [
+                  {'Format': 'ass', 'Method': 'Encode'},
+                  {'Format': 'ssa', 'Method': 'Encode'},
+                  {'Format': 'srt', 'Method': 'Encode'},
+                  {'Format': 'subrip', 'Method': 'Encode'},
+                  {'Format': 'vtt', 'Method': 'Encode'},
+                  {'Format': 'webvtt', 'Method': 'Encode'},
+                  {'Format': 'pgssub', 'Method': 'Encode'},
+                  {'Format': 'dvdsub', 'Method': 'Encode'},
+                ]
+              : const <Map<String, dynamic>>[],
+        },
+      },
+    );
+    final data = response.data ?? const <String, dynamic>{};
+    final source = _selectPlaybackSource(data, mediaSourceId);
+    final transcodingUrl = _transcodingUrl(source);
+    if (transcodingUrl == null || transcodingUrl.isEmpty) {
+      return null;
+    }
+    final resolvedSourceId = _string(source['Id']) ?? '';
+    final playSessionId = _string(data['PlaySessionId']) ?? '';
+    final requiredHeaders = source['RequiredHttpHeaders'];
+    final headers = <String, String>{
+      ...authHeaders,
+      if (requiredHeaders is Map)
+        for (final entry in requiredHeaders.entries)
+          entry.key.toString(): entry.value.toString(),
+    };
+    final fullUrl = absoluteUrl(transcodingUrl);
+    final session = createSession(
+      itemId: itemId,
+      mediaSourceId: resolvedSourceId,
+      playSessionId: playSessionId,
+      playMethod: PlayMethod.transcode,
+    );
+    return PlaybackSource(
+      url: fullUrl,
+      headers: playbackHeaders(fullUrl, headers),
+      startPosition: startPosition,
+      initialPosition: startPosition,
+      subtitles: _subtitleSources(source, itemId),
+      session: session,
+      playMethod: PlayMethod.transcode,
+      mediaSourceId: resolvedSourceId.isEmpty ? null : resolvedSourceId,
+      audioTracks: _browserAudioTracks(source),
+      activeAudioStreamIndex: audioStreamIndex,
+    );
+  }
+
   Future<Map<String, dynamic>> _requestPlayback(
     String userId,
     String itemId, {

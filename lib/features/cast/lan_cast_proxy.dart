@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -195,6 +196,12 @@ class LanCastProxy {
       fallbackExt: _extensionForMime(mimeType),
     );
     final mediaPath = '/$token/$safeName';
+    final tokenPrefix = '/$token/';
+    final rootPrefix = '/$token/__root__';
+    final isHls =
+        upstreamMediaUri != null &&
+        (upstreamMediaUri.path.toLowerCase().endsWith('.m3u8') ||
+            mimeType == 'application/vnd.apple.mpegurl');
     final subExt = localSubtitleFile != null
         ? inferSubtitleExtension(localSubtitleFile.path)
         : upstreamSubtitleUri != null
@@ -206,6 +213,14 @@ class LanCastProxy {
     final client = HttpClient()
       ..autoUncompress = false
       ..connectionTimeout = const Duration(seconds: 12);
+    final hasMedia = localMediaFile != null || upstreamMediaUri != null;
+    final hasSub = localSubtitleFile != null || upstreamSubtitleUri != null;
+    final mediaUri = hasMedia
+        ? Uri.parse('http://$bindAddress:${server.port}$mediaPath')
+        : null;
+    final subtitleUri = hasSub
+        ? Uri.parse('http://$bindAddress:${server.port}$subPath')
+        : null;
 
     server.listen((request) async {
       final response = request.response;
@@ -221,6 +236,9 @@ class LanCastProxy {
         );
 
         if (request.uri.path == mediaPath) {
+          if (subtitleUri != null) {
+            response.headers.set('CaptionInfo.sec', subtitleUri.toString());
+          }
           if (localMediaFile != null) {
             await _serveLocalFile(
               localMediaFile,
@@ -236,10 +254,45 @@ class LanCastProxy {
               fallbackContentType: mimeType,
               request: request,
               response: response,
+              hlsOrigin: isHls ? upstreamMediaUri.origin : null,
+              hlsRootPrefix: isHls ? rootPrefix : null,
             );
           } else {
             response.statusCode = HttpStatus.notFound;
           }
+          return;
+        }
+
+        if (isHls &&
+            request.uri.path != subPath &&
+            request.uri.path.startsWith(tokenPrefix)) {
+          final Uri hlsTarget;
+          if (request.uri.path.startsWith('$rootPrefix/')) {
+            final origPath = request.uri.path.substring(rootPrefix.length);
+            hlsTarget = upstreamMediaUri.replace(
+              path: origPath,
+              query: request.uri.hasQuery ? request.uri.query : null,
+            );
+          } else {
+            final relPath = request.uri.path.substring(tokenPrefix.length);
+            final resolved = upstreamMediaUri.resolve(relPath);
+            hlsTarget = resolved.replace(
+              query: request.uri.hasQuery ? request.uri.query : null,
+            );
+          }
+          final segMime = hlsTarget.path.toLowerCase().endsWith('.m3u8')
+              ? 'application/vnd.apple.mpegurl'
+              : 'video/mp2t';
+          await _proxyUpstream(
+            client: client,
+            target: hlsTarget,
+            headers: upstreamHeaders,
+            fallbackContentType: segMime,
+            request: request,
+            response: response,
+            hlsOrigin: upstreamMediaUri.origin,
+            hlsRootPrefix: rootPrefix,
+          );
           return;
         }
 
@@ -281,17 +334,11 @@ class LanCastProxy {
       }
     });
 
-    final hasMedia = localMediaFile != null || upstreamMediaUri != null;
-    final hasSub = localSubtitleFile != null || upstreamSubtitleUri != null;
     return LanCastProxy._(
       server,
       client,
-      mediaUri: hasMedia
-          ? Uri.parse('http://$bindAddress:${server.port}$mediaPath')
-          : null,
-      subtitleUri: hasSub
-          ? Uri.parse('http://$bindAddress:${server.port}$subPath')
-          : null,
+      mediaUri: mediaUri,
+      subtitleUri: subtitleUri,
     );
   }
 
@@ -366,6 +413,8 @@ class LanCastProxy {
     required String fallbackContentType,
     required HttpRequest request,
     required HttpResponse response,
+    String? hlsOrigin,
+    String? hlsRootPrefix,
   }) async {
     var current = target;
     for (var hop = 0; hop <= 5; hop++) {
@@ -431,6 +480,26 @@ class LanCastProxy {
         await incoming.listen((_) {}).cancel();
         return;
       }
+      final respContentType =
+          response.headers.value(HttpHeaders.contentTypeHeader)?.toLowerCase() ??
+          '';
+      final isPlaylist =
+          hlsOrigin != null &&
+          hlsRootPrefix != null &&
+          (current.path.toLowerCase().endsWith('.m3u8') ||
+              respContentType.contains('mpegurl'));
+      if (isPlaylist && incoming.statusCode >= 200 && incoming.statusCode < 300) {
+        final rawBody = await utf8.decodeStream(incoming);
+        final rewritten = rewriteHlsPlaylist(
+          rawBody,
+          upstreamOrigin: hlsOrigin,
+          rootPrefix: hlsRootPrefix,
+        );
+        final bytes = utf8.encode(rewritten);
+        response.headers.set(HttpHeaders.contentLengthHeader, '${bytes.length}');
+        response.add(bytes);
+        return;
+      }
       await response.addStream(incoming);
       return;
     }
@@ -463,5 +532,40 @@ String _extensionForMime(String mimeType) => switch (mimeType) {
   'video/mp2t' => 'ts',
   'video/quicktime' => 'mov',
   'video/x-msvideo' => 'avi',
+  'application/vnd.apple.mpegurl' => 'm3u8',
   _ => 'mp4',
 };
+
+/// Rewrites root-relative (`/videos/...`) and same-origin absolute URLs in an
+/// HLS `.m3u8` playlist so every subsequent playlist and segment request stays
+/// routed through [LanCastProxy].
+String rewriteHlsPlaylist(
+  String playlist, {
+  required String upstreamOrigin,
+  required String rootPrefix,
+}) {
+  final lines = playlist.split('\n');
+  final out = <String>[];
+  for (final rawLine in lines) {
+    final hasCr = rawLine.endsWith('\r');
+    final line = hasCr ? rawLine.substring(0, rawLine.length - 1) : rawLine;
+    final trimmed = line.trim();
+    var rewritten = line;
+    if (trimmed.isNotEmpty && !trimmed.startsWith('#')) {
+      if (trimmed.startsWith('/')) {
+        rewritten = '$rootPrefix$trimmed';
+      } else if (trimmed.startsWith('http://') ||
+          trimmed.startsWith('https://')) {
+        final parsed = Uri.tryParse(trimmed);
+        if (parsed != null && parsed.origin == upstreamOrigin) {
+          final suffix = parsed.hasQuery
+              ? '${parsed.path}?${parsed.query}'
+              : parsed.path;
+          rewritten = '$rootPrefix$suffix';
+        }
+      }
+    }
+    out.add(hasCr ? '$rewritten\r' : rewritten);
+  }
+  return out.join('\n');
+}

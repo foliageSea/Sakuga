@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
+import 'package:sakuga_media/data/media_browser/media_browser_client.dart';
+import 'package:sakuga_media/data/media_browser/media_browser_playback_session.dart';
 
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/media_server_client.dart';
@@ -291,6 +293,28 @@ Uri applyJellyfinEmbyAudioTrack(
   return baseUri.replace(queryParameters: query);
 }
 
+/// Converts a Jellyfin/Emby ASS/SSA external subtitle URL (`.../Stream.ass`)
+/// to SRT (`.../Stream.srt`) for broader DLNA TV/renderer compatibility.
+String normalizeDlnaSubtitleUrl(
+  String subtitleUrl, {
+  required MediaServerType serverType,
+}) {
+  if (serverType != MediaServerType.jellyfin &&
+      serverType != MediaServerType.emby) {
+    return subtitleUrl;
+  }
+  final uri = Uri.tryParse(subtitleUrl);
+  if (uri == null) return subtitleUrl;
+  final match = RegExp(
+    r'(/Subtitles/[^/]+(?:/[^/]+)?/Stream)\.(ass|ssa)$',
+    caseSensitive: false,
+  ).firstMatch(uri.path);
+  if (match == null) return subtitleUrl;
+  final newPath =
+      '${uri.path.substring(0, match.start)}${match.group(1)}.srt';
+  return uri.replace(path: newPath).toString();
+}
+
 class _ActiveCastResources {
   _ActiveCastResources({
     required this.userId,
@@ -314,6 +338,7 @@ class _ActiveCastResources {
   final String? localMediaPath;
   final Map<int, String> localSubtitlePaths;
   lan_cast.LanCastMediaTarget? lanTarget;
+  PlaybackSession? activeTranscodeSession;
 }
 
 class CastController extends Notifier<CastState> {
@@ -327,6 +352,7 @@ class CastController extends Notifier<CastState> {
   bool _pollingInFlight = false;
   bool _hasObservedPlaying = false;
   int _generation = 0;
+  int _pushRevision = 0;
 
   @override
   CastState build() {
@@ -347,6 +373,13 @@ class CastController extends Notifier<CastState> {
       _resources = null;
       if (res?.lanTarget?.close != null) {
         unawaited(res!.lanTarget!.close!().catchError((_) {}));
+      }
+      if (res?.client != null && res?.activeTranscodeSession != null) {
+        unawaited(
+          res!.client!
+              .stopTranscoding(res.activeTranscodeSession!)
+              .catchError((_) {}),
+        );
       }
       if (res?.client != null && res?.playbackSource != null) {
         unawaited(
@@ -706,14 +739,15 @@ class CastController extends Notifier<CastState> {
         device: current.device,
         seekTo: current.position,
         generation: gen,
+        stopBeforePush: true,
       );
     } catch (error) {
       _setSessionError(error.toString());
     }
   }
 
-  /// Switches external subtitle (`null` disables subtitles) and re-pushes
-  /// DIDL-Lite metadata from the current position.
+  /// Switches subtitle (`null` disables subtitles) and re-pushes the stream
+  /// from the current position.
   Future<void> selectSubtitle(int? subtitleIndex) async {
     final current = state.session;
     if (current == null || current.selectedSubtitleIndex == subtitleIndex) {
@@ -732,6 +766,7 @@ class CastController extends Notifier<CastState> {
         device: current.device,
         seekTo: current.position,
         generation: gen,
+        stopBeforePush: true,
       );
     } catch (error) {
       _setSessionError(error.toString());
@@ -764,45 +799,126 @@ class CastController extends Notifier<CastState> {
     required DlnaDevice device,
     required Duration seekTo,
     required int generation,
+    bool stopBeforePush = false,
   }) async {
     final current = state.session;
     final res = _resources;
     if (current == null || res == null) return;
+    final pushRev = ++_pushRevision;
+    bool isStale() =>
+        !ref.mounted || generation != _generation || pushRev != _pushRevision;
+
+    final gateway = ref.read(dlnaTransportGatewayProvider);
+    if (stopBeforePush) {
+      try {
+        await gateway.stop(device);
+      } catch (_) {}
+      if (isStale()) return;
+    }
 
     // Close previous LAN proxy before creating a new one (e.g. subtitle/audio switch).
     final prevTarget = res.lanTarget;
     res.lanTarget = null;
     if (prevTarget?.close != null) {
       await prevTarget!.close!();
+      if (isStale()) return;
     }
 
-    String sourceUrl;
-    Map<String, String> headers;
-    if (res.localMediaPath != null) {
-      sourceUrl = Uri.file(res.localMediaPath!).toString();
-      headers = const {};
-    } else {
-      final rawUrl = res.playbackSource!.url;
-      final parsed = Uri.parse(rawUrl);
-      final audioAdjusted =
-          (current.serverType == MediaServerType.jellyfin ||
-              current.serverType == MediaServerType.emby)
-          ? applyJellyfinEmbyAudioTrack(
-              parsed,
-              selectedAudioIndex: current.selectedAudioIndex,
-              defaultAudioIndex: current.defaultAudioIndex,
-            )
-          : parsed;
-      sourceUrl = audioAdjusted.toString();
-      headers = res.playbackSource!.headers;
+    // Stop any previous negotiated transcode session before starting a new one.
+    final prevTranscode = res.activeTranscodeSession;
+    res.activeTranscodeSession = null;
+    if (prevTranscode != null && res.client != null) {
+      try {
+        await res.client!.stopTranscoding(prevTranscode);
+      } catch (_) {}
+      if (isStale()) return;
     }
 
     final activeSubIdx = current.selectedSubtitleIndex;
     final activeSub = current.activeSubtitle;
+    final hasEmbeddedSubtitles = current.subtitles.any(
+      (s) => s.embedded != false,
+    );
+
+    String sourceUrl;
+    Map<String, String> headers;
+    var subtitleHandledByServer = false;
+    if (res.localMediaPath != null) {
+      sourceUrl = Uri.file(res.localMediaPath!).toString();
+      headers = const {};
+    } else {
+      final client = res.client;
+      final audioChanged =
+          current.selectedAudioIndex != null &&
+          current.selectedAudioIndex != current.defaultAudioIndex;
+      final needsServerSubtitle =
+          activeSub?.index != null ||
+          (activeSub == null && hasEmbeddedSubtitles);
+
+      PlaybackSource? negotiated;
+      if (client is MediaBrowserClient &&
+          (needsServerSubtitle || audioChanged)) {
+        final rawSession = res.playbackSource?.session;
+        final mediaSourceId =
+            res.playbackSource?.mediaSourceId ??
+            (rawSession is MediaBrowserPlaybackSession
+                ? rawSession.mediaSourceId
+                : null);
+        try {
+          negotiated = await client.castPlaybackSource(
+            res.userId,
+            res.itemId,
+            mediaSourceId: mediaSourceId,
+            audioStreamIndex: current.selectedAudioIndex,
+            subtitleStreamIndex: activeSub?.index,
+            startPosition: seekTo,
+          );
+        } catch (_) {
+          negotiated = null;
+        }
+        if (isStale()) {
+          if (negotiated != null) {
+            unawaited(
+              client.stopTranscoding(negotiated.session).catchError((_) {}),
+            );
+          }
+          return;
+        }
+      }
+
+      if (negotiated != null) {
+        res.activeTranscodeSession = negotiated.session;
+        sourceUrl = negotiated.url;
+        headers = negotiated.headers;
+        subtitleHandledByServer = needsServerSubtitle;
+      } else {
+        final rawUrl = res.playbackSource!.url;
+        final parsed = Uri.parse(rawUrl);
+        final audioAdjusted =
+            (current.serverType == MediaServerType.jellyfin ||
+                current.serverType == MediaServerType.emby)
+            ? applyJellyfinEmbyAudioTrack(
+                parsed,
+                selectedAudioIndex: current.selectedAudioIndex,
+                defaultAudioIndex: current.defaultAudioIndex,
+              )
+            : parsed;
+        sourceUrl = audioAdjusted.toString();
+        headers = res.playbackSource!.headers;
+      }
+    }
+
     final subtitleLocalPath =
-        activeSubIdx != null ? res.localSubtitlePaths[activeSubIdx] : null;
+        !subtitleHandledByServer && activeSubIdx != null
+        ? res.localSubtitlePaths[activeSubIdx]
+        : null;
     final subtitleUrl =
-        subtitleLocalPath == null ? activeSub?.url : null;
+        !subtitleHandledByServer && subtitleLocalPath == null && activeSub != null
+        ? normalizeDlnaSubtitleUrl(
+            activeSub.url,
+            serverType: current.serverType,
+          )
+        : null;
 
     final resolver = ref.read(lanCastResolverProvider);
     final lanTarget = await resolver(
@@ -814,7 +930,7 @@ class CastController extends Notifier<CastState> {
       subtitleUrl: subtitleUrl,
       subtitleLocalPath: subtitleLocalPath,
     );
-    if (!ref.mounted || generation != _generation) {
+    if (isStale()) {
       if (lanTarget.close != null) await lanTarget.close!();
       return;
     }
@@ -830,24 +946,25 @@ class CastController extends Notifier<CastState> {
       duration: current.duration > Duration.zero ? current.duration : null,
     );
 
-    final gateway = ref.read(dlnaTransportGatewayProvider);
     await gateway.setAvTransportUri(
       device,
       lanTarget.mediaUri,
       metadata: metadata,
     );
+    if (isStale()) return;
     await gateway.play(device);
+    if (isStale()) return;
 
     if (seekTo > const Duration(seconds: 2)) {
       // Some renderers need a brief moment after Play before accepting Seek.
       await Future<void>.delayed(const Duration(milliseconds: 350));
-      if (!ref.mounted || generation != _generation) return;
+      if (isStale()) return;
       try {
         await gateway.seek(device, seekTo);
       } catch (_) {}
     }
 
-    if (!ref.mounted || generation != _generation) return;
+    if (isStale()) return;
     state = state.copyWith(
       session: state.session?.copyWith(
         routeMode: lanTarget.routeMode,
@@ -1041,6 +1158,11 @@ class CastController extends Notifier<CastState> {
     if (res?.lanTarget?.close != null) {
       try {
         await res!.lanTarget!.close!();
+      } catch (_) {}
+    }
+    if (res?.activeTranscodeSession != null && res?.client != null) {
+      try {
+        await res!.client!.stopTranscoding(res.activeTranscodeSession!);
       } catch (_) {}
     }
     await _closePlaybackSession(res?.client, res?.playbackSource);
