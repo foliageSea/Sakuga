@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../shared/localization.dart';
 import '../../shared/media_widgets.dart';
+import '../downloads/offline_poster_image.dart';
 import 'cast_controller.dart';
 import 'cast_device_sheet.dart';
 import 'cast_remote_page.dart';
@@ -108,7 +109,13 @@ class MiniCastBar extends ConsumerWidget {
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      if (session.posterUrl != null)
+                                      if (session.posterFilePath != null &&
+                                          session.posterFilePath!.isNotEmpty)
+                                        OfflinePosterImage(
+                                          filePath: session.posterFilePath,
+                                          borderRadius: BorderRadius.zero,
+                                        )
+                                      else if (session.posterUrl != null)
                                         MediaImage(
                                           url: session.posterUrl!,
                                           headers: session.posterHeaders,

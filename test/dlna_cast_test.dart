@@ -16,7 +16,9 @@ import 'package:sakuga/features/cast/cast_platform.dart';
 import 'package:sakuga/features/cast/cast_remote_page.dart';
 import 'package:sakuga/features/cast/lan_cast_proxy.dart';
 import 'package:sakuga/features/cast/mini_cast_bar.dart';
+import 'package:sakuga/features/downloads/offline_poster_image.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
+import 'package:sakuga/shared/poster_background.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 
 class _FakeTransportGateway implements DlnaTransportGateway {
@@ -373,6 +375,63 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('cast-subtitle-off')));
       await tester.pumpAndSettle();
       expect(find.text('关闭字幕'), findsOneWidget);
+    });
+
+    testWidgets('CastRemotePage renders local poster file and ambient background', (
+      tester,
+    ) async {
+      final gateway = _FakeTransportGateway();
+      final theme = createAppTheme(
+        const AppSettings(),
+        brightness: Brightness.dark,
+        touch: true,
+      );
+      final seeded = buildSeededState();
+      final offlineSeeded = CastState(
+        devices: seeded.devices,
+        session: seeded.session!.copyWith(
+          posterFilePath: '/tmp/sakuga_test_poster.jpg',
+          isOffline: true,
+        ),
+      );
+      final router = GoRouter(
+        initialLocation: '/cast',
+        routes: [
+          GoRoute(path: '/cast', builder: (_, _) => const CastRemotePage()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dlnaTransportGatewayProvider.overrideWithValue(gateway),
+            castPlatformBridgeProvider.overrideWithValue(
+              const NoopCastPlatformBridge(),
+            ),
+            castControllerProvider.overrideWith(
+              () => _SeededCastController(offlineSeeded),
+            ),
+          ],
+          child: WidgetsApp.router(
+            color: theme.colors.background,
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+            builder: (context, child) => FTheme(
+              data: theme,
+              child: FToaster(child: child!),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(OfflinePosterImage), findsOneWidget);
+      final bg = tester.widget<PosterWindowBackground>(
+        find.byType(PosterWindowBackground),
+      );
+      expect(bg.background?.filePath, '/tmp/sakuga_test_poster.jpg');
     });
 
     testWidgets('MiniCastBar displays active session and controls playback', (

@@ -49,6 +49,7 @@ class CastSessionState {
     this.mediaHost,
     this.posterUrl,
     this.posterHeaders = const {},
+    this.posterFilePath,
     this.isOffline = false,
     this.busy = false,
     this.error,
@@ -79,6 +80,7 @@ class CastSessionState {
   final bool volumeSupported;
   final String? posterUrl;
   final Map<String, String> posterHeaders;
+  final String? posterFilePath;
   final bool isOffline;
   final bool busy;
   final String? error;
@@ -141,6 +143,7 @@ class CastSessionState {
     bool? volumeSupported,
     Object? posterUrl = _sentinel,
     Map<String, String>? posterHeaders,
+    Object? posterFilePath = _sentinel,
     bool? isOffline,
     bool? busy,
     Object? error = _sentinel,
@@ -182,6 +185,9 @@ class CastSessionState {
         ? this.posterUrl
         : posterUrl as String?,
     posterHeaders: posterHeaders ?? this.posterHeaders,
+    posterFilePath: identical(posterFilePath, _sentinel)
+        ? this.posterFilePath
+        : posterFilePath as String?,
     isOffline: isOffline ?? this.isOffline,
     busy: busy ?? this.busy,
     error: identical(error, _sentinel) ? this.error : error as String?,
@@ -454,8 +460,9 @@ class CastController extends Notifier<CastState> {
       final initialPos = resolved.startPosition;
       final initialDuration = resolved.item.runtime ?? Duration.zero;
       final poster =
-          resolved.item.poster ??
+          resolved.posterOverride ??
           resolved.item.seriesPoster ??
+          resolved.item.poster ??
           resolved.item.backdrop;
 
       state = state.copyWith(
@@ -481,6 +488,7 @@ class CastController extends Notifier<CastState> {
           volumeSupported: device.supportsVolume,
           posterUrl: poster?.url(width: 600),
           posterHeaders: poster?.headers ?? const {},
+          posterFilePath: resolved.localPosterPath,
           isOffline: resolved.isOffline,
           busy: true,
         ),
@@ -1109,6 +1117,57 @@ class CastController extends Notifier<CastState> {
             }
           }
           final item = cached.snapshot.toMediaItem();
+          var localPosterPath =
+              await storage.resolvePosterPath(cached) ??
+              await storage.resolveBackdropPath(cached) ??
+              await storage.resolveThumbnailPath(cached);
+          if (localPosterPath == null) {
+            final targetSeriesId = cached.seriesId ?? item.seriesId;
+            if (targetSeriesId != null && targetSeriesId.isNotEmpty) {
+              for (final other
+                  in ref.read(downloadManagerProvider).records.values) {
+                if (!other.isCompleted ||
+                    other.id == cached.id ||
+                    other.serverId != cached.serverId ||
+                    other.userId != cached.userId) {
+                  continue;
+                }
+                final otherSeriesId = other.seriesId ?? other.snapshot.seriesId;
+                if (otherSeriesId != targetSeriesId) continue;
+                localPosterPath =
+                    await storage.resolvePosterPath(other) ??
+                    await storage.resolveBackdropPath(other);
+                if (localPosterPath != null) break;
+              }
+            }
+          }
+          MediaImageResource? remotePoster;
+          if (localPosterPath == null) {
+            final library = ref.read(libraryViewsProvider).value;
+            if (library != null && library.client.server.id == cached.serverId) {
+              try {
+                final remoteItem = await library.client.item(
+                  library.userId,
+                  itemId,
+                );
+                remotePoster =
+                    remoteItem.seriesPoster ??
+                    remoteItem.poster ??
+                    remoteItem.backdrop;
+                if (remotePoster == null) {
+                  final targetSeriesId =
+                      remoteItem.seriesId ?? cached.seriesId ?? item.seriesId;
+                  if (targetSeriesId != null && targetSeriesId.isNotEmpty) {
+                    final series = await library.client.item(
+                      library.userId,
+                      targetSeriesId,
+                    );
+                    remotePoster = series.poster ?? series.backdrop;
+                  }
+                }
+              } catch (_) {}
+            }
+          }
           final localTicks = await ref
               .read(playbackProgressRepositoryProvider)
               .load(
@@ -1133,6 +1192,8 @@ class CastController extends Notifier<CastState> {
             isOffline: true,
             offlineRecord: cached,
             localMediaPath: localMediaPath,
+            localPosterPath: localPosterPath,
+            posterOverride: remotePoster,
             localSubtitlePaths: localSubPaths,
           );
         }
@@ -1173,6 +1234,18 @@ class CastController extends Notifier<CastState> {
       } catch (_) {}
     }
 
+    MediaImageResource? posterOverride;
+    if (item.seriesPoster == null &&
+        item.poster == null &&
+        item.backdrop == null &&
+        seriesId != null &&
+        seriesId.isNotEmpty) {
+      try {
+        final series = await client.item(userId, seriesId);
+        posterOverride = series.poster ?? series.backdrop;
+      } catch (_) {}
+    }
+
     return _ResolvedCastSource(
       userId: userId,
       serverId: client.server.id,
@@ -1186,6 +1259,7 @@ class CastController extends Notifier<CastState> {
       isOffline: false,
       client: client,
       playbackSource: source,
+      posterOverride: posterOverride,
     );
   }
 
@@ -1229,6 +1303,8 @@ class _ResolvedCastSource {
     this.playbackSource,
     this.offlineRecord,
     this.localMediaPath,
+    this.localPosterPath,
+    this.posterOverride,
     this.localSubtitlePaths = const {},
   });
 
@@ -1246,5 +1322,7 @@ class _ResolvedCastSource {
   final PlaybackSource? playbackSource;
   final DownloadRecord? offlineRecord;
   final String? localMediaPath;
+  final String? localPosterPath;
+  final MediaImageResource? posterOverride;
   final Map<int, String> localSubtitlePaths;
 }

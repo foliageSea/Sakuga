@@ -15,6 +15,7 @@ import '../../shared/localization.dart';
 import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
 import '../../shared/responsive_button.dart';
+import '../downloads/offline_poster_image.dart';
 import '../player/controls/player_slider.dart';
 import '../player/controls/player_window_drag_region.dart';
 import '../player/player_route.dart';
@@ -76,7 +77,10 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
       );
     }
 
-    final posterBg = session.posterUrl != null
+    final posterBg =
+        session.posterFilePath != null && session.posterFilePath!.isNotEmpty
+        ? PosterBackground.file(session.posterFilePath!)
+        : session.posterUrl != null
         ? PosterBackground(
             url: session.posterUrl!,
             headers: session.posterHeaders,
@@ -100,9 +104,9 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Color(0x880B0D12),
-                    Color(0xB80B0D12),
-                    Color(0xE8090B0F),
+                    Color(0x180B0D12),
+                    Color(0x380B0D12),
+                    Color(0x78090B0F),
                   ],
                 ),
               ),
@@ -794,7 +798,13 @@ class _MediaHeroColumn extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (session.posterUrl != null)
+                  if (session.posterFilePath != null &&
+                      session.posterFilePath!.isNotEmpty)
+                    OfflinePosterImage(
+                      filePath: session.posterFilePath,
+                      borderRadius: BorderRadius.zero,
+                    )
+                  else if (session.posterUrl != null)
                     MediaImage(
                       url: session.posterUrl!,
                       headers: session.posterHeaders,
