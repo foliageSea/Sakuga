@@ -314,26 +314,28 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
                               sigmaY: sigma,
                               tileMode: TileMode.clamp,
                             ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    colors.background.withValues(
-                                      alpha: dark ? 0.62 : 0.64,
-                                    ),
-                                    colors.background.withValues(alpha: 0.78),
-                                  ],
-                                ),
-                              ),
-                            ),
+                            child: const SizedBox.expand(),
                           ),
                         ),
                     ],
                   ),
                 );
               },
+            ),
+            // Paint the scrim above all backdrop filters so the route blur
+            // cannot sample the sidebar's scrim across the boundary.
+            DecoratedBox(
+              key: const ValueKey('window-poster-scrim'),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    colors.background.withValues(alpha: dark ? 0.62 : 0.64),
+                    colors.background.withValues(alpha: 0.78),
+                  ],
+                ),
+              ),
             ),
           ],
         ),

@@ -136,6 +136,14 @@ void main() {
         routeRadius: const Radius.circular(12),
       );
       expect(find.byType(BackdropFilter), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byType(BackdropFilter),
+          matching: find.byType(DecoratedBox),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('window-poster-scrim')), findsOneWidget);
       final sidebar = _blurPath(tester, 'window-poster-sidebar-blur-mask', 48);
       final route = _blurPath(tester, 'window-poster-blur-mask', 20);
       final size = tester.getSize(find.byType(PosterWindowBackground));
