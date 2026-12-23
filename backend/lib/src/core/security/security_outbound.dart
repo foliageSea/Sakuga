@@ -137,7 +137,7 @@ final class OutboundPolicy {
       final addresses = await _lookup(target.host).timeout(_dnsTimeout);
       if (addresses.isEmpty ||
           addresses.length > 32 ||
-          addresses.any((ip) => !_allowedAddress(ip))) {
+          addresses.any((ip) => !_allowedAddress(ip, allowFakeIp: true))) {
         throw _outboundError;
       }
       return addresses.toList(growable: false);
@@ -146,7 +146,7 @@ final class OutboundPolicy {
     }
   }
 
-  bool _allowedAddress(InternetAddress address) {
+  bool _allowedAddress(InternetAddress address, {bool allowFakeIp = false}) {
     if (address.isLoopback) return _allowLoopback;
     final ip = address.rawAddress;
     if (address.type == InternetAddressType.IPv4) {
@@ -161,7 +161,12 @@ final class OutboundPolicy {
           !(a == 168 && b == 63 && c == 129 && d == 16) && // Azure host agent.
           !(a == 192 && b == 0 && (c == 0 || c == 2)) &&
           !(a == 192 && b == 88 && c == 99) &&
-          !(a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) &&
+          // Allow RFC 2544 (198.18.0.0/15) for DNS-resolved domains so TUN
+          // fake-ip proxies (Clash/Mihomo/sing-box) work, while still rejecting
+          // literal 198.18/15 URLs and TEST-NET-2 (198.51.100.0/24).
+          !(a == 198 &&
+              ((!allowFakeIp && (b == 18 || b == 19)) ||
+                  (b == 51 && c == 100))) &&
           !(a == 203 && b == 0 && c == 113);
     }
     if (address.type != InternetAddressType.IPv6 ||
