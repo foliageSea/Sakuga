@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
+import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/gateway_codec.dart';
 import 'package:shelf/shelf.dart';
@@ -229,6 +231,30 @@ class Gateway {
         );
         checkOwner();
         return _restResponse(200, {'fingerprint': fingerprint});
+      case ['servers', 'export'] when method == 'POST':
+        final includeCredentials = flag(
+          await _readRestJson(shelfRequest),
+          'includeCredentials',
+        );
+        if (includeCredentials == null) throw ApiError.invalid;
+        checkOwner();
+        return _restBytesResponse(
+          200,
+          _directory.exportConfig(includeCredentials: includeCredentials),
+        );
+      case ['servers', 'import'] when method == 'POST':
+        final bytes = await _readRestBytes(
+          shelfRequest,
+          maximum: serverConfigMaxBytes,
+        );
+        final result = await _directory.importConfig(
+          bytes,
+          checkOwner: checkOwner,
+        );
+        return _restResponse(200, {
+          'added': result.added,
+          'skipped': result.skipped,
+        });
       case ['servers', final id] when method == 'PATCH':
         final saved = await _directory.save(
           await _readRestJson(shelfRequest),
@@ -317,6 +343,7 @@ class Gateway {
           final body = await _readRestJson(shelfRequest);
           checkOwner();
           _directory.checkCurrent(server);
+          if (!server.configured) throw const ApiError(403, 'auth');
           return _restResponse(
             200,
             await _playback.create(server, owner, identifier(itemId), body),
@@ -330,6 +357,7 @@ class Gateway {
           await _playback.withItem(server, item, () async {
             checkOwner();
             _directory.checkCurrent(server);
+            if (!server.configured) throw const ApiError(403, 'auth');
             if (server.profile.type.supportsRemotePlayed) {
               await _directory
                   .browser(server)
@@ -369,6 +397,7 @@ class Gateway {
     _Query query,
     void Function() checkOwner,
   ) async {
+    if (!server.configured) throw const ApiError(403, 'auth');
     final client = _directory.browser(server).client;
     final user = server.userId;
     void fence() {

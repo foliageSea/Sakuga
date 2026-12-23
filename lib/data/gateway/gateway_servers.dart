@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/gateway_codec.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/settings/settings.dart';
 import '../media_server/media_models.dart';
+import '../media_server/server_config.dart';
 import '../media_server/server_profile.dart';
 import 'gateway_api.dart';
 import 'gateway_auth.dart';
@@ -273,6 +276,41 @@ class GatewayServerDirectory {
       query: {'revision': '${record.revision}'},
     );
     _records.remove(record.profile.id);
+  }
+
+  /// Normalizes existing gateway records before merge preview so API-key
+  /// servers match the same identity tuple as [ServerConfig] entries.
+  ServerConfigMerge previewImport(
+    List<ServerProfile> current,
+    List<ServerProfile> incoming,
+  ) {
+    final normalized = [
+      for (final server in current)
+        if (_records[server.id] case final record? when !record.accountMode)
+          server.copyWith(username: '', userId: '', accessToken: '')
+        else
+          server,
+    ];
+    return previewServerConfigMerge(normalized, incoming);
+  }
+
+  Future<Uint8List> exportConfig({required bool includeCredentials}) =>
+      api.requestBytes(
+        'POST',
+        ['servers', 'export'],
+        body: {'includeCredentials': includeCredentials},
+      );
+
+  Future<({int added, int skipped})> importConfig(Uint8List bytes) async {
+    final result = await api.request(
+      'POST',
+      ['servers', 'import'],
+      rawBody: bytes,
+    );
+    if (result case {'added': final int added, 'skipped': final int skipped}) {
+      return (added: added, skipped: skipped);
+    }
+    throw const GatewayFailure('invalidData');
   }
 }
 

@@ -7,6 +7,7 @@ import '../../data/gateway/gateway_api.dart';
 import '../../data/gateway/gateway_metadata.dart';
 import '../../data/gateway/gateway_servers.dart';
 import '../../data/media_server/media_models.dart';
+import '../../data/media_server/server_config.dart';
 import '../../data/media_server/server_profile.dart';
 import '../../data/media_server/server_repository.dart';
 import '../../shared/app_toast.dart';
@@ -16,9 +17,88 @@ import '../../shared/widgets.dart';
 import '../home/home_providers.dart';
 import '../metadata/metadata_providers.dart';
 import 'directory_library_widgets.dart';
+import 'server_config_dialogs.dart';
+import 'server_config_files.dart';
 import 'server_secret_field.dart';
 import 'server_tile.dart';
 import 'server_type_field.dart';
+
+Future<bool> _authorizeServerOrigin(
+  BuildContext context,
+  GatewayServerDirectory directory, {
+  required String baseUrl,
+  required MediaServerType type,
+  bool Function()? isActive,
+}) async {
+  final origin = await directory.authorize(baseUrl: baseUrl, type: type);
+  if (!context.mounted || (isActive != null && !isActive())) return false;
+  if (origin == null) return true;
+
+  final l = context.l10n;
+  final confirmed = await showFDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    builder: (context, style, animation) => FDialog(
+      animation: animation,
+      builder: (context, style) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          spacing: 12,
+          children: [
+            Text(
+              l.webAuthorizeOriginTitle,
+              style: context.theme.typography.body.lg.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(l.webAuthorizeOriginBody),
+            Text(
+              origin,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontFamily: 'monospace'),
+            ),
+            Wrap(
+              alignment: .end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FButton(
+                  key: const ValueKey('cancel-server-origin'),
+                  variant: .ghost,
+                  mainAxisSize: .min,
+                  builder: responsiveButtonContent,
+                  onPress: () => Navigator.of(context).pop(false),
+                  child: Text(l.cancel),
+                ),
+                FButton(
+                  key: const ValueKey('confirm-server-origin'),
+                  mainAxisSize: .min,
+                  builder: responsiveButtonContent,
+                  onPress: () => Navigator.of(context).pop(true),
+                  child: Text(l.webAuthorizeOriginAllow),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (confirmed != true ||
+      !context.mounted ||
+      (isActive != null && !isActive())) {
+    return false;
+  }
+  await directory.authorize(
+    baseUrl: baseUrl,
+    type: type,
+    confirmedOrigin: origin,
+  );
+  return true;
+}
 
 class ServersSection extends ConsumerStatefulWidget {
   const ServersSection({super.key});
@@ -46,6 +126,89 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
         }
         setState(() => _error = error);
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importConfig() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final bytes = await ref.read(serverConfigFilesProvider).pick();
+      if (!mounted || bytes == null) return;
+      final incoming = ServerConfig.decode(bytes);
+      final current = await ref.read(serversProvider.future);
+      if (!mounted) return;
+      final directory = ref.read(gatewayServerDirectoryProvider);
+      final preview = directory.previewImport(current, incoming);
+      final confirmed = await confirmServerConfigImport(context, preview);
+      if (!mounted || !confirmed) return;
+      final seenOrigins = <String>{};
+      for (final server in preview.added) {
+        final uri = Uri.parse(server.baseUrl);
+        final key = '${uri.scheme}://${uri.host}:${uri.port}';
+        if (!seenOrigins.add(key)) continue;
+        final authorized = await _authorizeServerOrigin(
+          context,
+          directory,
+          baseUrl: server.baseUrl,
+          type: server.type,
+        );
+        if (!mounted || !authorized) return;
+      }
+      final result = await directory.importConfig(bytes);
+      if (!mounted) return;
+      ref.invalidate(serversProvider);
+      notifyUser(
+        context,
+        context.l10n.serverImportDone(result.added, result.skipped),
+      );
+    } on FormatException {
+      if (mounted) notifyUser(context, context.l10n.serverImportInvalid);
+    } on GatewayFailure catch (error) {
+      if (!mounted) return;
+      final l = context.l10n;
+      notifyUser(
+        context,
+        switch (error.code) {
+          'forbidden' => l.webConnectionNotAllowed,
+          'rateLimited' => l.webSignInRateLimited,
+          'invalidData' => l.serverImportInvalid,
+          _ => l.serverImportError,
+        },
+      );
+    } catch (_) {
+      if (mounted) notifyUser(context, context.l10n.serverImportError);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportConfig() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final includeCredentials = await chooseServerConfigExport(context);
+      if (!mounted || includeCredentials == null) return;
+      final servers = await ref.read(serversProvider.future);
+      if (!mounted || servers.isEmpty) return;
+      final bytes = await ref
+          .read(gatewayServerDirectoryProvider)
+          .exportConfig(includeCredentials: includeCredentials);
+      if (!mounted) return;
+      final result = await ref.read(serverConfigFilesProvider).export(bytes);
+      if (mounted && result == ServerConfigExportResult.saved) {
+        notifyUser(context, context.l10n.serverExportSaved);
+      }
+    } catch (_) {
+      if (mounted) notifyUser(context, context.l10n.serverExportError);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -167,6 +330,47 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
                   onPress: _busy ? null : () => _editor(),
                   semanticsLabel: l.addServer,
                   child: const Icon(FLucideIcons.plus),
+                ),
+              ),
+              FPopoverMenu(
+                menuAnchor: .topRight,
+                childAnchor: .bottomRight,
+                menuBuilder: (context, controller, _) => [
+                  FItemGroup(
+                    children: [
+                      FItem(
+                        key: const ValueKey('import-servers'),
+                        title: Text(l.serverImport),
+                        prefix: const Icon(FLucideIcons.fileUp),
+                        enabled: !_busy && servers.hasValue,
+                        onPress: () {
+                          controller.hide();
+                          _importConfig();
+                        },
+                      ),
+                      FItem(
+                        key: const ValueKey('export-servers'),
+                        title: Text(l.serverExport),
+                        prefix: const Icon(FLucideIcons.fileDown),
+                        enabled:
+                            !_busy && (servers.value?.isNotEmpty ?? false),
+                        onPress: () {
+                          controller.hide();
+                          _exportConfig();
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+                builder: (context, controller, _) => FTooltip(
+                  tipBuilder: (_, _) => Text(l.serverConfigMenu),
+                  child: FButton.icon(
+                    key: const ValueKey('server-config-menu'),
+                    variant: .ghost,
+                    onPress: _busy ? null : controller.toggle,
+                    semanticsLabel: l.serverConfigMenu,
+                    child: const Icon(FLucideIcons.ellipsis),
+                  ),
                 ),
               ),
             ],
@@ -407,72 +611,13 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
     GatewayServerDirectory directory, {
     required String baseUrl,
     required MediaServerType type,
-  }) async {
-    final origin = await directory.authorize(baseUrl: baseUrl, type: type);
-    if (!mounted || !_editorIsCurrent) return false;
-    if (origin == null) return true;
-
-    final l = context.l10n;
-    final confirmed = await showFDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      builder: (context, style, animation) => FDialog(
-        animation: animation,
-        builder: (context, style) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: .min,
-            crossAxisAlignment: .stretch,
-            spacing: 12,
-            children: [
-              Text(
-                l.webAuthorizeOriginTitle,
-                style: context.theme.typography.body.lg.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(l.webAuthorizeOriginBody),
-              Text(
-                origin,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(fontFamily: 'monospace'),
-              ),
-              Wrap(
-                alignment: .end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FButton(
-                    key: const ValueKey('cancel-server-origin'),
-                    variant: .ghost,
-                    mainAxisSize: .min,
-                    builder: responsiveButtonContent,
-                    onPress: () => Navigator.of(context).pop(false),
-                    child: Text(l.cancel),
-                  ),
-                  FButton(
-                    key: const ValueKey('confirm-server-origin'),
-                    mainAxisSize: .min,
-                    builder: responsiveButtonContent,
-                    onPress: () => Navigator.of(context).pop(true),
-                    child: Text(l.webAuthorizeOriginAllow),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted || !_editorIsCurrent) return false;
-    await directory.authorize(
-      baseUrl: baseUrl,
-      type: type,
-      confirmedOrigin: origin,
-    );
-    return true;
-  }
+  }) => _authorizeServerOrigin(
+    context,
+    directory,
+    baseUrl: baseUrl,
+    type: type,
+    isActive: () => _editorIsCurrent,
+  );
 
   Future<void> _pickDirectories() async {
     if (_busy || !_type.supportsDirectoryBrowsing) return;

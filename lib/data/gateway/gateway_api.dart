@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -48,7 +49,48 @@ class GatewayApi {
     List<String> path, {
     Map<String, dynamic>? query,
     Map<String, Object?>? body,
+    Uint8List? rawBody,
   }) async {
+    final response = await _send(
+      method,
+      path,
+      query: query,
+      body: body,
+      rawBody: rawBody,
+    );
+    if (response.bodyBytes.isEmpty) return null;
+    try {
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      throw const GatewayFailure('invalidData');
+    }
+  }
+
+  Future<Uint8List> requestBytes(
+    String method,
+    List<String> path, {
+    Map<String, dynamic>? query,
+    Map<String, Object?>? body,
+    Uint8List? rawBody,
+  }) async {
+    final response = await _send(
+      method,
+      path,
+      query: query,
+      body: body,
+      rawBody: rawBody,
+    );
+    return response.bodyBytes;
+  }
+
+  Future<http.Response> _send(
+    String method,
+    List<String> path, {
+    Map<String, dynamic>? query,
+    Map<String, Object?>? body,
+    Uint8List? rawBody,
+  }) async {
+    assert(body == null || rawBody == null);
     final revision = _sessionRevision;
     final uri = origin.replace(
       pathSegments: ['', 'api', 'v1', ...path],
@@ -60,7 +102,10 @@ class GatewayApi {
           http.AbortableRequest(method, uri, abortTrigger: abort.future)
             ..followRedirects = false
             ..headers['Accept'] = 'application/json';
-      if (body != null) {
+      if (rawBody != null) {
+        request.headers['Content-Type'] = 'application/json; charset=utf-8';
+        request.bodyBytes = rawBody;
+      } else if (body != null) {
         request.headers['Content-Type'] = 'application/json; charset=utf-8';
         request.body = jsonEncode(body);
       }
@@ -74,16 +119,16 @@ class GatewayApi {
               throw const GatewayFailure('timeout');
             },
           );
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response;
+      }
       Object? decoded;
       if (response.bodyBytes.isNotEmpty) {
         try {
           decoded = jsonDecode(utf8.decode(response.bodyBytes));
         } on FormatException {
-          if (response.statusCode >= 200 && response.statusCode < 300) rethrow;
+          // Non-JSON error body; fall back to status code mapping below.
         }
-      }
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return decoded;
       }
       final code = decoded is Map<String, dynamic> ? decoded['error'] : null;
       if (response.statusCode == 401 &&

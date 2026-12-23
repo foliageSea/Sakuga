@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
@@ -12,6 +13,7 @@ import 'package:sakuga_media/data/jellyfin/jellyfin_auth.dart';
 import 'package:sakuga_media/data/jellyfin/jellyfin_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/media_server_client.dart';
+import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/media_server/server_probe.dart';
 import 'package:sakuga_media/data/metadata/metadata_store.dart';
@@ -45,6 +47,22 @@ class BoundServer {
   final String progressId;
   String get id => profile.id;
   String get authMode => profile.usesAccount ? 'account' : 'apiKey';
+  bool get configured => switch (profile.type) {
+    MediaServerType.webdav => true,
+    MediaServerType.openlist =>
+      profile.usesAccount
+          ? (profile.username.isEmpty || profile.accessToken.isNotEmpty) &&
+                userId.isNotEmpty
+          : profile.apiKey.isNotEmpty && userId.isNotEmpty,
+    MediaServerType.jellyfin =>
+      profile.usesAccount
+          ? profile.accessToken.isNotEmpty && userId.isNotEmpty
+          : profile.apiKey.isNotEmpty && userId.isNotEmpty,
+    MediaServerType.emby ||
+    MediaServerType.fnmovie ||
+    MediaServerType.ugreen =>
+      profile.accessToken.isNotEmpty && userId.isNotEmpty,
+  };
 
   JsonObject toPublicJson() => {
     'id': id,
@@ -53,7 +71,7 @@ class BoundServer {
     'baseUrl': profile.baseUrl,
     'username': profile.usesAccount ? profile.username : userDisplayName,
     'authMode': authMode,
-    'configured': true,
+    'configured': configured,
     'revision': revision,
     'userId': userId,
     if (profile.type == MediaServerType.ugreen)
@@ -423,6 +441,98 @@ class ServerDirectory {
     });
   }
 
+  Uint8List exportConfig({required bool includeCredentials}) =>
+      ServerConfig.encode(
+        [for (final server in _servers.values) server.profile],
+        includeCredentials: includeCredentials,
+      );
+
+  Future<({int added, int skipped})> importConfig(
+    Uint8List bytes, {
+    required void Function() checkOwner,
+  }) async {
+    final List<ServerProfile> incoming;
+    try {
+      incoming = ServerConfig.decode(bytes);
+    } on FormatException {
+      throw ApiError.invalid;
+    }
+    return _writes.run(() async {
+      checkOwner();
+      final preview = previewServerConfigMerge(
+        [for (final server in _servers.values) server.profile],
+        incoming,
+      );
+      if (preview.added.isEmpty) {
+        return (added: 0, skipped: preview.skipped.length);
+      }
+      if (_servers.length + preview.added.length > 128) {
+        throw const ApiError(429, 'rateLimited');
+      }
+      final prepared = <BoundServer>[];
+      for (final raw in preview.added) {
+        if (raw.directoryLibraries.length > _maxDirectoryLibraries) {
+          throw ApiError.invalid;
+        }
+        final baseUrl = _baseUrl(raw.baseUrl, raw.type);
+        _policy.requireAllowed(Uri.parse(baseUrl));
+        final id = newToken();
+        final deviceId = raw.deviceId.isNotEmpty ? raw.deviceId : newToken();
+        final String profileUserId;
+        final String boundUserId;
+        switch (raw.type) {
+          case MediaServerType.webdav:
+            profileUserId = 'webdav';
+            boundUserId = 'webdav';
+          case MediaServerType.openlist:
+            if (raw.usesAccount) {
+              profileUserId = raw.userId.isNotEmpty
+                  ? identifier(raw.userId)
+                  : (raw.username.isEmpty ? 'openlist' : '');
+              boundUserId = (raw.username.isEmpty || raw.accessToken.isNotEmpty)
+                  ? profileUserId
+                  : '';
+            } else {
+              profileUserId = '';
+              boundUserId = raw.apiKey.isNotEmpty ? 'openlist' : '';
+            }
+          case MediaServerType.fnmovie:
+            if (raw.accessToken.isNotEmpty) {
+              profileUserId = id;
+              boundUserId = id;
+            } else {
+              profileUserId = '';
+              boundUserId = '';
+            }
+          case MediaServerType.jellyfin:
+          case MediaServerType.emby:
+          case MediaServerType.ugreen:
+            if (raw.usesAccount) {
+              profileUserId = raw.userId.isNotEmpty
+                  ? identifier(raw.userId)
+                  : '';
+              boundUserId = raw.accessToken.isNotEmpty ? profileUserId : '';
+            } else {
+              profileUserId = '';
+              boundUserId = '';
+            }
+        }
+        final profile = raw.copyWith(
+          id: id,
+          baseUrl: baseUrl,
+          userId: profileUserId,
+          deviceId: deviceId,
+        );
+        prepared.add(BoundServer(profile, boundUserId, 1, newToken(), ''));
+      }
+      for (final bound in prepared) {
+        await _store.save('servers', bound.id, bound.toStorage());
+        _servers[bound.id] = bound;
+      }
+      return (added: prepared.length, skipped: preview.skipped.length);
+    });
+  }
+
   Future<void> remove(
     String id,
     int expected, {
@@ -528,6 +638,7 @@ class ServerDirectory {
         (account
             ? previous.username == username
             : (type == MediaServerType.openlist ||
+                  prior.userId.isEmpty ||
                   prior.userId == requestedUser));
     var profile = ServerProfile(
       id: prior?.id ?? newToken(),
