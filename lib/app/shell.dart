@@ -74,13 +74,15 @@ class AppShell extends ConsumerWidget {
     final overArtworkTheme = ref.watch(appThemesProvider).dark;
     final l = context.l10n;
     final showDownloads = isOfflineDownloadsSupported;
-    final activeDownloadCount =
-        showDownloads ? ref.watch(activeDownloadCountProvider) : 0;
+    final activeDownloadCount = showDownloads
+        ? ref.watch(activeDownloadCountProvider)
+        : 0;
     if (showDownloads) {
       // Keep offline progress sync alive while the shell is mounted.
       ref.watch(offlineProgressSyncProvider);
     }
-    final isOffline = showDownloads &&
+    final isOffline =
+        showDownloads &&
         ref.watch(downloadNetworkTypeProvider) == DownloadNetworkType.none;
     final labels = [
       l.home,
@@ -129,8 +131,8 @@ class AppShell extends ConsumerWidget {
                   tabs: [
                     for (var i = 0; i < labels.length; i++)
                       GlassTab(
-                        icon: i == downloadsBranchIndex &&
-                                activeDownloadCount > 0
+                        icon:
+                            i == downloadsBranchIndex && activeDownloadCount > 0
                             ? _TabBadgeIcon(
                                 icon: icons[i],
                                 count: activeDownloadCount,
@@ -150,9 +152,6 @@ class AppShell extends ConsumerWidget {
             alpha: dark ? 0.115 : 0.045,
           );
           final showTitleBar = window.available && !window.fullScreen;
-          final routeRadius = mobile || showTitleBar
-              ? Radius.zero
-              : theme.style.borderRadius.lg.topLeft;
           final macControlsInSidebar = showTitleBar && window.macOS && !mobile;
           final logoAtWindowTop = showTitleBar && !macControlsInSidebar;
           // The custom title bar remains on desktop below the mobile breakpoint.
@@ -198,6 +197,7 @@ class AppShell extends ConsumerWidget {
               context.go(backLocation!);
             }
           }
+
           FHeaderAction nestedBackButton() => FHeaderAction.back(
             key: const ValueKey('appbar-back'),
             semanticsLabel: l.back,
@@ -289,7 +289,7 @@ class AppShell extends ConsumerWidget {
                             ? (window.macOS
                                   ? 0
                                   : leading == detailHeading ||
-                                          backLocation != null
+                                        backLocation != null
                                   ? 8
                                   : pagePadding(context))
                             : 32,
@@ -380,7 +380,6 @@ class AppShell extends ConsumerWidget {
                   blurSigma: 20,
                   sidebarBlurSigma: 64,
                   sidebarWidth: sidebarWidth,
-                  routeRadius: routeRadius,
                 ),
                 SafeArea(
                   top: !window.available && !immersiveMobile && !mobileLibrary,
@@ -470,14 +469,19 @@ class AppShell extends ConsumerWidget {
                                             icon: compact
                                                 ? Expanded(
                                                     child: Center(
-                                                      child: i == downloadsBranchIndex &&
-                                                              activeDownloadCount > 0
+                                                      child:
+                                                          i ==
+                                                                  downloadsBranchIndex &&
+                                                              activeDownloadCount >
+                                                                  0
                                                           ? _TabBadgeIcon(
                                                               icon: icons[i],
-                                                              count: activeDownloadCount,
-                                                              color: colors.primary,
-                                                              foreground:
-                                                                  colors.primaryForeground,
+                                                              count:
+                                                                  activeDownloadCount,
+                                                              color: colors
+                                                                  .primary,
+                                                              foreground: colors
+                                                                  .primaryForeground,
                                                             )
                                                           : Icon(
                                                               icons[i],
@@ -492,8 +496,8 @@ class AppShell extends ConsumerWidget {
                                                     icon: icons[i],
                                                     count: activeDownloadCount,
                                                     color: colors.primary,
-                                                    foreground:
-                                                        colors.primaryForeground,
+                                                    foreground: colors
+                                                        .primaryForeground,
                                                   )
                                                 : Icon(icons[i]),
                                             label: compact
@@ -509,151 +513,138 @@ class AppShell extends ConsumerWidget {
                         ),
                       ),
                       Expanded(
-                        child: Container(
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.only(
-                              topLeft: routeRadius,
-                            ),
-                            border: mobile || showTitleBar
-                                ? null
-                                : Border(
-                                    top: BorderSide(
-                                      color: dividerColor,
-                                      width: theme.style.borderWidth,
-                                    ),
-                                    left: BorderSide(
-                                      color: dividerColor,
-                                      width: theme.style.borderWidth,
+                        child: ClipRect(
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: mobile
+                                ? const BoxDecoration()
+                                : BoxDecoration(
+                                    border: Border(
+                                      left: BorderSide(
+                                        color: dividerColor,
+                                        width: theme.style.borderWidth,
+                                      ),
                                     ),
                                   ),
-                          ),
-                          foregroundDecoration: !mobile && showTitleBar
-                              ? BoxDecoration(
-                                  border: Border(
-                                    left: BorderSide(
-                                      color: dividerColor,
-                                      width: theme.style.borderWidth,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  top: wideTitleBar != null && !immersiveDesktop
+                                      ? DesktopTitleBar.height
+                                      : 0,
+                                  child: FScaffold(
+                                    scaffoldStyle: .delta(
+                                      backgroundColor: const Color(0x00000000),
+                                      sidebarBackgroundColor: const Color(
+                                        0x00000000,
+                                      ),
                                     ),
-                                  ),
-                                )
-                              : null,
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                top: wideTitleBar != null && !immersiveDesktop
-                                    ? DesktopTitleBar.height
-                                    : 0,
-                                child: FScaffold(
-                                  scaffoldStyle: .delta(
-                                    backgroundColor: const Color(0x00000000),
-                                    sidebarBackgroundColor: const Color(
-                                      0x00000000,
-                                    ),
-                                  ),
-                                  childPad: false,
-                                  header:
-                                      backLocation != null &&
-                                          !overlayHeader &&
-                                          !immersiveDesktop
-                                      ? mobile && showTitleBar
-                                            ? pageHeader()
-                                            : FHeader.nested(
-                                                title: Text(
-                                                  labels[shell.currentIndex],
-                                                ),
-                                                titleAlignment:
-                                                    AlignmentDirectional
-                                                        .centerStart,
-                                                prefixes: [nestedBackButton()],
-                                              )
-                                      : mobile &&
+                                    childPad: false,
+                                    header:
+                                        backLocation != null &&
                                             !overlayHeader &&
-                                            !isLibraryRootRoute &&
-                                            !isDownloadsRootRoute
-                                      ? pageHeader()
-                                      : null,
-                                  child: _BottomNavigationOverlay(
-                                    bar: bottomNavigation,
-                                    child: _immersiveContent(
-                                      ref,
-                                      route: immersiveDesktop || overlayHeader
-                                          ? immersiveRoute
-                                          : null,
-                                      titleBarInset: titleBarInset,
-                                      keepImmersiveLayout: mobileLibrary,
-                                      header: overlayHeader
-                                          ? ImmersiveChrome(
-                                              route: immersiveRoute,
-                                              overArtworkTheme:
-                                                  overArtworkTheme,
-                                              // FHeader already applies the top safe area.
-                                              child:
-                                                  backLocation != null &&
-                                                      !showTitleBar
-                                                  ? FHeader.nested(
-                                                      title: Text(
-                                                        labels[shell
-                                                            .currentIndex],
-                                                      ),
-                                                      titleAlignment:
-                                                          AlignmentDirectional
-                                                              .centerStart,
-                                                      prefixes: [
-                                                        nestedBackButton(),
-                                                      ],
-                                                    )
-                                                  : pageHeader(),
-                                            )
-                                          : null,
-                                      child: LibraryHeaderScope(
-                                        mobileHeaderBuilder:
-                                            mobile && backLocation == null
-                                            ? (toolbar) => pageHeader(
-                                                libraryToolbar: toolbar,
-                                                library: isLibraryRootRoute,
+                                            !immersiveDesktop
+                                        ? mobile && showTitleBar
+                                              ? pageHeader()
+                                              : FHeader.nested(
+                                                  title: Text(
+                                                    labels[shell.currentIndex],
+                                                  ),
+                                                  titleAlignment:
+                                                      AlignmentDirectional
+                                                          .centerStart,
+                                                  prefixes: [
+                                                    nestedBackButton(),
+                                                  ],
+                                                )
+                                        : mobile &&
+                                              !overlayHeader &&
+                                              !isLibraryRootRoute &&
+                                              !isDownloadsRootRoute
+                                        ? pageHeader()
+                                        : null,
+                                    child: _BottomNavigationOverlay(
+                                      bar: bottomNavigation,
+                                      child: _immersiveContent(
+                                        ref,
+                                        route: immersiveDesktop || overlayHeader
+                                            ? immersiveRoute
+                                            : null,
+                                        titleBarInset: titleBarInset,
+                                        keepImmersiveLayout: mobileLibrary,
+                                        header: overlayHeader
+                                            ? ImmersiveChrome(
+                                                route: immersiveRoute,
+                                                overArtworkTheme:
+                                                    overArtworkTheme,
+                                                // FHeader already applies the top safe area.
+                                                child:
+                                                    backLocation != null &&
+                                                        !showTitleBar
+                                                    ? FHeader.nested(
+                                                        title: Text(
+                                                          labels[shell
+                                                              .currentIndex],
+                                                        ),
+                                                        titleAlignment:
+                                                            AlignmentDirectional
+                                                                .centerStart,
+                                                        prefixes: [
+                                                          nestedBackButton(),
+                                                        ],
+                                                      )
+                                                    : pageHeader(),
                                               )
                                             : null,
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            shell,
-                                            if (isOffline &&
-                                                downloadsBranchIndex >= 0 &&
-                                                shell.currentIndex !=
-                                                    downloadsBranchIndex)
-                                              Positioned(
-                                                top: overlayHeader ? 56 : 8,
-                                                left: 16,
-                                                right: 16,
-                                                child: _OfflineStatusBanner(
-                                                  onGoDownloads: () =>
-                                                      shell.goBranch(
-                                                        downloadsBranchIndex,
-                                                      ),
+                                        child: LibraryHeaderScope(
+                                          mobileHeaderBuilder:
+                                              mobile && backLocation == null
+                                              ? (toolbar) => pageHeader(
+                                                  libraryToolbar: toolbar,
+                                                  library: isLibraryRootRoute,
+                                                )
+                                              : null,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              shell,
+                                              if (isOffline &&
+                                                  downloadsBranchIndex >= 0 &&
+                                                  shell.currentIndex !=
+                                                      downloadsBranchIndex)
+                                                Positioned(
+                                                  top: overlayHeader ? 56 : 8,
+                                                  left: 16,
+                                                  right: 16,
+                                                  child: _OfflineStatusBanner(
+                                                    onGoDownloads: () =>
+                                                        shell.goBranch(
+                                                          downloadsBranchIndex,
+                                                        ),
+                                                  ),
                                                 ),
-                                              ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              if (wideTitleBar != null)
-                                Positioned(
-                                  top: 0,
-                                  left: 0,
-                                  right: 0,
-                                  child: immersiveDesktop
-                                      ? ImmersiveChrome(
-                                          route: immersiveRoute,
-                                          overArtworkTheme: overArtworkTheme,
-                                          child: wideTitleBar,
-                                        )
-                                      : wideTitleBar,
-                                ),
-                            ],
+                                if (wideTitleBar != null)
+                                  Positioned(
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    child: immersiveDesktop
+                                        ? ImmersiveChrome(
+                                            route: immersiveRoute,
+                                            overArtworkTheme: overArtworkTheme,
+                                            child: wideTitleBar,
+                                          )
+                                        : wideTitleBar,
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
