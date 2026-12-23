@@ -442,6 +442,7 @@ def gateway_env(state, port, key, password, web_root=None):
         SAKUGA_DATA_DIR=str(state / 'data'),
         SAKUGA_KEY_FILE=str(key),
         SAKUGA_PASSWORD_FILE=str(password),
+        SAKUGA_DEV_ALLOW_LOOPBACK='1',
     )
     if web_root is not None:
         env['SAKUGA_WEB_ROOT'] = str(web_root)

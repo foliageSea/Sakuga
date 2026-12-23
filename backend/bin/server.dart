@@ -51,9 +51,17 @@ Future<void> main(List<String> args) async {
         .map((origin) => origin.trim())
         .where((origin) => origin.isNotEmpty)
         .map(Uri.parse);
+    final allowLoopback =
+        (env['SAKUGA_DEV_ALLOW_LOOPBACK'] == '1' ||
+            env['SAKUGA_DEV_ALLOW_LOOPBACK'] == 'true') &&
+        (host == '127.0.0.1' || host == '::1' || host == 'localhost');
+    if (allowLoopback) {
+      _log.warning('Loopback upstream access enabled (dev mode).');
+    }
     final policy = OutboundPolicy(
       allowedOrigins: configuredOrigins,
       allowWebAuthorization: originsSetting.isEmpty,
+      allowLoopbackForTesting: allowLoopback,
     );
     stage = _StartupStage.webRoot;
     final web = webRoot == null ? null : await WebHost.open(webRoot);
