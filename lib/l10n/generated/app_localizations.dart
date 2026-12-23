@@ -3247,6 +3247,270 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Confirm'**
   String get directoryLibrariesConfirm;
+
+  /// No description provided for @castAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Cast'**
+  String get castAction;
+
+  /// No description provided for @castToDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Cast to device'**
+  String get castToDevice;
+
+  /// No description provided for @castSelectDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Select casting device'**
+  String get castSelectDevice;
+
+  /// No description provided for @castSelectDeviceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'DLNA renderers on the same local network'**
+  String get castSelectDeviceSubtitle;
+
+  /// No description provided for @castScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning local network…'**
+  String get castScanning;
+
+  /// No description provided for @castNoDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No DLNA devices found'**
+  String get castNoDevices;
+
+  /// No description provided for @castNoDevicesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure this device and your TV or player are on the same Wi-Fi network with DLNA enabled.'**
+  String get castNoDevicesHint;
+
+  /// No description provided for @castConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get castConnected;
+
+  /// No description provided for @castPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Casting'**
+  String get castPlaying;
+
+  /// No description provided for @castPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get castPaused;
+
+  /// No description provided for @castConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get castConnecting;
+
+  /// No description provided for @castStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get castStopped;
+
+  /// No description provided for @castDirectRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct · {server}'**
+  String castDirectRoute(String server);
+
+  /// No description provided for @castRelayRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'LAN relay · {ip}'**
+  String castRelayRoute(String ip);
+
+  /// No description provided for @castDirectBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get castDirectBadge;
+
+  /// No description provided for @castRelayBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay'**
+  String get castRelayBadge;
+
+  /// No description provided for @castProgressAutoSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto progress sync'**
+  String get castProgressAutoSync;
+
+  /// No description provided for @castSwitchToLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Play on this device'**
+  String get castSwitchToLocal;
+
+  /// No description provided for @castStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop casting'**
+  String get castStop;
+
+  /// No description provided for @castCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize remote'**
+  String get castCollapse;
+
+  /// No description provided for @castExpand.
+  ///
+  /// In en, this message translates to:
+  /// **'Open remote'**
+  String get castExpand;
+
+  /// No description provided for @castDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Cast connection info'**
+  String get castDiagnostics;
+
+  /// No description provided for @castDeviceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get castDeviceLabel;
+
+  /// No description provided for @castRouteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream route'**
+  String get castRouteLabel;
+
+  /// No description provided for @castMediaHostLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Media host'**
+  String get castMediaHostLabel;
+
+  /// No description provided for @castAudioTrackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio track'**
+  String get castAudioTrackTitle;
+
+  /// No description provided for @castAudioTrackSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching resumes casting from the current position'**
+  String get castAudioTrackSubtitle;
+
+  /// No description provided for @castAudioTrackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Jellyfin / Emby can switch server audio tracks; direct file streams follow your TV\'s audio track selection.'**
+  String get castAudioTrackHint;
+
+  /// No description provided for @castAudioDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get castAudioDefault;
+
+  /// No description provided for @castSubtitleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles'**
+  String get castSubtitleTitle;
+
+  /// No description provided for @castSubtitleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends external subtitle metadata to the DLNA renderer'**
+  String get castSubtitleSubtitle;
+
+  /// No description provided for @castSubtitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'External SRT subtitles have the best TV compatibility; ASS styling depends on the receiving player.'**
+  String get castSubtitleHint;
+
+  /// No description provided for @castSubtitleOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get castSubtitleOff;
+
+  /// No description provided for @castSubtitleNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No external subtitles available'**
+  String get castSubtitleNone;
+
+  /// No description provided for @castAutoPlayNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play next episode'**
+  String get castAutoPlayNext;
+
+  /// No description provided for @castFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to cast to {device}'**
+  String castFailed(String device);
+
+  /// No description provided for @castPreviousEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous episode'**
+  String get castPreviousEpisode;
+
+  /// No description provided for @castNextEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Next episode'**
+  String get castNextEpisode;
+
+  /// No description provided for @castSeekBack15.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewind 15s'**
+  String get castSeekBack15;
+
+  /// No description provided for @castSeekForward15.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 15s'**
+  String get castSeekForward15;
+
+  /// No description provided for @castMute.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get castMute;
+
+  /// No description provided for @castUnmute.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get castUnmute;
+
+  /// No description provided for @castVolumeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote volume control is not supported by this device'**
+  String get castVolumeUnsupported;
+
+  /// No description provided for @castSwitchedDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Casting to {device}'**
+  String castSwitchedDevice(String device);
 }
 
 class _AppLocalizationsDelegate

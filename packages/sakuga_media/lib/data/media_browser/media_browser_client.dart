@@ -293,8 +293,10 @@ abstract class MediaBrowserClient implements MediaServerClient {
     final selectableSource = browserPlayback
         ? _browserSourceId(mediaSourceId)
         : null;
-    final audioTracks = selectableSource == null
-        ? const <PlaybackAudioTrack>[]
+    final audioTracks = browserPlayback
+        ? (selectableSource == null
+            ? const <PlaybackAudioTrack>[]
+            : _browserAudioTracks(source))
         : _browserAudioTracks(source);
     final transcodingUrl = _transcodingUrl(source);
     final requiredHeaders = source['RequiredHttpHeaders'];
@@ -1127,7 +1129,15 @@ abstract class MediaBrowserClient implements MediaServerClient {
     PlayMethod method,
     String? hls,
   ) {
-    if (!browserPlayback) return null;
+    if (!browserPlayback) {
+      if (tracks.isEmpty) return null;
+      final defaultIndex = _streamIndex(source['DefaultAudioStreamIndex']);
+      if (defaultIndex != null &&
+          tracks.any((track) => track.index == defaultIndex)) {
+        return defaultIndex;
+      }
+      return tracks.first.index;
+    }
     final requested = _requestedAudio;
     final int? confirmed;
     if (method == PlayMethod.transcode && hls != null) {

@@ -1658,4 +1658,145 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get directoryLibrariesConfirm => '确定';
+
+  @override
+  String get castAction => '投屏';
+
+  @override
+  String get castToDevice => '投屏到设备';
+
+  @override
+  String get castSelectDevice => '选择投屏设备';
+
+  @override
+  String get castSelectDeviceSubtitle => '同一局域网下的 DLNA 接收端';
+
+  @override
+  String get castScanning => '正在扫描局域网设备…';
+
+  @override
+  String get castNoDevices => '未发现 DLNA 投屏设备';
+
+  @override
+  String get castNoDevicesHint => '请确保当前设备与电视或播放器处于同一局域网，并已开启 DLNA 投屏接收。';
+
+  @override
+  String get castConnected => '已连接';
+
+  @override
+  String get castPlaying => '正在投屏播放';
+
+  @override
+  String get castPaused => '已暂停';
+
+  @override
+  String get castConnecting => '正在连接投屏…';
+
+  @override
+  String get castStopped => '已停止';
+
+  @override
+  String castDirectRoute(String server) {
+    return '直连 · $server';
+  }
+
+  @override
+  String castRelayRoute(String ip) {
+    return '局域网中继 · $ip';
+  }
+
+  @override
+  String get castDirectBadge => '直连';
+
+  @override
+  String get castRelayBadge => '中继';
+
+  @override
+  String get castProgressAutoSync => '进度自动同步';
+
+  @override
+  String get castSwitchToLocal => '切回本机播放';
+
+  @override
+  String get castStop => '结束投屏';
+
+  @override
+  String get castCollapse => '收起遥控器';
+
+  @override
+  String get castExpand => '展开遥控器';
+
+  @override
+  String get castDiagnostics => '投屏连接信息';
+
+  @override
+  String get castDeviceLabel => '目标设备';
+
+  @override
+  String get castRouteLabel => '传输链路';
+
+  @override
+  String get castMediaHostLabel => '流地址主机';
+
+  @override
+  String get castAudioTrackTitle => '音轨选择';
+
+  @override
+  String get castAudioTrackSubtitle => '切换后将从当前进度重新推送播放';
+
+  @override
+  String get castAudioTrackHint =>
+      'Jellyfin / Emby 支持按所选音轨重推；原画直传时可在电视端切换内封音轨。';
+
+  @override
+  String get castAudioDefault => '默认音轨';
+
+  @override
+  String get castSubtitleTitle => '字幕选择';
+
+  @override
+  String get castSubtitleSubtitle => '随 DLNA 元数据推送外挂字幕地址';
+
+  @override
+  String get castSubtitleHint => '优先推荐 SRT 外挂字幕（电视兼容性最高）；ASS 特效取决于接收端能力。';
+
+  @override
+  String get castSubtitleOff => '关闭字幕';
+
+  @override
+  String get castSubtitleNone => '当前片源无可用外挂字幕';
+
+  @override
+  String get castAutoPlayNext => '播完自动连播下一集';
+
+  @override
+  String castFailed(String device) {
+    return '投屏到 $device 失败';
+  }
+
+  @override
+  String get castPreviousEpisode => '上一集';
+
+  @override
+  String get castNextEpisode => '下一集';
+
+  @override
+  String get castSeekBack15 => '快退 15 秒';
+
+  @override
+  String get castSeekForward15 => '快进 15 秒';
+
+  @override
+  String get castMute => '静音';
+
+  @override
+  String get castUnmute => '取消静音';
+
+  @override
+  String get castVolumeUnsupported => '该设备不支持远程调节音量';
+
+  @override
+  String castSwitchedDevice(String device) {
+    return '已切换投屏至 $device';
+  }
 }

@@ -1,0 +1,1250 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/dlna/dlna_models.dart';
+
+import '../../data/media_server/media_models.dart';
+import '../../data/media_server/media_server_client.dart';
+import '../../data/media_server/playback_models.dart';
+import '../../data/media_server/server_profile.dart';
+import '../detail/detail_providers.dart';
+import '../downloads/download_manager.dart';
+import '../downloads/download_models.dart';
+import '../downloads/download_platform.dart';
+import '../home/home_providers.dart';
+import '../library/library_providers.dart';
+import '../player/playback_progress_repository.dart';
+import 'cast_platform.dart';
+import 'lan_cast_proxy_stub.dart' show LanCastRouteMode;
+import 'lan_cast_proxy_stub.dart'
+    if (dart.library.io) 'lan_cast_proxy.dart'
+    as lan_cast;
+
+export 'lan_cast_proxy_stub.dart'
+    show DlnaTransportGateway, LanCastMediaTarget, LanCastRouteMode;
+
+/// Snapshot of an active DLNA casting session.
+class CastSessionState {
+  const CastSessionState({
+    required this.device,
+    required this.item,
+    required this.serverId,
+    required this.serverName,
+    required this.serverType,
+    required this.routeMode,
+    required this.transportState,
+    required this.position,
+    required this.duration,
+    required this.volume,
+    required this.muted,
+    required this.volumeSupported,
+    this.seriesId,
+    this.episodes = const [],
+    this.audioTracks = const [],
+    this.defaultAudioIndex,
+    this.selectedAudioIndex,
+    this.subtitles = const [],
+    this.selectedSubtitleIndex,
+    this.localRelayIp,
+    this.mediaHost,
+    this.posterUrl,
+    this.posterHeaders = const {},
+    this.isOffline = false,
+    this.busy = false,
+    this.error,
+  });
+
+  final DlnaDevice device;
+  final MediaItem item;
+  final String serverId;
+  final String serverName;
+  final MediaServerType serverType;
+  final String? seriesId;
+  final List<MediaItem> episodes;
+  final List<PlaybackAudioTrack> audioTracks;
+  final int? defaultAudioIndex;
+  final int? selectedAudioIndex;
+  final List<SubtitleSource> subtitles;
+
+  /// Index into [subtitles] (`0..subtitles.length-1`), or `null` when off.
+  final int? selectedSubtitleIndex;
+  final LanCastRouteMode routeMode;
+  final String? localRelayIp;
+  final String? mediaHost;
+  final DlnaTransportState transportState;
+  final Duration position;
+  final Duration duration;
+  final int volume;
+  final bool muted;
+  final bool volumeSupported;
+  final String? posterUrl;
+  final Map<String, String> posterHeaders;
+  final bool isOffline;
+  final bool busy;
+  final String? error;
+
+  bool get isPlaying =>
+      transportState == DlnaTransportState.playing ||
+      transportState == DlnaTransportState.transitioning;
+
+  double get progress {
+    final total = duration.inMilliseconds;
+    if (total <= 0) return 0;
+    return (position.inMilliseconds / total).clamp(0.0, 1.0);
+  }
+
+  int get currentEpisodeIndex =>
+      episodes.indexWhere((ep) => ep.id == item.id);
+
+  bool get hasPreviousEpisode => currentEpisodeIndex > 0;
+
+  bool get hasNextEpisode =>
+      currentEpisodeIndex >= 0 && currentEpisodeIndex + 1 < episodes.length;
+
+  PlaybackAudioTrack? get activeAudioTrack {
+    if (audioTracks.isEmpty) return null;
+    if (selectedAudioIndex != null) {
+      for (final track in audioTracks) {
+        if (track.index == selectedAudioIndex) return track;
+      }
+    }
+    return audioTracks.first;
+  }
+
+  SubtitleSource? get activeSubtitle {
+    final idx = selectedSubtitleIndex;
+    if (idx == null || idx < 0 || idx >= subtitles.length) return null;
+    return subtitles[idx];
+  }
+
+  CastSessionState copyWith({
+    DlnaDevice? device,
+    MediaItem? item,
+    String? serverId,
+    String? serverName,
+    MediaServerType? serverType,
+    Object? seriesId = _sentinel,
+    List<MediaItem>? episodes,
+    List<PlaybackAudioTrack>? audioTracks,
+    Object? defaultAudioIndex = _sentinel,
+    Object? selectedAudioIndex = _sentinel,
+    List<SubtitleSource>? subtitles,
+    Object? selectedSubtitleIndex = _sentinel,
+    LanCastRouteMode? routeMode,
+    Object? localRelayIp = _sentinel,
+    Object? mediaHost = _sentinel,
+    DlnaTransportState? transportState,
+    Duration? position,
+    Duration? duration,
+    int? volume,
+    bool? muted,
+    bool? volumeSupported,
+    Object? posterUrl = _sentinel,
+    Map<String, String>? posterHeaders,
+    bool? isOffline,
+    bool? busy,
+    Object? error = _sentinel,
+  }) => CastSessionState(
+    device: device ?? this.device,
+    item: item ?? this.item,
+    serverId: serverId ?? this.serverId,
+    serverName: serverName ?? this.serverName,
+    serverType: serverType ?? this.serverType,
+    seriesId: identical(seriesId, _sentinel)
+        ? this.seriesId
+        : seriesId as String?,
+    episodes: episodes ?? this.episodes,
+    audioTracks: audioTracks ?? this.audioTracks,
+    defaultAudioIndex: identical(defaultAudioIndex, _sentinel)
+        ? this.defaultAudioIndex
+        : defaultAudioIndex as int?,
+    selectedAudioIndex: identical(selectedAudioIndex, _sentinel)
+        ? this.selectedAudioIndex
+        : selectedAudioIndex as int?,
+    subtitles: subtitles ?? this.subtitles,
+    selectedSubtitleIndex: identical(selectedSubtitleIndex, _sentinel)
+        ? this.selectedSubtitleIndex
+        : selectedSubtitleIndex as int?,
+    routeMode: routeMode ?? this.routeMode,
+    localRelayIp: identical(localRelayIp, _sentinel)
+        ? this.localRelayIp
+        : localRelayIp as String?,
+    mediaHost: identical(mediaHost, _sentinel)
+        ? this.mediaHost
+        : mediaHost as String?,
+    transportState: transportState ?? this.transportState,
+    position: position ?? this.position,
+    duration: duration ?? this.duration,
+    volume: volume ?? this.volume,
+    muted: muted ?? this.muted,
+    volumeSupported: volumeSupported ?? this.volumeSupported,
+    posterUrl: identical(posterUrl, _sentinel)
+        ? this.posterUrl
+        : posterUrl as String?,
+    posterHeaders: posterHeaders ?? this.posterHeaders,
+    isOffline: isOffline ?? this.isOffline,
+    busy: busy ?? this.busy,
+    error: identical(error, _sentinel) ? this.error : error as String?,
+  );
+}
+
+class CastState {
+  const CastState({
+    this.devices = const [],
+    this.scanning = false,
+    this.scanError,
+    this.session,
+  });
+
+  final List<DlnaDevice> devices;
+  final bool scanning;
+  final String? scanError;
+  final CastSessionState? session;
+
+  bool get isCasting => session != null;
+
+  CastState copyWith({
+    List<DlnaDevice>? devices,
+    bool? scanning,
+    Object? scanError = _sentinel,
+    Object? session = _sentinel,
+  }) => CastState(
+    devices: devices ?? this.devices,
+    scanning: scanning ?? this.scanning,
+    scanError: identical(scanError, _sentinel)
+        ? this.scanError
+        : scanError as String?,
+    session: identical(session, _sentinel)
+        ? this.session
+        : session as CastSessionState?,
+  );
+}
+
+const Object _sentinel = Object();
+
+/// Injectable discovery function for tests.
+final dlnaDiscoveryProvider = Provider<
+  Future<List<DlnaDevice>> Function({
+    Duration timeout,
+    void Function(DlnaDevice device)? onDeviceFound,
+  })
+>((ref) => lan_cast.discoverDlnaDevices);
+
+/// Injectable UPnP SOAP transport gateway for tests.
+final dlnaTransportGatewayProvider = Provider<lan_cast.DlnaTransportGateway>((
+  ref,
+) {
+  final gateway = lan_cast.createDlnaTransportGateway();
+  ref.onDispose(gateway.close);
+  return gateway;
+});
+
+/// Injectable platform bridge (Android MulticastLock + foreground service).
+final castPlatformBridgeProvider = Provider<CastPlatformBridge>((ref) {
+  final bridge = createDefaultCastPlatformBridge();
+  ref.onDispose(bridge.dispose);
+  return bridge;
+});
+
+/// Injectable LAN target resolver for tests.
+final lanCastResolverProvider = Provider<
+  Future<lan_cast.LanCastMediaTarget> Function({
+    required String targetDeviceHost,
+    required String sourceUrl,
+    required Map<String, String> headers,
+    required String filenameHint,
+    String? localFilePath,
+    String? subtitleUrl,
+    String? subtitleLocalPath,
+  })
+>((ref) => lan_cast.resolveLanCastTarget);
+
+final castControllerProvider = NotifierProvider<CastController, CastState>(
+  CastController.new,
+);
+
+/// Builds a Jellyfin/Emby stream URL overridden with a specific
+/// `AudioStreamIndex` when the user chooses a non-default audio track during
+/// DLNA casting.
+Uri applyJellyfinEmbyAudioTrack(
+  Uri baseUri, {
+  required int? selectedAudioIndex,
+  required int? defaultAudioIndex,
+}) {
+  if (selectedAudioIndex == null || selectedAudioIndex == defaultAudioIndex) {
+    return baseUri;
+  }
+  if (!baseUri.path.contains('/Videos/') || !baseUri.path.endsWith('/stream')) {
+    return baseUri;
+  }
+  final query = Map<String, String>.from(baseUri.queryParameters);
+  query['static'] = 'false';
+  query['VideoCodec'] = 'copy';
+  query['AudioCodec'] = 'aac';
+  query['AudioStreamIndex'] = '$selectedAudioIndex';
+  return baseUri.replace(queryParameters: query);
+}
+
+class _ActiveCastResources {
+  _ActiveCastResources({
+    required this.userId,
+    required this.serverId,
+    required this.itemId,
+    this.seriesId,
+    this.client,
+    this.playbackSource,
+    this.offlineRecord,
+    this.localMediaPath,
+    this.localSubtitlePaths = const {},
+  });
+
+  final String userId;
+  final String serverId;
+  final String itemId;
+  final String? seriesId;
+  final MediaServerClient? client;
+  final PlaybackSource? playbackSource;
+  final DownloadRecord? offlineRecord;
+  final String? localMediaPath;
+  final Map<int, String> localSubtitlePaths;
+  lan_cast.LanCastMediaTarget? lanTarget;
+}
+
+class CastController extends Notifier<CastState> {
+  static const _pollInterval = Duration(milliseconds: 1500);
+  static const _progressSyncInterval = Duration(seconds: 15);
+
+  Timer? _pollTimer;
+  StreamSubscription<CastNotificationAction>? _notificationSub;
+  _ActiveCastResources? _resources;
+  DateTime _lastProgressSyncAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _pollingInFlight = false;
+  bool _hasObservedPlaying = false;
+  int _generation = 0;
+
+  @override
+  CastState build() {
+    final bridge = ref.read(castPlatformBridgeProvider);
+    _notificationSub = bridge.notificationActions.listen((action) {
+      switch (action) {
+        case CastNotificationAction.togglePlay:
+          unawaited(togglePlayPause());
+        case CastNotificationAction.stop:
+          unawaited(stopCast());
+      }
+    });
+    ref.onDispose(() {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      unawaited(_notificationSub?.cancel());
+      final res = _resources;
+      _resources = null;
+      if (res?.lanTarget?.close != null) {
+        unawaited(res!.lanTarget!.close!().catchError((_) {}));
+      }
+      if (res?.client != null && res?.playbackSource != null) {
+        unawaited(
+          res!.client!
+              .stopTranscoding(res.playbackSource!.session)
+              .catchError((_) {}),
+        );
+      }
+      unawaited(bridge.stopForegroundNotification().catchError((_) {}));
+    });
+    return const CastState();
+  }
+
+  /// Scans the LAN for DLNA MediaRenderer devices via SSDP.
+  Future<void> scanDevices({
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
+    if (!isDlnaCastSupported) return;
+    if (state.scanning) return;
+    state = state.copyWith(scanning: true, scanError: null);
+
+    final bridge = ref.read(castPlatformBridgeProvider);
+    await bridge.acquireMulticastLock();
+    final found = <String, DlnaDevice>{
+      if (state.session != null) state.session!.device.udn: state.session!.device,
+    };
+
+    try {
+      final discover = ref.read(dlnaDiscoveryProvider);
+      final devices = await discover(
+        timeout: timeout,
+        onDeviceFound: (device) {
+          if (!ref.mounted) return;
+          found[device.udn] = device;
+          final list = found.values.toList()
+            ..sort(
+              (a, b) => a.friendlyName.toLowerCase().compareTo(
+                b.friendlyName.toLowerCase(),
+              ),
+            );
+          state = state.copyWith(devices: list);
+        },
+      );
+      if (!ref.mounted) return;
+      for (final d in devices) {
+        found[d.udn] = d;
+      }
+      final merged = found.values.toList()
+        ..sort(
+          (a, b) => a.friendlyName.toLowerCase().compareTo(
+            b.friendlyName.toLowerCase(),
+          ),
+        );
+      state = state.copyWith(devices: merged, scanning: false, scanError: null);
+    } catch (error) {
+      if (!ref.mounted) return;
+      state = state.copyWith(scanning: false, scanError: error.toString());
+    } finally {
+      await bridge.releaseMulticastLock();
+    }
+  }
+
+  /// Starts casting [itemId] to [device], optionally resuming from [startPosition].
+  Future<bool> startCast({
+    required DlnaDevice device,
+    required String itemId,
+    Duration? startPosition,
+    List<MediaItem>? episodesHint,
+    int? preferredAudioIndex,
+    int? preferredSubtitleIndex,
+  }) async {
+    if (!isDlnaCastSupported) return false;
+    final gen = ++_generation;
+
+    // Tear down any previous cast session cleanly before starting a new one.
+    if (state.session != null) {
+      await _persistProgress(finalStop: true);
+      await _cleanupResources(stopRemote: true);
+    }
+
+    if (!ref.mounted || gen != _generation) return false;
+
+    try {
+      final resolved = await _resolveItemAndSource(
+        itemId: itemId,
+        startPosition: startPosition,
+        episodesHint: episodesHint,
+      );
+      if (!ref.mounted || gen != _generation) {
+        await _closePlaybackSession(resolved.client, resolved.playbackSource);
+        return false;
+      }
+
+      final audioTracks = resolved.playbackSource?.audioTracks ?? const [];
+      final defaultAudioIndex = resolved.playbackSource?.activeAudioStreamIndex ??
+          (audioTracks.isEmpty ? null : audioTracks.first.index);
+      final selectedAudioIndex =
+          preferredAudioIndex != null &&
+              audioTracks.any((t) => t.index == preferredAudioIndex)
+          ? preferredAudioIndex
+          : defaultAudioIndex;
+
+      final subtitles = resolved.subtitles;
+      final selectedSubIdx =
+          preferredSubtitleIndex != null &&
+              preferredSubtitleIndex >= 0 &&
+              preferredSubtitleIndex < subtitles.length
+          ? preferredSubtitleIndex
+          : _pickDefaultSubtitleIndex(subtitles);
+
+      final initialPos = resolved.startPosition;
+      final initialDuration = resolved.item.runtime ?? Duration.zero;
+      final poster =
+          resolved.item.poster ??
+          resolved.item.seriesPoster ??
+          resolved.item.backdrop;
+
+      state = state.copyWith(
+        session: CastSessionState(
+          device: device,
+          item: resolved.item,
+          serverId: resolved.serverId,
+          serverName: resolved.serverName,
+          serverType: resolved.serverType,
+          seriesId: resolved.seriesId,
+          episodes: resolved.episodes,
+          audioTracks: audioTracks,
+          defaultAudioIndex: defaultAudioIndex,
+          selectedAudioIndex: selectedAudioIndex,
+          subtitles: subtitles,
+          selectedSubtitleIndex: selectedSubIdx,
+          routeMode: LanCastRouteMode.direct,
+          transportState: DlnaTransportState.transitioning,
+          position: initialPos,
+          duration: initialDuration,
+          volume: 50,
+          muted: false,
+          volumeSupported: device.supportsVolume,
+          posterUrl: poster?.url(width: 600),
+          posterHeaders: poster?.headers ?? const {},
+          isOffline: resolved.isOffline,
+          busy: true,
+        ),
+      );
+
+      _resources = _ActiveCastResources(
+        userId: resolved.userId,
+        serverId: resolved.serverId,
+        itemId: itemId,
+        seriesId: resolved.seriesId,
+        client: resolved.client,
+        playbackSource: resolved.playbackSource,
+        offlineRecord: resolved.offlineRecord,
+        localMediaPath: resolved.localMediaPath,
+        localSubtitlePaths: resolved.localSubtitlePaths,
+      );
+
+      await _pushCurrentToDevice(
+        device: device,
+        seekTo: initialPos,
+        generation: gen,
+      );
+      if (!ref.mounted || gen != _generation) return false;
+
+      // Read initial device volume/mute best-effort.
+      await _syncInitialVolume(device, gen);
+      if (!ref.mounted || gen != _generation) return false;
+
+      // Report playback start to upstream server (Jellyfin/Emby/FnMovie).
+      if (resolved.client != null && resolved.playbackSource != null) {
+        unawaited(
+          resolved.client!
+              .reportPlaybackStarted(
+                resolved.playbackSource!.session,
+                position: initialPos,
+                isPaused: false,
+              )
+              .catchError((_) {}),
+        );
+      }
+
+      _hasObservedPlaying = false;
+      _lastProgressSyncAt = DateTime.now();
+      _startPolling();
+      await _updateNotification();
+      return true;
+    } catch (error) {
+      if (!ref.mounted || gen != _generation) return false;
+      await _cleanupResources(stopRemote: false);
+      state = state.copyWith(session: null, scanError: error.toString());
+      return false;
+    }
+  }
+
+  /// Switches the active cast session to another DLNA device at current position.
+  Future<void> switchDevice(DlnaDevice newDevice) async {
+    final current = state.session;
+    if (current == null || current.device.udn == newDevice.udn) return;
+    await startCast(
+      device: newDevice,
+      itemId: current.item.id,
+      startPosition: current.position,
+      episodesHint: current.episodes,
+      preferredAudioIndex: current.selectedAudioIndex,
+      preferredSubtitleIndex: current.selectedSubtitleIndex,
+    );
+  }
+
+  Future<void> togglePlayPause() async {
+    final current = state.session;
+    if (current == null) return;
+    if (current.isPlaying) {
+      await pause();
+    } else {
+      await play();
+    }
+  }
+
+  Future<void> play() async {
+    final current = state.session;
+    if (current == null) return;
+    final gateway = ref.read(dlnaTransportGatewayProvider);
+    state = state.copyWith(
+      session: current.copyWith(
+        transportState: DlnaTransportState.playing,
+        error: null,
+      ),
+    );
+    try {
+      await gateway.play(current.device);
+      await _updateNotification();
+    } catch (error) {
+      _setSessionError(error.toString());
+    }
+  }
+
+  Future<void> pause() async {
+    final current = state.session;
+    if (current == null) return;
+    final gateway = ref.read(dlnaTransportGatewayProvider);
+    state = state.copyWith(
+      session: current.copyWith(
+        transportState: DlnaTransportState.paused,
+        error: null,
+      ),
+    );
+    try {
+      await gateway.pause(current.device);
+      await _persistProgress(finalStop: false);
+      await _updateNotification();
+    } catch (error) {
+      _setSessionError(error.toString());
+    }
+  }
+
+  Future<void> seek(Duration position) async {
+    final current = state.session;
+    if (current == null) return;
+    final clamped = position < Duration.zero
+        ? Duration.zero
+        : (current.duration > Duration.zero && position > current.duration)
+        ? current.duration
+        : position;
+    state = state.copyWith(
+      session: current.copyWith(position: clamped, error: null),
+    );
+    try {
+      await ref.read(dlnaTransportGatewayProvider).seek(current.device, clamped);
+    } catch (error) {
+      _setSessionError(error.toString());
+    }
+  }
+
+  Future<void> seekBy(Duration delta) async {
+    final current = state.session;
+    if (current == null) return;
+    await seek(current.position + delta);
+  }
+
+  Future<void> setVolume(int volume) async {
+    final current = state.session;
+    if (current == null || !current.volumeSupported) return;
+    final clamped = volume.clamp(0, 100);
+    state = state.copyWith(
+      session: current.copyWith(
+        volume: clamped,
+        muted: clamped > 0 ? false : current.muted,
+        error: null,
+      ),
+    );
+    try {
+      final gateway = ref.read(dlnaTransportGatewayProvider);
+      if (current.muted && clamped > 0) {
+        await gateway.setMute(current.device, false);
+      }
+      await gateway.setVolume(current.device, clamped);
+    } catch (error) {
+      _setSessionError(error.toString());
+    }
+  }
+
+  Future<void> toggleMute() async {
+    final current = state.session;
+    if (current == null || !current.volumeSupported) return;
+    final nextMuted = !current.muted;
+    state = state.copyWith(
+      session: current.copyWith(muted: nextMuted, error: null),
+    );
+    try {
+      await ref
+          .read(dlnaTransportGatewayProvider)
+          .setMute(current.device, nextMuted);
+    } catch (error) {
+      _setSessionError(error.toString());
+    }
+  }
+
+  Future<void> selectEpisode(MediaItem episode) async {
+    final current = state.session;
+    if (current == null) return;
+    await startCast(
+      device: current.device,
+      itemId: episode.id,
+      startPosition: Duration.zero,
+      episodesHint: current.episodes,
+    );
+  }
+
+  Future<void> nextEpisode() async {
+    final current = state.session;
+    if (current == null || !current.hasNextEpisode) return;
+    await selectEpisode(current.episodes[current.currentEpisodeIndex + 1]);
+  }
+
+  Future<void> previousEpisode() async {
+    final current = state.session;
+    if (current == null || !current.hasPreviousEpisode) return;
+    await selectEpisode(current.episodes[current.currentEpisodeIndex - 1]);
+  }
+
+  /// Switches audio track and re-pushes the stream from the current position.
+  Future<void> selectAudioTrack(int streamIndex) async {
+    final current = state.session;
+    if (current == null || current.selectedAudioIndex == streamIndex) return;
+    final gen = _generation;
+    state = state.copyWith(
+      session: current.copyWith(
+        selectedAudioIndex: streamIndex,
+        busy: true,
+        error: null,
+      ),
+    );
+    try {
+      await _pushCurrentToDevice(
+        device: current.device,
+        seekTo: current.position,
+        generation: gen,
+      );
+    } catch (error) {
+      _setSessionError(error.toString());
+    }
+  }
+
+  /// Switches external subtitle (`null` disables subtitles) and re-pushes
+  /// DIDL-Lite metadata from the current position.
+  Future<void> selectSubtitle(int? subtitleIndex) async {
+    final current = state.session;
+    if (current == null || current.selectedSubtitleIndex == subtitleIndex) {
+      return;
+    }
+    final gen = _generation;
+    state = state.copyWith(
+      session: current.copyWith(
+        selectedSubtitleIndex: subtitleIndex,
+        busy: true,
+        error: null,
+      ),
+    );
+    try {
+      await _pushCurrentToDevice(
+        device: current.device,
+        seekTo: current.position,
+        generation: gen,
+      );
+    } catch (error) {
+      _setSessionError(error.toString());
+    }
+  }
+
+  /// Stops casting cleanly, persists playback progress, and releases all
+  /// local relay and Android foreground resources.
+  Future<void> stopCast() async {
+    _generation++;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    await _persistProgress(finalStop: true);
+    await _cleanupResources(stopRemote: true);
+    if (!ref.mounted) return;
+    state = state.copyWith(session: null);
+  }
+
+  /// Persists current cast position, stops casting, and returns the item ID
+  /// and position so the UI can seamlessly resume in the local libmpv player.
+  Future<({String itemId, Duration position})?> switchToLocalPlayback() async {
+    final current = state.session;
+    if (current == null) return null;
+    final resume = (itemId: current.item.id, position: current.position);
+    await stopCast();
+    return resume;
+  }
+
+  Future<void> _pushCurrentToDevice({
+    required DlnaDevice device,
+    required Duration seekTo,
+    required int generation,
+  }) async {
+    final current = state.session;
+    final res = _resources;
+    if (current == null || res == null) return;
+
+    // Close previous LAN proxy before creating a new one (e.g. subtitle/audio switch).
+    final prevTarget = res.lanTarget;
+    res.lanTarget = null;
+    if (prevTarget?.close != null) {
+      await prevTarget!.close!();
+    }
+
+    String sourceUrl;
+    Map<String, String> headers;
+    if (res.localMediaPath != null) {
+      sourceUrl = Uri.file(res.localMediaPath!).toString();
+      headers = const {};
+    } else {
+      final rawUrl = res.playbackSource!.url;
+      final parsed = Uri.parse(rawUrl);
+      final audioAdjusted =
+          (current.serverType == MediaServerType.jellyfin ||
+              current.serverType == MediaServerType.emby)
+          ? applyJellyfinEmbyAudioTrack(
+              parsed,
+              selectedAudioIndex: current.selectedAudioIndex,
+              defaultAudioIndex: current.defaultAudioIndex,
+            )
+          : parsed;
+      sourceUrl = audioAdjusted.toString();
+      headers = res.playbackSource!.headers;
+    }
+
+    final activeSubIdx = current.selectedSubtitleIndex;
+    final activeSub = current.activeSubtitle;
+    final subtitleLocalPath =
+        activeSubIdx != null ? res.localSubtitlePaths[activeSubIdx] : null;
+    final subtitleUrl =
+        subtitleLocalPath == null ? activeSub?.url : null;
+
+    final resolver = ref.read(lanCastResolverProvider);
+    final lanTarget = await resolver(
+      targetDeviceHost: device.host,
+      sourceUrl: sourceUrl,
+      headers: headers,
+      filenameHint: current.item.name,
+      localFilePath: res.localMediaPath,
+      subtitleUrl: subtitleUrl,
+      subtitleLocalPath: subtitleLocalPath,
+    );
+    if (!ref.mounted || generation != _generation) {
+      if (lanTarget.close != null) await lanTarget.close!();
+      return;
+    }
+    res.lanTarget = lanTarget;
+
+    final displayTitle = current.item.episodeCode == null
+        ? current.item.name
+        : '${current.item.seriesName ?? current.item.name} · ${current.item.episodeCode} ${current.item.name}';
+    final metadata = DlnaMetadata(
+      title: displayTitle,
+      mimeType: lanTarget.mimeType,
+      subtitleUrl: lanTarget.subtitleUri?.toString(),
+      duration: current.duration > Duration.zero ? current.duration : null,
+    );
+
+    final gateway = ref.read(dlnaTransportGatewayProvider);
+    await gateway.setAvTransportUri(
+      device,
+      lanTarget.mediaUri,
+      metadata: metadata,
+    );
+    await gateway.play(device);
+
+    if (seekTo > const Duration(seconds: 2)) {
+      // Some renderers need a brief moment after Play before accepting Seek.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!ref.mounted || generation != _generation) return;
+      try {
+        await gateway.seek(device, seekTo);
+      } catch (_) {}
+    }
+
+    if (!ref.mounted || generation != _generation) return;
+    state = state.copyWith(
+      session: state.session?.copyWith(
+        routeMode: lanTarget.routeMode,
+        localRelayIp: lanTarget.localHostIp,
+        mediaHost: lanTarget.mediaUri.host,
+        transportState: DlnaTransportState.playing,
+        busy: false,
+        error: null,
+      ),
+    );
+  }
+
+  Future<void> _syncInitialVolume(DlnaDevice device, int generation) async {
+    if (!device.supportsVolume) return;
+    final gateway = ref.read(dlnaTransportGatewayProvider);
+    try {
+      final volume = await gateway.getVolume(device);
+      final muted = await gateway.getMute(device);
+      if (!ref.mounted || generation != _generation) return;
+      state = state.copyWith(
+        session: state.session?.copyWith(
+          volume: volume,
+          muted: muted,
+          volumeSupported: true,
+        ),
+      );
+    } catch (_) {
+      if (!ref.mounted || generation != _generation) return;
+      state = state.copyWith(
+        session: state.session?.copyWith(volumeSupported: false),
+      );
+    }
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(_pollInterval, (_) => unawaited(_pollOnce()));
+  }
+
+  Future<void> _pollOnce() async {
+    if (_pollingInFlight) return;
+    final current = state.session;
+    if (current == null || current.busy) return;
+    _pollingInFlight = true;
+    final gen = _generation;
+
+    try {
+      final gateway = ref.read(dlnaTransportGatewayProvider);
+      final posInfo = await gateway.getPositionInfo(current.device);
+      final transport = await gateway.getTransportInfo(current.device);
+      if (!ref.mounted || gen != _generation) return;
+
+      final latest = state.session;
+      if (latest == null) return;
+
+      if (transport == DlnaTransportState.playing) {
+        _hasObservedPlaying = true;
+      }
+
+      final nextDuration = posInfo.duration > Duration.zero
+          ? posInfo.duration
+          : latest.duration;
+      final nextPosition = posInfo.position > Duration.zero ||
+              transport == DlnaTransportState.playing
+          ? posInfo.position
+          : latest.position;
+
+      state = state.copyWith(
+        session: latest.copyWith(
+          position: nextPosition,
+          duration: nextDuration,
+          transportState: transport == DlnaTransportState.unknown
+              ? latest.transportState
+              : transport,
+          error: null,
+        ),
+      );
+
+      final now = DateTime.now();
+      if (now.difference(_lastProgressSyncAt) >= _progressSyncInterval) {
+        _lastProgressSyncAt = now;
+        await _persistProgress(finalStop: false);
+      }
+
+      // Auto-advance when an episode naturally finishes.
+      if (_hasObservedPlaying &&
+          transport == DlnaTransportState.stopped &&
+          nextDuration > const Duration(seconds: 30) &&
+          nextPosition.inMilliseconds >= nextDuration.inMilliseconds * 0.94) {
+        _hasObservedPlaying = false;
+        await _persistProgress(finalStop: true, forcePlayed: true);
+        if (latest.hasNextEpisode) {
+          await nextEpisode();
+        }
+      }
+    } catch (_) {
+      // Transient LAN hiccups should not tear down an active session.
+    } finally {
+      _pollingInFlight = false;
+    }
+  }
+
+  Future<void> _persistProgress({
+    required bool finalStop,
+    bool forcePlayed = false,
+  }) async {
+    final current = state.session;
+    final res = _resources;
+    if (current == null || res == null) return;
+
+    final position = current.position;
+    final duration = current.duration;
+    final played =
+        forcePlayed ||
+        (duration > const Duration(seconds: 30) &&
+            position.inMilliseconds >= duration.inMilliseconds * 0.9);
+    final positionTicks = played ? 0 : position.inMicroseconds * 10;
+
+    try {
+      final repo = ref.read(playbackProgressRepositoryProvider);
+      await repo.save(
+        serverId: res.serverId,
+        userId: res.userId,
+        itemId: res.itemId,
+        positionTicks: positionTicks,
+        played: played,
+        pendingSync: current.isOffline,
+      );
+    } catch (_) {}
+
+    final client = res.client;
+    final source = res.playbackSource;
+    if (client != null && source != null) {
+      try {
+        if (finalStop) {
+          await client.reportPlaybackStopped(
+            source.session,
+            position: position,
+            failed: false,
+            volume: current.volume.toDouble(),
+          );
+        } else {
+          await client.reportPlaybackProgress(
+            source.session,
+            position: position,
+            isPaused: !current.isPlaying,
+            volume: current.volume.toDouble(),
+          );
+        }
+      } catch (_) {}
+      try {
+        await client.updatePlaybackPosition(
+          res.userId,
+          res.itemId,
+          position: position,
+          played: played,
+          session: source.session,
+        );
+      } catch (_) {}
+    }
+
+    if (finalStop && ref.mounted) {
+      ref.invalidate(resumeItemsProvider);
+      ref.invalidate(libraryItemsProvider);
+      ref.invalidate(seriesEpisodesProvider);
+      ref.invalidate(seriesSeasonsProvider);
+      ref.invalidate(localPlaybackProgressTicksProvider);
+      ref.invalidate(localPlaybackProgressEntriesProvider);
+      ref.invalidate(
+        libraryItemProvider((userId: res.userId, itemId: res.itemId)),
+      );
+      if (res.seriesId != null && res.seriesId!.isNotEmpty) {
+        ref.invalidate(
+          libraryItemProvider((userId: res.userId, itemId: res.seriesId!)),
+        );
+      }
+    }
+  }
+
+  Future<void> _cleanupResources({required bool stopRemote}) async {
+    final current = state.session;
+    final res = _resources;
+    _resources = null;
+
+    if (stopRemote && current != null) {
+      try {
+        await ref.read(dlnaTransportGatewayProvider).stop(current.device);
+      } catch (_) {}
+    }
+
+    if (res?.lanTarget?.close != null) {
+      try {
+        await res!.lanTarget!.close!();
+      } catch (_) {}
+    }
+    await _closePlaybackSession(res?.client, res?.playbackSource);
+
+    try {
+      await ref.read(castPlatformBridgeProvider).stopForegroundNotification();
+    } catch (_) {}
+  }
+
+  Future<void> _closePlaybackSession(
+    MediaServerClient? client,
+    PlaybackSource? source,
+  ) async {
+    if (client != null && source != null) {
+      try {
+        await client.stopTranscoding(source.session);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _updateNotification() async {
+    final current = state.session;
+    if (current == null) return;
+    final title = current.item.episodeCode == null
+        ? current.item.name
+        : '${current.item.episodeCode} · ${current.item.name}';
+    await ref.read(castPlatformBridgeProvider).updateForegroundNotification(
+          title: title,
+          subtitle: current.device.friendlyName,
+          playing: current.isPlaying,
+        );
+  }
+
+  void _setSessionError(String message) {
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      session: state.session?.copyWith(busy: false, error: message),
+    );
+  }
+
+  Future<_ResolvedCastSource> _resolveItemAndSource({
+    required String itemId,
+    required Duration? startPosition,
+    required List<MediaItem>? episodesHint,
+  }) async {
+    // Check offline cached download first (mirrors PlayerPage offline-first flow).
+    if (isOfflineDownloadsSupported) {
+      final activeServer = ref.read(activeServerProvider);
+      final cached = ref.read(downloadManagerProvider).findCompleted(
+            itemId,
+            serverId: activeServer?.id,
+            userId: activeServer?.userId,
+          );
+      if (cached != null) {
+        final storage = ref.read(downloadStorageProvider);
+        final localMediaPath = await storage.resolveMediaPath(cached);
+        if (localMediaPath != null) {
+          final subs = <SubtitleSource>[];
+          final localSubPaths = <int, String>{};
+          for (var i = 0; i < cached.subtitles.length; i++) {
+            final sub = cached.subtitles[i];
+            final subPath = await storage.resolveSubtitlePath(cached, sub);
+            if (subPath != null) {
+              localSubPaths[subs.length] = subPath;
+              subs.add(
+                SubtitleSource(
+                  url: Uri.file(subPath).toString(),
+                  title: sub.title,
+                  language: sub.language,
+                  index: sub.index,
+                  embedded: false,
+                ),
+              );
+            }
+          }
+          final item = cached.snapshot.toMediaItem();
+          final localTicks = await ref
+              .read(playbackProgressRepositoryProvider)
+              .load(
+                serverId: cached.serverId,
+                userId: cached.userId,
+                itemId: itemId,
+              );
+          final pos = startPosition ??
+              (localTicks != null
+                  ? Duration(microseconds: localTicks ~/ 10)
+                  : Duration.zero);
+          return _ResolvedCastSource(
+            userId: cached.userId,
+            serverId: cached.serverId,
+            serverName: activeServer?.name ?? 'Offline',
+            serverType: activeServer?.type ?? MediaServerType.jellyfin,
+            item: item,
+            seriesId: cached.seriesId ?? item.seriesId,
+            episodes: episodesHint ?? const [],
+            subtitles: subs,
+            startPosition: pos,
+            isOffline: true,
+            offlineRecord: cached,
+            localMediaPath: localMediaPath,
+            localSubtitlePaths: localSubPaths,
+          );
+        }
+      }
+    }
+
+    final library = await ref.read(libraryViewsProvider.future);
+    final client = library.client;
+    final userId = library.userId;
+    final item = await client.item(userId, itemId);
+    final localTicks = await ref
+        .read(playbackProgressRepositoryProvider)
+        .load(
+          serverId: client.server.id,
+          userId: userId,
+          itemId: itemId,
+        );
+    final pos = startPosition ??
+        (localTicks != null
+            ? Duration(microseconds: localTicks ~/ 10)
+            : (item.playbackPosition ?? Duration.zero));
+
+    final source = await client.playbackSource(
+      userId,
+      itemId,
+      startPosition: pos,
+    );
+
+    var episodes = episodesHint ?? const <MediaItem>[];
+    final seriesId = item.seriesId;
+    if (episodes.isEmpty && seriesId != null && seriesId.isNotEmpty) {
+      try {
+        episodes = await client.episodes(
+          userId,
+          seriesId,
+          seasonId: item.seasonId,
+        );
+      } catch (_) {}
+    }
+
+    return _ResolvedCastSource(
+      userId: userId,
+      serverId: client.server.id,
+      serverName: client.server.name,
+      serverType: client.server.type,
+      item: item,
+      seriesId: seriesId,
+      episodes: episodes,
+      subtitles: source.subtitles,
+      startPosition: pos,
+      isOffline: false,
+      client: client,
+      playbackSource: source,
+    );
+  }
+
+  /// Prefers external SRT Chinese subtitles for broad DLNA TV compatibility.
+  int? _pickDefaultSubtitleIndex(List<SubtitleSource> subtitles) {
+    if (subtitles.isEmpty) return null;
+    int? fallbackChinese;
+    int? fallbackSrt;
+    for (var i = 0; i < subtitles.length; i++) {
+      final sub = subtitles[i];
+      final lang = '${sub.language ?? ''} ${sub.title ?? ''}'.toLowerCase();
+      final isChinese =
+          lang.contains('zh') ||
+          lang.contains('chi') ||
+          lang.contains('chs') ||
+          lang.contains('sc') ||
+          lang.contains('简') ||
+          lang.contains('中');
+      final isSrt = sub.url.toLowerCase().contains('.srt');
+      if (isChinese && isSrt) return i;
+      if (isChinese && fallbackChinese == null) fallbackChinese = i;
+      if (isSrt && fallbackSrt == null) fallbackSrt = i;
+    }
+    return fallbackChinese ?? fallbackSrt;
+  }
+}
+
+class _ResolvedCastSource {
+  const _ResolvedCastSource({
+    required this.userId,
+    required this.serverId,
+    required this.serverName,
+    required this.serverType,
+    required this.item,
+    required this.episodes,
+    required this.subtitles,
+    required this.startPosition,
+    required this.isOffline,
+    this.seriesId,
+    this.client,
+    this.playbackSource,
+    this.offlineRecord,
+    this.localMediaPath,
+    this.localSubtitlePaths = const {},
+  });
+
+  final String userId;
+  final String serverId;
+  final String serverName;
+  final MediaServerType serverType;
+  final MediaItem item;
+  final String? seriesId;
+  final List<MediaItem> episodes;
+  final List<SubtitleSource> subtitles;
+  final Duration startPosition;
+  final bool isOffline;
+  final MediaServerClient? client;
+  final PlaybackSource? playbackSource;
+  final DownloadRecord? offlineRecord;
+  final String? localMediaPath;
+  final Map<int, String> localSubtitlePaths;
+}

@@ -1,0 +1,1707 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
+import 'package:go_router/go_router.dart';
+import 'package:sakuga_media/data/dlna/dlna_models.dart';
+
+import '../../app/theme.dart';
+import '../../data/media_server/media_models.dart';
+import '../../data/media_server/playback_models.dart';
+import '../../shared/app_toast.dart';
+import '../../shared/localization.dart';
+import '../../shared/media_widgets.dart';
+import '../../shared/poster_background.dart';
+import '../../shared/responsive_button.dart';
+import '../player/controls/player_slider.dart';
+import '../player/player_route.dart';
+import 'cast_controller.dart';
+import 'cast_device_sheet.dart';
+
+/// Full-screen immersive DLNA remote control page.
+///
+/// Matches Sakuga's `overArtworkTheme` aesthetic: ambient poster backdrop,
+/// frosted dark glass cards, transport + volume controls, audio/subtitle/episode
+/// pickers, and one-tap handoff back to the local player or collapse to the
+/// floating mini cast bar.
+class CastRemotePage extends ConsumerStatefulWidget {
+  const CastRemotePage({super.key});
+
+  @override
+  ConsumerState<CastRemotePage> createState() => _CastRemotePageState();
+}
+
+class _CastRemotePageState extends ConsumerState<CastRemotePage> {
+  double? _scrubProgress;
+  double? _scrubVolume;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = ref.watch(castControllerProvider.select((s) => s.session));
+    final darkTheme = ref.watch(appThemesProvider).dark;
+
+    if (session == null) {
+      return FTheme(
+        data: darkTheme,
+        child: FScaffold(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  FLucideIcons.cast,
+                  size: 36,
+                  color: darkTheme.colors.mutedForeground,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  context.l10n.castStopped,
+                  style: darkTheme.typography.body.md,
+                ),
+                const SizedBox(height: 16),
+                FButton(
+                  builder: responsiveButtonContent,
+                  variant: .outline,
+                  onPress: () => _collapse(context),
+                  child: Text(context.l10n.back),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final posterBg = session.posterUrl != null
+        ? PosterBackground(
+            url: session.posterUrl!,
+            headers: session.posterHeaders,
+          )
+        : null;
+
+    return FTheme(
+      data: darkTheme,
+      child: DefaultTextStyle(
+        style: darkTheme.typography.body.md.copyWith(
+          color: const Color(0xFFFFFFFF),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: Color(0xFF0A0C10)),
+            if (posterBg != null) PosterWindowBackground(background: posterBg),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0x880B0D12),
+                    Color(0xB80B0D12),
+                    Color(0xE8090B0F),
+                  ],
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Column(
+                children: [
+                  _TopBar(
+                    session: session,
+                    onCollapse: () => _collapse(context),
+                    onSwitchDevice: () => showCastDevicePicker(
+                      context,
+                      switchOnly: true,
+                    ),
+                    onShowDiagnostics: () => _showDiagnostics(context, session),
+                  ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide = constraints.maxWidth >= 760;
+                        return SingleChildScrollView(
+                          padding: EdgeInsets.fromLTRB(
+                            wide ? 32 : 20,
+                            8,
+                            wide ? 32 : 20,
+                            28,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: wide ? 920 : 460,
+                              ),
+                              child: wide
+                                  ? Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          flex: 5,
+                                          child: _MediaHeroColumn(
+                                            session: session,
+                                            wide: true,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 28),
+                                        Expanded(
+                                          flex: 7,
+                                          child: _ControlsColumn(
+                                            session: session,
+                                            wide: true,
+                                            scrubProgress: _scrubProgress,
+                                            scrubVolume: _scrubVolume,
+                                            onScrubProgress: (v) => setState(
+                                              () => _scrubProgress = v,
+                                            ),
+                                            onCommitProgress: (v) {
+                                              setState(
+                                                () => _scrubProgress = null,
+                                              );
+                                              final target = Duration(
+                                                milliseconds:
+                                                    (session
+                                                                .duration
+                                                                .inMilliseconds *
+                                                            v)
+                                                        .round(),
+                                              );
+                                              unawaited(
+                                                ref
+                                                    .read(
+                                                      castControllerProvider
+                                                          .notifier,
+                                                    )
+                                                    .seek(target),
+                                              );
+                                            },
+                                            onScrubVolume: (v) => setState(
+                                              () => _scrubVolume = v,
+                                            ),
+                                            onCommitVolume: (v) {
+                                              setState(
+                                                () => _scrubVolume = null,
+                                              );
+                                              unawaited(
+                                                ref
+                                                    .read(
+                                                      castControllerProvider
+                                                          .notifier,
+                                                    )
+                                                    .setVolume(
+                                                      (v * 100).round(),
+                                                    ),
+                                              );
+                                            },
+                                            onOpenAudio: () => _showAudioDialog(
+                                              context,
+                                              session,
+                                            ),
+                                            onOpenSubtitle: () =>
+                                                _showSubtitleDialog(
+                                                  context,
+                                                  session,
+                                                ),
+                                            onOpenEpisodes: () =>
+                                                _showEpisodesDialog(
+                                                  context,
+                                                  session,
+                                                ),
+                                            onSwitchToLocal: () =>
+                                                _switchToLocal(context),
+                                            onStopCast: () =>
+                                                _stopCast(context),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        _MediaHeroColumn(
+                                          session: session,
+                                          wide: false,
+                                        ),
+                                        const SizedBox(height: 18),
+                                        _ControlsColumn(
+                                          session: session,
+                                          wide: false,
+                                          scrubProgress: _scrubProgress,
+                                          scrubVolume: _scrubVolume,
+                                          onScrubProgress: (v) => setState(
+                                            () => _scrubProgress = v,
+                                          ),
+                                          onCommitProgress: (v) {
+                                            setState(
+                                              () => _scrubProgress = null,
+                                            );
+                                            final target = Duration(
+                                              milliseconds:
+                                                  (session
+                                                              .duration
+                                                              .inMilliseconds *
+                                                          v)
+                                                      .round(),
+                                            );
+                                            unawaited(
+                                              ref
+                                                  .read(
+                                                    castControllerProvider
+                                                        .notifier,
+                                                  )
+                                                  .seek(target),
+                                            );
+                                          },
+                                          onScrubVolume: (v) => setState(
+                                            () => _scrubVolume = v,
+                                          ),
+                                          onCommitVolume: (v) {
+                                            setState(
+                                              () => _scrubVolume = null,
+                                            );
+                                            unawaited(
+                                              ref
+                                                  .read(
+                                                    castControllerProvider
+                                                        .notifier,
+                                                  )
+                                                  .setVolume((v * 100).round()),
+                                            );
+                                          },
+                                          onOpenAudio: () => _showAudioDialog(
+                                            context,
+                                            session,
+                                          ),
+                                          onOpenSubtitle: () =>
+                                              _showSubtitleDialog(
+                                                context,
+                                                session,
+                                              ),
+                                          onOpenEpisodes: () =>
+                                              _showEpisodesDialog(
+                                                context,
+                                                session,
+                                              ),
+                                          onSwitchToLocal: () =>
+                                              _switchToLocal(context),
+                                          onStopCast: () => _stopCast(context),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _collapse(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/library');
+    }
+  }
+
+  Future<void> _switchToLocal(BuildContext context) async {
+    final resume = await ref
+        .read(castControllerProvider.notifier)
+        .switchToLocalPlayback();
+    if (!context.mounted) return;
+    if (resume == null) {
+      _collapse(context);
+      return;
+    }
+    context.replace(
+      playerLocation(resume.itemId, startPosition: resume.position),
+    );
+  }
+
+  Future<void> _stopCast(BuildContext context) async {
+    await ref.read(castControllerProvider.notifier).stopCast();
+    if (!context.mounted) return;
+    _collapse(context);
+  }
+
+  Future<void> _showDiagnostics(
+    BuildContext context,
+    CastSessionState session,
+  ) async {
+    final l = context.l10n;
+    await showFDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        constraints: const BoxConstraints(maxWidth: 420),
+        animation: animation,
+        builder: (context, style) {
+          final theme = context.theme;
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l.castDiagnostics,
+                  style: theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _DiagRow(
+                  label: l.castDeviceLabel,
+                  value:
+                      '${session.device.friendlyName} (${session.device.host})',
+                ),
+                const SizedBox(height: 8),
+                _DiagRow(
+                  label: l.castRouteLabel,
+                  value: session.routeMode == LanCastRouteMode.direct
+                      ? l.castDirectRoute(session.serverName)
+                      : l.castRelayRoute(session.localRelayIp ?? 'LAN'),
+                ),
+                if (session.mediaHost != null) ...[
+                  const SizedBox(height: 8),
+                  _DiagRow(
+                    label: l.castMediaHostLabel,
+                    value: session.mediaHost!,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FButton(
+                    builder: responsiveButtonContent,
+                    variant: .outline,
+                    size: .sm,
+                    onPress: () => Navigator.of(context).pop(),
+                    child: Text(l.cancel),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showAudioDialog(
+    BuildContext context,
+    CastSessionState session,
+  ) async {
+    final l = context.l10n;
+    await showFDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
+        animation: animation,
+        builder: (context, style) {
+          final theme = context.theme;
+          final colors = theme.colors;
+          final tracks = session.audioTracks;
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l.castAudioTrackTitle,
+                  style: theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l.castAudioTrackSubtitle,
+                  style: theme.typography.body.xs.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (tracks.isEmpty)
+                  _SelectableOptionRow(
+                    title: l.castAudioDefault,
+                    subtitle: l.castAudioTrackHint,
+                    selected: true,
+                    onTap: () => Navigator.of(context).pop(),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: tracks.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final track = tracks[index];
+                        final selected =
+                            track.index == session.selectedAudioIndex ||
+                            (session.selectedAudioIndex == null && index == 0);
+                        return _SelectableOptionRow(
+                          key: ValueKey('cast-audio-${track.index}'),
+                          title: _audioTrackTitle(l, track, index),
+                          subtitle: track.language,
+                          selected: selected,
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            unawaited(
+                              ref
+                                  .read(castControllerProvider.notifier)
+                                  .selectAudioTrack(track.index),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  l.castAudioTrackHint,
+                  style: theme.typography.body.xs.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FButton(
+                    builder: responsiveButtonContent,
+                    variant: .outline,
+                    size: .sm,
+                    onPress: () => Navigator.of(context).pop(),
+                    child: Text(l.cancel),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showSubtitleDialog(
+    BuildContext context,
+    CastSessionState session,
+  ) async {
+    final l = context.l10n;
+    await showFDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 500),
+        animation: animation,
+        builder: (context, style) {
+          final theme = context.theme;
+          final colors = theme.colors;
+          final subs = session.subtitles;
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l.castSubtitleTitle,
+                  style: theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l.castSubtitleSubtitle,
+                  style: theme.typography.body.xs.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: subs.length + 1,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return _SelectableOptionRow(
+                          key: const ValueKey('cast-subtitle-off'),
+                          title: l.castSubtitleOff,
+                          subtitle: subs.isEmpty ? l.castSubtitleNone : null,
+                          selected: session.selectedSubtitleIndex == null,
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            unawaited(
+                              ref
+                                  .read(castControllerProvider.notifier)
+                                  .selectSubtitle(null),
+                            );
+                          },
+                        );
+                      }
+                      final subIdx = index - 1;
+                      final sub = subs[subIdx];
+                      final selected = session.selectedSubtitleIndex == subIdx;
+                      return _SelectableOptionRow(
+                        key: ValueKey('cast-subtitle-$subIdx'),
+                        title: _subtitleLabel(l, sub, subIdx),
+                        subtitle: inferSubtitleExtension(sub.url).toUpperCase(),
+                        selected: selected,
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          unawaited(
+                            ref
+                                .read(castControllerProvider.notifier)
+                                .selectSubtitle(subIdx),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l.castSubtitleHint,
+                  style: theme.typography.body.xs.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FButton(
+                    builder: responsiveButtonContent,
+                    variant: .outline,
+                    size: .sm,
+                    onPress: () => Navigator.of(context).pop(),
+                    child: Text(l.cancel),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showEpisodesDialog(
+    BuildContext context,
+    CastSessionState session,
+  ) async {
+    final l = context.l10n;
+    if (session.episodes.isEmpty) {
+      showAppToast(context, l.episodes);
+      return;
+    }
+    await showFDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (context, style, animation) => FDialog(
+        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 520),
+        animation: animation,
+        builder: (context, style) {
+          final theme = context.theme;
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l.episodes,
+                  style: theme.typography.body.lg.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: session.episodes.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final ep = session.episodes[index];
+                      final active = ep.id == session.item.id;
+                      final title = ep.episodeCode == null
+                          ? ep.name
+                          : '${ep.episodeCode} · ${ep.name}';
+                      return _SelectableOptionRow(
+                        key: ValueKey('cast-episode-${ep.id}'),
+                        title: title,
+                        subtitle: ep.runtime == null
+                            ? null
+                            : formatCastDuration(ep.runtime!),
+                        selected: active,
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          if (!active) {
+                            unawaited(
+                              ref
+                                  .read(castControllerProvider.notifier)
+                                  .selectEpisode(ep),
+                            );
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FButton(
+                    builder: responsiveButtonContent,
+                    variant: .outline,
+                    size: .sm,
+                    onPress: () => Navigator.of(context).pop(),
+                    child: Text(l.cancel),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.session,
+    required this.onCollapse,
+    required this.onSwitchDevice,
+    required this.onShowDiagnostics,
+  });
+
+  final CastSessionState session;
+  final VoidCallback onCollapse;
+  final VoidCallback onSwitchDevice;
+  final VoidCallback onShowDiagnostics;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final primary = context.theme.colors.primary;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      child: Row(
+        children: [
+          _GlassIconCircle(
+            key: const ValueKey('cast-remote-collapse'),
+            icon: FLucideIcons.chevronDown,
+            semanticsLabel: l.castCollapse,
+            onTap: onCollapse,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Center(
+              child: GestureDetector(
+                key: const ValueKey('cast-device-pill'),
+                onTap: onSwitchDevice,
+                child: _GlassSurface(
+                  borderRadius: BorderRadius.circular(999),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          session.device.friendlyName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.theme.typography.body.xs.copyWith(
+                            color: const Color(0xFFFFFFFF),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        FLucideIcons.chevronDown,
+                        size: 14,
+                        color: Color(0x99FFFFFF),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          _GlassIconCircle(
+            key: const ValueKey('cast-diagnostics-button'),
+            icon: FLucideIcons.info,
+            semanticsLabel: l.castDiagnostics,
+            onTap: onShowDiagnostics,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MediaHeroColumn extends StatelessWidget {
+  const _MediaHeroColumn({required this.session, required this.wide});
+
+  final CastSessionState session;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = context.theme;
+    final isDirect = session.routeMode == LanCastRouteMode.direct;
+    final badgeColor = isDirect
+        ? const Color(0xFF4ADE80)
+        : const Color(0xFFFBBF24);
+    final title = session.item.seriesName ?? session.item.name;
+    final subtitle = session.item.episodeCode != null
+        ? '${session.item.episodeCode} · ${session.item.name}'
+        : session.serverName;
+
+    return Column(
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: wide ? 210 : 148,
+          child: AspectRatio(
+            aspectRatio: 2 / 3,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (session.posterUrl != null)
+                    MediaImage(
+                      url: session.posterUrl!,
+                      headers: session.posterHeaders,
+                    )
+                  else
+                    const ColoredBox(
+                      color: Color(0xFF1C2029),
+                      child: Center(
+                        child: Icon(
+                          FLucideIcons.film,
+                          size: 36,
+                          color: Color(0x66FFFFFF),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0x99000000),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        child: Text(
+                          isDirect ? l.castDirectBadge : l.castRelayBadge,
+                          style: theme.typography.body.xs.copyWith(
+                            color: badgeColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          title,
+          textAlign: wide ? TextAlign.start : TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.typography.body.lg.copyWith(
+            color: const Color(0xFFFFFFFF),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          textAlign: wide ? TextAlign.start : TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.typography.body.xs.copyWith(
+            color: const Color(0xB3FFFFFF),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            _StatusPill(
+              dotColor: badgeColor,
+              label: isDirect
+                  ? l.castDirectRoute(session.serverName)
+                  : l.castRelayRoute(session.localRelayIp ?? 'LAN'),
+            ),
+            _StatusPill(label: l.castProgressAutoSync),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ControlsColumn extends ConsumerWidget {
+  const _ControlsColumn({
+    required this.session,
+    required this.wide,
+    required this.scrubProgress,
+    required this.scrubVolume,
+    required this.onScrubProgress,
+    required this.onCommitProgress,
+    required this.onScrubVolume,
+    required this.onCommitVolume,
+    required this.onOpenAudio,
+    required this.onOpenSubtitle,
+    required this.onOpenEpisodes,
+    required this.onSwitchToLocal,
+    required this.onStopCast,
+  });
+
+  final CastSessionState session;
+  final bool wide;
+  final double? scrubProgress;
+  final double? scrubVolume;
+  final ValueChanged<double> onScrubProgress;
+  final ValueChanged<double> onCommitProgress;
+  final ValueChanged<double> onScrubVolume;
+  final ValueChanged<double> onCommitVolume;
+  final VoidCallback onOpenAudio;
+  final VoidCallback onOpenSubtitle;
+  final VoidCallback onOpenEpisodes;
+  final VoidCallback onSwitchToLocal;
+  final VoidCallback onStopCast;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final theme = context.theme;
+    final primary = theme.colors.primary;
+    final controller = ref.read(castControllerProvider.notifier);
+
+    final effectiveProgress = scrubProgress ?? session.progress;
+    final displayPosition = scrubProgress != null && session.duration > Duration.zero
+        ? Duration(
+            milliseconds:
+                (session.duration.inMilliseconds * scrubProgress!).round(),
+          )
+        : session.position;
+    final effectiveVolume =
+        scrubVolume ?? (session.muted ? 0.0 : session.volume / 100.0);
+    final displayVolumePct = (effectiveVolume * 100).round();
+
+    final stateLabel = switch (session.transportState) {
+      DlnaTransportState.playing => l.castPlaying,
+      DlnaTransportState.paused => l.castPaused,
+      DlnaTransportState.transitioning => l.castConnecting,
+      DlnaTransportState.stopped ||
+      DlnaTransportState.noMedia => l.castStopped,
+      DlnaTransportState.unknown => l.castPlaying,
+    };
+
+    final activeAudio = session.activeAudioTrack;
+    final audioShort = activeAudio == null
+        ? l.castAudioDefault
+        : _audioTrackTitle(l, activeAudio, 0);
+    final activeSub = session.activeSubtitle;
+    final subShort = activeSub == null
+        ? l.castSubtitleOff
+        : _subtitleLabel(l, activeSub, session.selectedSubtitleIndex ?? 0);
+    final epShort = session.item.episodeCode ?? l.episodes;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        // Timeline & Transport Card
+        _GlassSurface(
+          borderRadius: BorderRadius.circular(18),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            children: [
+              PlayerSlider(
+                key: const ValueKey('cast-seek-slider'),
+                value: effectiveProgress,
+                enabled: !session.busy && session.duration > Duration.zero,
+                onChange: onScrubProgress,
+                onEnd: onCommitProgress,
+                tooltipBuilder: (value) => Text(
+                  formatCastDuration(
+                    Duration(
+                      milliseconds:
+                          (session.duration.inMilliseconds * value).round(),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    formatCastDuration(displayPosition),
+                    style: theme.typography.body.xs.copyWith(
+                      color: const Color(0x99FFFFFF),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Text(
+                    session.busy ? l.castConnecting : stateLabel,
+                    style: theme.typography.body.xs.copyWith(
+                      color: const Color(0xCCFFFFFF),
+                    ),
+                  ),
+                  Text(
+                    formatCastDuration(session.duration),
+                    style: theme.typography.body.xs.copyWith(
+                      color: const Color(0x99FFFFFF),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _GlassIconCircle(
+                    key: const ValueKey('cast-prev-episode'),
+                    icon: FLucideIcons.skipBack,
+                    semanticsLabel: l.castPreviousEpisode,
+                    enabled: session.hasPreviousEpisode && !session.busy,
+                    onTap: () => unawaited(controller.previousEpisode()),
+                  ),
+                  _GlassIconCircle(
+                    key: const ValueKey('cast-seek-back-15'),
+                    icon: FLucideIcons.rotateCcw,
+                    semanticsLabel: l.castSeekBack15,
+                    badge: '15',
+                    enabled: !session.busy,
+                    onTap: () => unawaited(
+                      controller.seekBy(const Duration(seconds: -15)),
+                    ),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: session.isPlaying ? l.pausePlayback : l.playPlayback,
+                    child: GestureDetector(
+                      key: const ValueKey('cast-play-pause'),
+                      onTap: session.busy
+                          ? null
+                          : () => unawaited(controller.togglePlayPause()),
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: primary,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: primary.withValues(alpha: 0.35),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: session.busy
+                            ? const Center(
+                                child: SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: FCircularProgress(),
+                                ),
+                              )
+                            : Icon(
+                                session.isPlaying
+                                    ? FLucideIcons.pause
+                                    : FLucideIcons.play,
+                                size: 24,
+                                color: theme.colors.primaryForeground,
+                              ),
+                      ),
+                    ),
+                  ),
+                  _GlassIconCircle(
+                    key: const ValueKey('cast-seek-forward-15'),
+                    icon: FLucideIcons.rotateCw,
+                    semanticsLabel: l.castSeekForward15,
+                    badge: '15',
+                    enabled: !session.busy,
+                    onTap: () => unawaited(
+                      controller.seekBy(const Duration(seconds: 15)),
+                    ),
+                  ),
+                  _GlassIconCircle(
+                    key: const ValueKey('cast-next-episode'),
+                    icon: FLucideIcons.skipForward,
+                    semanticsLabel: l.castNextEpisode,
+                    enabled: session.hasNextEpisode && !session.busy,
+                    onTap: () => unawaited(controller.nextEpisode()),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // Volume Control Card
+        _GlassSurface(
+          borderRadius: BorderRadius.circular(18),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: session.volumeSupported
+              ? Row(
+                  children: [
+                    _GlassIconCircle(
+                      key: const ValueKey('cast-mute-toggle'),
+                      icon: session.muted || displayVolumePct == 0
+                          ? FLucideIcons.volumeX
+                          : FLucideIcons.volume2,
+                      size: 34,
+                      iconColor: session.muted
+                          ? const Color(0xFFFB7185)
+                          : const Color(0xE6FFFFFF),
+                      semanticsLabel: session.muted ? l.castUnmute : l.castMute,
+                      onTap: () => unawaited(controller.toggleMute()),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: PlayerSlider(
+                        key: const ValueKey('cast-volume-slider'),
+                        value: effectiveVolume,
+                        onChange: onScrubVolume,
+                        onEnd: onCommitVolume,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 36,
+                      child: Text(
+                        '$displayVolumePct%',
+                        textAlign: TextAlign.right,
+                        style: theme.typography.body.xs.copyWith(
+                          color: const Color(0xCCFFFFFF),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    const Icon(
+                      FLucideIcons.volumeX,
+                      size: 16,
+                      color: Color(0x80FFFFFF),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.castVolumeUnsupported,
+                        style: theme.typography.body.xs.copyWith(
+                          color: const Color(0x80FFFFFF),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+
+        // Media Options Row: Audio Track, Subtitles, Episodes
+        Row(
+          children: [
+            Expanded(
+              child: _OptionCardButton(
+                key: const ValueKey('cast-audio-button'),
+                icon: FLucideIcons.headphones,
+                label: l.audioTracks,
+                valueLabel: audioShort,
+                onTap: onOpenAudio,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _OptionCardButton(
+                key: const ValueKey('cast-subtitle-button'),
+                icon: FLucideIcons.captions,
+                label: l.subtitles,
+                valueLabel: subShort,
+                onTap: onOpenSubtitle,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _OptionCardButton(
+                key: const ValueKey('cast-episodes-button'),
+                icon: FLucideIcons.listVideo,
+                label: l.episodes,
+                valueLabel: epShort,
+                enabled: session.episodes.isNotEmpty,
+                onTap: onOpenEpisodes,
+              ),
+            ),
+          ],
+        ),
+
+        // Session Actions Row: Switch to Local + Stop Casting
+        Row(
+          children: [
+            Expanded(
+              child: _ActionPillButton(
+                key: const ValueKey('cast-switch-local'),
+                icon: FLucideIcons.smartphone,
+                label: l.castSwitchToLocal,
+                onTap: onSwitchToLocal,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _ActionPillButton(
+                key: const ValueKey('cast-stop'),
+                icon: FLucideIcons.power,
+                label: l.castStop,
+                destructive: true,
+                onTap: onStopCast,
+              ),
+            ),
+          ],
+        ),
+
+        // Desktop-only inline Episode Quick List
+        if (wide && session.episodes.isNotEmpty)
+          _GlassSurface(
+            borderRadius: BorderRadius.circular(18),
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      l.episodes,
+                      style: theme.typography.body.xs.copyWith(
+                        color: const Color(0xCCFFFFFF),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      l.castAutoPlayNext,
+                      style: theme.typography.body.xs.copyWith(
+                        color: const Color(0x80FFFFFF),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final ep in session.episodes.take(12))
+                      _DesktopEpisodeChip(
+                        episode: ep,
+                        active: ep.id == session.item.id,
+                        onTap: () {
+                          if (ep.id != session.item.id) {
+                            unawaited(controller.selectEpisode(ep));
+                          }
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+        if (session.error != null)
+          Text(
+            session.error!,
+            textAlign: TextAlign.center,
+            style: theme.typography.body.xs.copyWith(
+              color: const Color(0xFFFB7185),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DesktopEpisodeChip extends StatelessWidget {
+  const _DesktopEpisodeChip({
+    required this.episode,
+    required this.active,
+    required this.onTap,
+  });
+
+  final MediaItem episode;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = context.theme.colors.primary;
+    final label = episode.episodeCode == null
+        ? episode.name
+        : '${episode.episodeCode} · ${episode.name}';
+    return GestureDetector(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 220),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: active
+                ? const Color(0x26FFFFFF)
+                : const Color(0x10FFFFFF),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active ? primary : const Color(0x18FFFFFF),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.theme.typography.body.xs.copyWith(
+                color: active ? primary : const Color(0xDDFFFFFF),
+                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OptionCardButton extends StatelessWidget {
+  const _OptionCardButton({
+    required this.icon,
+    required this.label,
+    required this.valueLabel,
+    required this.onTap,
+    this.enabled = true,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final String valueLabel;
+  final VoidCallback onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '$label · $valueLabel',
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.45,
+          child: _GlassSurface(
+            borderRadius: BorderRadius.circular(14),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 17, color: const Color(0xE6FFFFFF)),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0xF0FFFFFF),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  valueLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0x88FFFFFF),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionPillButton extends StatelessWidget {
+  const _ActionPillButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = destructive
+        ? const Color(0xFFFDA4AF)
+        : const Color(0xF0FFFFFF);
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: _GlassSurface(
+          borderRadius: BorderRadius.circular(14),
+          color: destructive ? const Color(0x22FB7185) : null,
+          borderColor: destructive ? const Color(0x44FB7185) : null,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.theme.typography.body.xs.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassIconCircle extends StatelessWidget {
+  const _GlassIconCircle({
+    required this.icon,
+    required this.semanticsLabel,
+    required this.onTap,
+    this.size = 40,
+    this.badge,
+    this.iconColor,
+    this.enabled = true,
+    super.key,
+  });
+
+  final IconData icon;
+  final String semanticsLabel;
+  final VoidCallback onTap;
+  final double size;
+  final String? badge;
+  final Color? iconColor;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: enabled,
+    label: semanticsLabel,
+    child: GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.4,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: const Color(0x18FFFFFF),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0x20FFFFFF)),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: badge != null ? 15 : 18,
+                color: iconColor ?? const Color(0xEBFFFFFF),
+              ),
+              if (badge != null)
+                Text(
+                  badge!,
+                  style: const TextStyle(
+                    fontSize: 9,
+                    height: 1.0,
+                    color: Color(0xB3FFFFFF),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, this.dotColor});
+
+  final String label;
+  final Color? dotColor;
+
+  @override
+  Widget build(BuildContext context) => _GlassSurface(
+    borderRadius: BorderRadius.circular(999),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (dotColor != null) ...[
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+        ],
+        Text(
+          label,
+          style: context.theme.typography.body.xs.copyWith(
+            color: const Color(0xD8FFFFFF),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _GlassSurface extends StatelessWidget {
+  const _GlassSurface({
+    required this.child,
+    required this.borderRadius,
+    this.padding,
+    this.color,
+    this.borderColor,
+  });
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final EdgeInsetsGeometry? padding;
+  final Color? color;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: borderRadius,
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color ?? const Color(0x9A14161B),
+          borderRadius: borderRadius,
+          border: Border.all(
+            color: borderColor ?? const Color(0x1EFFFFFF),
+          ),
+        ),
+        child: padding == null ? child : Padding(padding: padding!, child: child),
+      ),
+    ),
+  );
+}
+
+class _SelectableOptionRow extends StatelessWidget {
+  const _SelectableOptionRow({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+    super.key,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.primary.withValues(alpha: 0.12)
+              : colors.foreground.withValues(alpha: 0.04),
+          borderRadius: theme.style.borderRadius.md,
+          border: Border.all(
+            color: selected ? colors.primary : colors.border,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.body.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: selected ? colors.primary : colors.foreground,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.body.xs.copyWith(
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 8),
+                Icon(FLucideIcons.check, size: 16, color: colors.primary),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DiagRow extends StatelessWidget {
+  const _DiagRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 86,
+          child: Text(
+            label,
+            style: theme.typography.body.xs.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: theme.typography.body.xs.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String formatCastDuration(Duration d) {
+  final totalSeconds = d.isNegative ? 0 : d.inSeconds;
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return '$hours:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
+  return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+}
+
+String _audioTrackTitle(
+  dynamic l,
+  PlaybackAudioTrack track,
+  int index,
+) {
+  final title = track.title?.trim();
+  if (title != null && title.isNotEmpty) return title;
+  final lang = track.language?.trim();
+  if (lang != null && lang.isNotEmpty) return lang.toUpperCase();
+  return '${l.audioTracks} ${index + 1}';
+}
+
+String _subtitleLabel(dynamic l, SubtitleSource sub, int index) {
+  final title = sub.title?.trim();
+  if (title != null && title.isNotEmpty) return title;
+  final lang = sub.language?.trim();
+  if (lang != null && lang.isNotEmpty) return lang.toUpperCase();
+  return '${l.subtitles} ${index + 1}';
+}

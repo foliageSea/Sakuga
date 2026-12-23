@@ -10,6 +10,9 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../core/settings/settings.dart';
 import '../core/window/desktop_window.dart';
 import '../data/media_server/media_server_factory.dart';
+import '../features/cast/cast_controller.dart';
+import '../features/cast/cast_platform.dart';
+import '../features/cast/mini_cast_bar.dart';
 import '../features/detail/detail_page.dart';
 import '../features/downloads/download_manager.dart';
 import '../features/downloads/download_platform.dart';
@@ -84,6 +87,9 @@ class AppShell extends ConsumerWidget {
     final isOffline =
         showDownloads &&
         ref.watch(downloadNetworkTypeProvider) == DownloadNetworkType.none;
+    final showMiniCastBar =
+        isDlnaCastSupported &&
+        ref.watch(castControllerProvider.select((s) => s.isCasting));
     final labels = [
       l.home,
       l.library,
@@ -565,6 +571,9 @@ class AppShell extends ConsumerWidget {
                                         : null,
                                     child: _BottomNavigationOverlay(
                                       bar: bottomNavigation,
+                                      miniCastBar: showMiniCastBar
+                                          ? const MiniCastBar()
+                                          : null,
                                       child: _immersiveContent(
                                         ref,
                                         route: immersiveDesktop || overlayHeader
@@ -661,21 +670,50 @@ class AppShell extends ConsumerWidget {
 }
 
 class _BottomNavigationOverlay extends StatelessWidget {
-  const _BottomNavigationOverlay({required this.bar, required this.child});
+  const _BottomNavigationOverlay({
+    required this.bar,
+    required this.child,
+    this.miniCastBar,
+  });
 
   final GlassTabBar? bar;
+  final Widget? miniCastBar;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final visibleBar = MediaQuery.viewInsetsOf(context).bottom > 0 ? null : bar;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final visibleBar = keyboardOpen ? null : bar;
+    final visibleCast = keyboardOpen ? null : miniCastBar;
+    final navHeight = visibleBar?.preferredSize.height ?? 0;
+    final castInset = visibleCast == null
+        ? 0.0
+        : (visibleBar != null
+              ? MiniCastBar.reservedHeight
+              : MiniCastBar.reservedHeight + 8);
     return Stack(
       fit: StackFit.expand,
       children: [
         PageBottomOverlay(
-          inset: visibleBar?.preferredSize.height ?? 0,
+          inset: navHeight + castInset,
           child: child,
         ),
+        if (visibleCast != null)
+          Positioned(
+            bottom: visibleBar != null ? navHeight + 8 : 16,
+            left: 12,
+            right: 12,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: visibleBar != null ? 440 : 560,
+                ),
+                child: visibleCast,
+              ),
+            ),
+          ),
         if (visibleBar != null)
           Positioned(
             bottom: 0,
