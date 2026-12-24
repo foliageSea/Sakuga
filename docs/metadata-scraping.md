@@ -205,3 +205,4 @@ packages/sakuga_media/lib/data/metadata/
 2. **共享刮削核心与 Bangumi**：`filename_parser`、`SqliteMetadataStore`、`BangumiProvider`、`MetadataEnricher`、两阶段 WebDAV 集成与实时缓存统计。
 3. **TMDB 双源融合、Clearlogo 与手动修正**：`TmdbProvider`（v3 Key / v4 Bearer 自动识别与反代）、Clearlogo PNG 与背景图补全、详情页「匹配元数据」弹窗、按服务器独立开关与单服务器缓存清理。
 4. **Web 自托管网关适配**：`metadata.sqlite3`、独立 HTTPS 出站策略、`/media/` 同源图片代理与完整前后端接口。
+5. **跨端同步集成（Schema v2）**：`sakuga.db` 升级至 Schema v2，新增 `sync_binding_dirty` 与 `sync_binding_tombstones` 追踪本地手动锁定与清除操作；当原生端连接[自托管网关同步中心](web.md#原生客户端同步中心)时，仅双向同步 `match_source = manual` 的路径绑定与清除墓碑，不同步自动刮削实体或图片缓存。
