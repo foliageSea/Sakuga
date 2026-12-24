@@ -58,37 +58,58 @@ class WindowPosterBackgroundScope extends InheritedWidget {
   const WindowPosterBackgroundScope({
     required this.active,
     this.shellHosted = false,
+    this.background,
+    this.windowSize,
+    this.chromeOffset = Offset.zero,
+    this.sidebarBlurSigma = 64,
     required super.child,
     super.key,
   });
 
   final bool active;
   final bool shellHosted;
+  final PosterBackground? background;
+  final Size? windowSize;
+  final Offset chromeOffset;
+  final double sidebarBlurSigma;
+
+  static WindowPosterBackgroundScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WindowPosterBackgroundScope>();
 
   /// Whether an ancestor paints a [PosterWindowBackground].
-  static bool hasHost(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<WindowPosterBackgroundScope>() !=
-      null;
+  static bool hasHost(BuildContext context) => maybeOf(context) != null;
 
   /// Whether the enclosing [AppShell] owns the mobile header and window
   /// background.
   static bool hasShell(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<WindowPosterBackgroundScope>()
-          ?.shellHosted ??
-      false;
+      maybeOf(context)?.shellHosted ?? false;
 
   /// Whether an ambient poster background is currently displayed.
   static bool isActive(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<WindowPosterBackgroundScope>()
-          ?.active ??
-      false;
+      maybeOf(context)?.active ?? false;
 
   @override
   bool updateShouldNotify(WindowPosterBackgroundScope oldWidget) =>
-      active != oldWidget.active || shellHosted != oldWidget.shellHosted;
+      active != oldWidget.active ||
+      shellHosted != oldWidget.shellHosted ||
+      background != oldWidget.background ||
+      windowSize != oldWidget.windowSize ||
+      chromeOffset != oldWidget.chromeOffset ||
+      sidebarBlurSigma != oldWidget.sidebarBlurSigma;
+}
+
+/// Vertical scrim painted over the blurred poster in both the window background
+/// (including the sidebar) and scrolled immersive chrome bars.
+LinearGradient posterWindowScrimGradient(FColors colors) {
+  final dark = colors.brightness == Brightness.dark;
+  return LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      colors.background.withValues(alpha: dark ? 0.62 : 0.64),
+      colors.background.withValues(alpha: 0.78),
+    ],
+  );
 }
 
 /// Full-window ambient background: renders [background] stretched across the
@@ -254,7 +275,6 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
         color: colors.background,
       );
     }
-    final dark = colors.brightness == Brightness.dark;
     return RepaintBoundary(
       key: const ValueKey('window-poster-background'),
       child: ClipRect(
@@ -330,17 +350,192 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
             DecoratedBox(
               key: const ValueKey('window-poster-scrim'),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    colors.background.withValues(alpha: dark ? 0.62 : 0.64),
-                    colors.background.withValues(alpha: 0.78),
-                  ],
-                ),
+                gradient: posterWindowScrimGradient(colors),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Clipped slice of the sidebar's ambient poster backdrop aligned to the
+/// enclosing window, so scrolled immersive title bars match the sidebar's
+/// blur and darkening without double-scrimming.
+class PosterChromeBackdrop extends StatefulWidget {
+  const PosterChromeBackdrop({
+    required this.background,
+    required this.windowSize,
+    this.offset = Offset.zero,
+    this.blurSigma = 64,
+    this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration = const Duration(milliseconds: 260),
+    super.key,
+  });
+
+  final PosterBackground background;
+  final Size windowSize;
+  final Offset offset;
+  final double blurSigma;
+  final Duration fadeInDuration;
+  final Duration fadeOutDuration;
+
+  @override
+  State<PosterChromeBackdrop> createState() => _PosterChromeBackdropState();
+}
+
+class _PosterChromeBackdropState extends State<PosterChromeBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.fadeInDuration,
+    reverseDuration: widget.fadeOutDuration,
+    value: 1,
+  )..addStatusListener(_handleStatus);
+
+  late final CurvedAnimation _animation = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+
+  late PosterBackground _current = widget.background;
+  PosterBackground? _outgoing;
+  bool _currentReady = false;
+  bool _reduceMotion = false;
+  Timer? _outgoingReleaseTimer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  }
+
+  @override
+  void didUpdateWidget(covariant PosterChromeBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.fadeInDuration != widget.fadeInDuration) {
+      _controller.duration = widget.fadeInDuration;
+    }
+    if (oldWidget.fadeOutDuration != widget.fadeOutDuration) {
+      _controller.reverseDuration = widget.fadeOutDuration;
+    }
+    final next = widget.background;
+    if (next == oldWidget.background) return;
+    _outgoingReleaseTimer?.cancel();
+    _outgoingReleaseTimer = null;
+
+    if (_reduceMotion) {
+      _outgoing = null;
+      _current = next;
+      _currentReady = true;
+      _controller.value = 1;
+    } else if (_current.identity == next.identity) {
+      _outgoing = null;
+      _current = next;
+      _controller.forward();
+    } else {
+      _outgoing = _controller.value > 0 ? _current : null;
+      _current = next;
+      _currentReady = false;
+      _controller.forward(from: 0);
+    }
+  }
+
+  void _markCurrentReady(String identity) {
+    if (_current.identity != identity || _currentReady) return;
+    _currentReady = true;
+    if (_outgoing == null || !_controller.isCompleted) return;
+    _scheduleClearOutgoing();
+  }
+
+  void _scheduleClearOutgoing() {
+    if (_outgoingReleaseTimer != null || _outgoing == null) return;
+    if (_reduceMotion) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _outgoing != null) {
+          setState(() => _outgoing = null);
+        }
+      });
+      return;
+    }
+    _outgoingReleaseTimer = Timer(const Duration(milliseconds: 220), () {
+      _outgoingReleaseTimer = null;
+      if (mounted && _outgoing != null) {
+        setState(() => _outgoing = null);
+      }
+    });
+  }
+
+  void _handleStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed &&
+        _outgoing != null &&
+        _currentReady) {
+      _scheduleClearOutgoing();
+    }
+  }
+
+  @override
+  void dispose() {
+    _outgoingReleaseTimer?.cancel();
+    _animation.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return OverflowBox(
+      alignment: Alignment.topLeft,
+      minWidth: widget.windowSize.width,
+      maxWidth: widget.windowSize.width,
+      minHeight: widget.windowSize.height,
+      maxHeight: widget.windowSize.height,
+      child: Transform.translate(
+        offset: -widget.offset,
+        child: SizedBox(
+          width: widget.windowSize.width,
+          height: widget.windowSize.height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ImageFiltered(
+                key: const ValueKey('immersive-chrome-poster-blur'),
+                imageFilter: ImageFilter.blur(
+                  sigmaX: widget.blurSigma,
+                  sigmaY: widget.blurSigma,
+                  tileMode: TileMode.clamp,
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: colors.background),
+                    if (_outgoing case final outgoing?)
+                      _PosterArtworkLayer(
+                        key: ValueKey(('chrome-outgoing', outgoing.identity)),
+                        background: outgoing,
+                      ),
+                    FadeTransition(
+                      opacity: _animation,
+                      child: _PosterArtworkLayer(
+                        key: ValueKey(('chrome', _current.identity)),
+                        background: _current,
+                        onSettled: () => _markCurrentReady(_current.identity),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              DecoratedBox(
+                key: const ValueKey('immersive-chrome-poster-scrim'),
+                decoration: BoxDecoration(
+                  gradient: posterWindowScrimGradient(colors),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

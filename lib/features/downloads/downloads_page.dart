@@ -1317,6 +1317,12 @@ class OfflineMovieDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (itemId.isNotEmpty) {
+      ref.listen(
+        immersiveScrolledProvider('/downloads/item/$itemId'),
+        (_, _) {},
+      );
+    }
     final l = context.l10n;
     final colors = context.theme.colors;
     final dlState = ref.watch(downloadManagerProvider);
@@ -1434,6 +1440,12 @@ class OfflineSeriesDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (seriesId.isNotEmpty) {
+      ref.listen(
+        immersiveScrolledProvider('/downloads/series/$seriesId'),
+        (_, _) {},
+      );
+    }
     final l = context.l10n;
     final dlState = ref.watch(downloadManagerProvider);
     final syncState = ref.watch(offlineProgressSyncProvider);

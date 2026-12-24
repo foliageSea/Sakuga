@@ -1209,6 +1209,17 @@ void main() {
         }
         expect(backingOpacities(), everyElement(1));
 
+        // Switching to another tab and back keeps the scrolled backing active.
+        container.read(routerProvider).go('/library');
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        container.read(routerProvider).go('/home');
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(backingOpacities(), everyElement(1));
+
         if (mobile) {
           final bar = find.byType(GlassTabBar);
           final barBounds = tester.getRect(bar);

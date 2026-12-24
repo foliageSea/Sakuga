@@ -375,9 +375,19 @@ class AppShell extends ConsumerWidget {
             );
           }
 
+          final safeTop = !window.available && !immersiveMobile && !mobileLibrary;
+          final viewPadding = MediaQuery.paddingOf(context);
+          final chromeOffset = Offset(
+            sidebarWidth + viewPadding.left,
+            safeTop ? viewPadding.top : 0.0,
+          );
           return WindowPosterBackgroundScope(
             active: posterBackground != null,
             shellHosted: true,
+            background: posterBackground,
+            windowSize: constraints.biggest,
+            chromeOffset: chromeOffset,
+            sidebarBlurSigma: 64,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -388,7 +398,7 @@ class AppShell extends ConsumerWidget {
                   sidebarWidth: sidebarWidth,
                 ),
                 SafeArea(
-                  top: !window.available && !immersiveMobile && !mobileLibrary,
+                  top: safeTop,
                   child: Row(
                     children: [
                       AnimatedSize(

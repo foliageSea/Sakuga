@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
+import 'poster_background.dart';
+
 /// Whether the immersive page has scrolled its artwork away from under the
 /// window chrome, so the chrome needs its own frosted backing.
 final immersiveScrolledProvider = NotifierProvider.autoDispose
@@ -72,6 +74,37 @@ class ImmersiveChrome extends ConsumerWidget {
     final theme = context.theme;
     final colors = theme.colors;
     final dark = colors.brightness == Brightness.dark;
+    final posterScope = WindowPosterBackgroundScope.maybeOf(context);
+    final posterBackground = posterScope?.background;
+    final windowSize = posterScope?.windowSize;
+    final bottomBorder = Border(
+      bottom: BorderSide(
+        color: dark ? colors.border : colors.foreground.withValues(alpha: 0.09),
+        width: theme.style.borderWidth,
+      ),
+    );
+    final backing = posterBackground != null && windowSize != null
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              PosterChromeBackdrop(
+                background: posterBackground,
+                windowSize: windowSize,
+                offset: posterScope!.chromeOffset,
+                blurSigma: posterScope.sidebarBlurSigma,
+              ),
+              DecoratedBox(decoration: BoxDecoration(border: bottomBorder)),
+            ],
+          )
+        : BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.background.withValues(alpha: 0.72),
+                border: bottomBorder,
+              ),
+            ),
+          );
     return Stack(
       children: [
         Positioned.fill(
@@ -80,24 +113,7 @@ class ImmersiveChrome extends ConsumerWidget {
               key: const ValueKey('immersive-chrome-backing'),
               opacity: scrolled ? 1 : 0,
               duration: const Duration(milliseconds: 200),
-              child: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.background.withValues(alpha: 0.72),
-                      border: Border(
-                        bottom: BorderSide(
-                          color: dark
-                              ? colors.border
-                              : colors.foreground.withValues(alpha: 0.09),
-                          width: theme.style.borderWidth,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              child: ClipRect(child: backing),
             ),
           ),
         ),
