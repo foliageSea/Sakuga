@@ -65,10 +65,32 @@ class ProgressStore {
   ProgressStore(this._store);
   final EncryptedStore _store;
 
+  /// Optional observer invoked after web playback/played writes commit.
+  Future<void> Function(
+    BoundServer server,
+    String itemId,
+    ProgressEntry entry,
+  )?
+  onSaved;
+
   String _namespace(BoundServer server) => 'progress:${server.progressId}';
 
-  Future<void> save(BoundServer server, String itemId, ProgressEntry entry) =>
-      _storage(() => _store.save(_namespace(server), itemId, entry.encode()));
+  Future<void> save(
+    BoundServer server,
+    String itemId,
+    ProgressEntry entry, {
+    bool notifySync = true,
+  }) async {
+    await _storage(
+      () => _store.save(_namespace(server), itemId, entry.encode()),
+    );
+    if (notifySync) {
+      final hook = onSaved;
+      if (hook != null) {
+        await hook(server, itemId, entry);
+      }
+    }
+  }
 
   Future<void> remove(BoundServer server, String itemId) =>
       _storage(() => _store.delete(_namespace(server), itemId));

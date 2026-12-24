@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../core/settings/settings.dart';
+import '../features/sync/gateway_sync_service.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../shared/poster_hover_frame.dart';
 import 'mouse_back_navigation.dart';
@@ -13,13 +15,44 @@ import 'theme.dart';
 const _themeTransitionDuration = Duration(milliseconds: 300);
 const _themeTransitionCurve = Curves.easeInOut;
 
-class SakugaApp extends ConsumerWidget {
+class SakugaApp extends ConsumerStatefulWidget {
   const SakugaApp({super.key});
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SakugaApp> createState() => _SakugaAppState();
+}
+
+class _SakugaAppState extends ConsumerState<SakugaApp> {
+  AppLifecycleListener? _lifecycleListener;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) {
+      _lifecycleListener = AppLifecycleListener(
+        onResume: () {
+          if (!mounted) return;
+          ref.read(gatewaySyncProvider.notifier).onAppResumed();
+        },
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final router = ref.watch(routerProvider);
     final (:light, :dark) = ref.watch(appThemesProvider);
+    if (!kIsWeb) {
+      // Keep the optional gateway sync controller alive for background hooks.
+      ref.watch(gatewaySyncProvider.select((s) => s.loaded));
+    }
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

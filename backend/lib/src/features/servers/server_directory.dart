@@ -17,6 +17,7 @@ import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/media_server/server_probe.dart';
 import 'package:sakuga_media/data/metadata/metadata_store.dart';
+import 'package:sakuga_media/data/sync/sync_models.dart';
 import 'package:sakuga_media/data/openlist/openlist_auth.dart';
 import 'package:sakuga_media/data/openlist/openlist_client.dart';
 import 'package:sakuga_media/data/ugreen/ugreen_auth.dart';
@@ -178,6 +179,13 @@ class ServerDirectory {
 
   Iterable<BoundServer> get servers => _servers.values;
   BoundServer server(String id) => _servers[id] ?? (throw ApiError.notFound);
+  BoundServer? findBySyncKey(String syncKey) {
+    for (final entry in _servers.values) {
+      if (computeServerSyncKey(entry.profile) == syncKey) return entry;
+    }
+    return null;
+  }
+
   bool current(BoundServer server) => identical(_servers[server.id], server);
   void checkCurrent(BoundServer server) {
     if (!current(server)) throw ApiError.conflict;
@@ -546,6 +554,131 @@ class ServerDirectory {
     _servers.remove(id);
     _browsers.remove(id)?.close();
     invalidate(prior);
+  });
+
+  /// Inserts or updates a server entry from a native sync exchange without
+  /// issuing upstream network probes. Preserves existing server IDs,
+  /// `progressId`s, and credentials when [applyCredentials] is false.
+  Future<BoundServer> syncUpsert(
+    SyncServerPayload payload, {
+    required bool applyCredentials,
+    required void Function(BoundServer) invalidate,
+  }) => _writes.run(() async {
+    if (payload.directoryLibraries.length > _maxDirectoryLibraries) {
+      throw ApiError.invalid;
+    }
+    final targetKey = computeServerSyncKey(
+      payload.toServerProfile(id: 'check', applyCredentials: false),
+    );
+    final prior = findBySyncKey(targetKey);
+    if (prior == null && _servers.length >= 128) {
+      throw const ApiError(429, 'rateLimited');
+    }
+    final id = prior?.id ?? newToken();
+    final baseUrl = _baseUrl(payload.baseUrl, payload.type);
+    final normalizedPayload = SyncServerPayload(
+      name: payload.name,
+      type: payload.type,
+      baseUrl: baseUrl,
+      usesAccount: payload.usesAccount,
+      username: payload.username,
+      userId: payload.userId,
+      apiKey: payload.apiKey,
+      accessToken: payload.accessToken,
+      deviceId: payload.deviceId,
+      remoteServerId: payload.remoteServerId,
+      certificateFingerprint: payload.certificateFingerprint,
+      webDavMetadataMode: payload.webDavMetadataMode,
+      directoryLibraries: payload.directoryLibraries,
+    );
+    final rawProfile = normalizedPayload.toServerProfile(
+      id: id,
+      existing: prior?.profile,
+      applyCredentials: applyCredentials,
+    );
+    final deviceId = rawProfile.deviceId.isNotEmpty
+        ? rawProfile.deviceId
+        : (prior?.profile.deviceId.isNotEmpty == true
+              ? prior!.profile.deviceId
+              : newToken());
+    final String profileUserId;
+    final String boundUserId;
+    switch (rawProfile.type) {
+      case MediaServerType.webdav:
+        profileUserId = rawProfile.userId.isNotEmpty
+            ? rawProfile.userId
+            : 'webdav';
+        boundUserId = profileUserId;
+      case MediaServerType.openlist:
+        if (rawProfile.usesAccount) {
+          profileUserId = rawProfile.userId.isNotEmpty
+              ? identifier(rawProfile.userId)
+              : (rawProfile.username.isEmpty ? 'openlist' : '');
+          boundUserId =
+              (rawProfile.username.isEmpty || rawProfile.accessToken.isNotEmpty)
+              ? (profileUserId.isNotEmpty ? profileUserId : 'openlist')
+              : '';
+        } else {
+          profileUserId = '';
+          boundUserId = rawProfile.apiKey.isNotEmpty ? 'openlist' : '';
+        }
+      case MediaServerType.fnmovie:
+        if (rawProfile.accessToken.isNotEmpty) {
+          profileUserId = id;
+          boundUserId = id;
+        } else {
+          profileUserId = '';
+          boundUserId = '';
+        }
+      case MediaServerType.jellyfin:
+      case MediaServerType.emby:
+      case MediaServerType.ugreen:
+        if (rawProfile.usesAccount) {
+          profileUserId = rawProfile.userId.isNotEmpty
+              ? identifier(rawProfile.userId)
+              : '';
+          boundUserId = rawProfile.accessToken.isNotEmpty
+              ? profileUserId
+              : (prior?.userId ?? '');
+        } else {
+          profileUserId = '';
+          boundUserId = prior?.userId ?? '';
+        }
+    }
+    final profile = rawProfile.copyWith(
+      id: id,
+      baseUrl: baseUrl,
+      userId: profileUserId,
+      deviceId: deviceId,
+    );
+    final bound = BoundServer(
+      profile,
+      boundUserId,
+      (prior?.revision ?? 0) + 1,
+      prior?.progressId ?? newToken(),
+      prior?.userDisplayName ?? '',
+    );
+    await _store.save('servers', bound.id, bound.toStorage());
+    _servers[bound.id] = bound;
+    if (prior != null) {
+      _browsers.remove(prior.id)?.close();
+      invalidate(prior);
+    }
+    return bound;
+  });
+
+  /// Removes a server identified by [syncKey] during native sync.
+  Future<BoundServer?> syncRemoveBySyncKey(
+    String syncKey, {
+    required void Function(BoundServer) invalidate,
+  }) => _writes.run(() async {
+    final prior = findBySyncKey(syncKey);
+    if (prior == null) return null;
+    await _store.delete('servers', prior.id);
+    _servers.remove(prior.id);
+    _browsers.remove(prior.id)?.close();
+    invalidate(prior);
+    return prior;
   });
 
   Future<

@@ -1872,4 +1872,118 @@ class AppLocalizationsEn extends AppLocalizations {
   String castSwitchedDevice(String device) {
     return 'Casting to $device';
   }
+
+  @override
+  String get syncSectionTitle => 'Gateway Sync';
+
+  @override
+  String get syncWebDevicesTitle => 'Connected Sync Devices';
+
+  @override
+  String get syncStatusConnected => 'Connected';
+
+  @override
+  String get syncStatusDisconnected => 'Not connected';
+
+  @override
+  String get syncStatusSyncing => 'Syncing…';
+
+  @override
+  String get syncConnectAction => 'Connect Gateway';
+
+  @override
+  String get syncNowAction => 'Sync Now';
+
+  @override
+  String get syncDisconnectAction => 'Disconnect';
+
+  @override
+  String get syncDevicesAction => 'Devices';
+
+  @override
+  String get syncDevicesTitle => 'Sync Devices';
+
+  @override
+  String get syncDevicesEmpty => 'No connected native devices';
+
+  @override
+  String get syncDeviceCurrent => 'This device';
+
+  @override
+  String get syncDeviceRevoke => 'Revoke';
+
+  @override
+  String syncDeviceRevoked(String device) {
+    return 'Revoked $device';
+  }
+
+  @override
+  String get syncConnectDialogTitle => 'Connect to Sakuga Gateway';
+
+  @override
+  String get syncGatewayUrlLabel => 'Gateway URL';
+
+  @override
+  String get syncGatewayUrlPlaceholder =>
+      'https://sakuga.example.com or http://192.168.1.2:8080';
+
+  @override
+  String get syncSitePasswordLabel => 'Site password';
+
+  @override
+  String get syncDeviceNameLabel => 'Device name';
+
+  @override
+  String get syncConnectSubmit => 'Connect & Sync';
+
+  @override
+  String get syncConnecting => 'Connecting…';
+
+  @override
+  String get syncDisconnectTitle => 'Disconnect gateway sync?';
+
+  @override
+  String get syncDisconnectConfirm => 'Disconnect';
+
+  @override
+  String get syncServersToggle => 'Sync server profiles';
+
+  @override
+  String get syncCredentialsToggle => 'Sync login credentials';
+
+  @override
+  String get syncProgressToggle => 'Sync local playback progress';
+
+  @override
+  String get syncMetadataBindingsToggle => 'Sync manual metadata matches';
+
+  @override
+  String syncLastSyncedAt(String time) {
+    return 'Last synced: $time';
+  }
+
+  @override
+  String get syncNeverSynced => 'Not synced yet';
+
+  @override
+  String get syncErrorInvalidUrl => 'Invalid gateway URL';
+
+  @override
+  String get syncErrorInsecureHttp =>
+      'HTTPS is required for public hosts; HTTP is allowed on LAN only';
+
+  @override
+  String get syncErrorAuth => 'Invalid site password or revoked sync token';
+
+  @override
+  String get syncErrorRateLimited => 'Too many requests; try again later';
+
+  @override
+  String get syncErrorNetwork => 'Cannot reach gateway; check URL or network';
+
+  @override
+  String get syncErrorTimeout => 'Gateway request timed out';
+
+  @override
+  String get syncErrorGeneric => 'Sync failed; try again later';
 }

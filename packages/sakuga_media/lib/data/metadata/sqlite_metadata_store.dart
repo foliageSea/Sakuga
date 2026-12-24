@@ -161,6 +161,30 @@ class SqliteMetadataStore implements MetadataStore {
   }
 
   @override
+  List<MetadataBinding> listManualBindings({String? serverId}) {
+    final rows = serverId == null
+        ? _db.select(
+            '''
+            SELECT *
+            FROM metadata_bindings
+            WHERE match_source = ?
+            ORDER BY updated_at ASC;
+            ''',
+            [MetadataMatchSource.manual.name],
+          )
+        : _db.select(
+            '''
+            SELECT *
+            FROM metadata_bindings
+            WHERE server_id = ? AND match_source = ?
+            ORDER BY updated_at ASC;
+            ''',
+            [serverId, MetadataMatchSource.manual.name],
+          );
+    return [for (final row in rows) _rowToBinding(row)];
+  }
+
+  @override
   ScrapedEntity? getEntity(
     MetadataProviderKind provider,
     String externalId,

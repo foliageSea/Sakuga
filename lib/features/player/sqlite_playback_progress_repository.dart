@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/legacy_storage_migrator.dart';
@@ -15,7 +17,18 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
 
   final Future<SakugaDatabase?> Function() _databaseProvider;
   final SharedPreferencesAsync? _legacyPreferences;
+  final _localChangeController = StreamController<String>.broadcast();
   Future<SakugaDatabase>? _readyFuture;
+
+  /// Emits `serverId` whenever local playback progress or played status is
+  /// saved so optional gateway sync can schedule a debounced push.
+  Stream<String> get localChanges => _localChangeController.stream;
+
+  void _emitLocalChange(String serverId) {
+    if (!_localChangeController.isClosed) {
+      _localChangeController.add(serverId);
+    }
+  }
 
   Future<SakugaDatabase> _readyDb() {
     return _readyFuture ??= _init();
@@ -135,8 +148,9 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
           pending_sync,
           sync_position_ticks,
           sync_played,
-          sync_updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+          sync_updated_at,
+          gateway_sync_dirty
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1)
         ON CONFLICT(server_id, user_id, item_id) DO UPDATE SET
           position_ticks      = excluded.position_ticks,
           played              = excluded.played,
@@ -144,7 +158,8 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
           pending_sync        = 1,
           sync_position_ticks = excluded.sync_position_ticks,
           sync_played         = excluded.sync_played,
-          sync_updated_at     = excluded.sync_updated_at;
+          sync_updated_at     = excluded.sync_updated_at,
+          gateway_sync_dirty  = 1;
         ''',
         [
           serverId,
@@ -168,16 +183,19 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
           position_ticks,
           played,
           last_played_at,
-          pending_sync
-        ) VALUES (?, ?, ?, ?, ?, ?, 0)
+          pending_sync,
+          gateway_sync_dirty
+        ) VALUES (?, ?, ?, ?, ?, ?, 0, 1)
         ON CONFLICT(server_id, user_id, item_id) DO UPDATE SET
-          position_ticks = excluded.position_ticks,
-          played         = excluded.played,
-          last_played_at = excluded.last_played_at;
+          position_ticks     = excluded.position_ticks,
+          played             = excluded.played,
+          last_played_at     = excluded.last_played_at,
+          gateway_sync_dirty = 1;
         ''',
         [serverId, userId, itemId, positionTicks, playedInt, micros],
       );
     }
+    _emitLocalChange(serverId);
   }
 
   @override
@@ -206,8 +224,9 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
             pending_sync,
             sync_position_ticks,
             sync_played,
-            sync_updated_at
-          ) VALUES (?, ?, ?, 0, ?, ?, 0, NULL, NULL, NULL)
+            sync_updated_at,
+            gateway_sync_dirty
+          ) VALUES (?, ?, ?, 0, ?, ?, 0, NULL, NULL, NULL, 1)
           ON CONFLICT(server_id, user_id, item_id) DO UPDATE SET
             position_ticks      = 0,
             played              = excluded.played,
@@ -215,12 +234,14 @@ class SqlitePlaybackProgressRepository implements PlaybackProgressRepository {
             pending_sync        = 0,
             sync_position_ticks = NULL,
             sync_played         = NULL,
-            sync_updated_at     = NULL;
+            sync_updated_at     = NULL,
+            gateway_sync_dirty  = 1;
           ''',
           [serverId, userId, itemId, playedInt, micros],
         );
       }
     });
+    _emitLocalChange(serverId);
   }
 
   @override
@@ -324,3 +345,6 @@ PlaybackProgressRepository createNativePlaybackProgressRepository({
   databaseProvider: databaseProvider,
   legacyPreferences: legacyPreferences,
 );
+
+Stream<String>? localProgressChangesOf(PlaybackProgressRepository repo) =>
+    repo is SqlitePlaybackProgressRepository ? repo.localChanges : null;

@@ -1799,4 +1799,117 @@ class AppLocalizationsZh extends AppLocalizations {
   String castSwitchedDevice(String device) {
     return '已切换投屏至 $device';
   }
+
+  @override
+  String get syncSectionTitle => '网关同步';
+
+  @override
+  String get syncWebDevicesTitle => '已连接同步设备';
+
+  @override
+  String get syncStatusConnected => '已连接';
+
+  @override
+  String get syncStatusDisconnected => '未连接';
+
+  @override
+  String get syncStatusSyncing => '同步中…';
+
+  @override
+  String get syncConnectAction => '连接网关';
+
+  @override
+  String get syncNowAction => '立即同步';
+
+  @override
+  String get syncDisconnectAction => '断开';
+
+  @override
+  String get syncDevicesAction => '设备';
+
+  @override
+  String get syncDevicesTitle => '同步设备';
+
+  @override
+  String get syncDevicesEmpty => '暂无已连接的原生设备';
+
+  @override
+  String get syncDeviceCurrent => '本机';
+
+  @override
+  String get syncDeviceRevoke => '移除';
+
+  @override
+  String syncDeviceRevoked(String device) {
+    return '已移除设备 $device';
+  }
+
+  @override
+  String get syncConnectDialogTitle => '连接到 Sakuga 网关';
+
+  @override
+  String get syncGatewayUrlLabel => '网关地址';
+
+  @override
+  String get syncGatewayUrlPlaceholder =>
+      'https://sakuga.example.com 或 http://192.168.1.2:8080';
+
+  @override
+  String get syncSitePasswordLabel => '站点密码';
+
+  @override
+  String get syncDeviceNameLabel => '设备名称';
+
+  @override
+  String get syncConnectSubmit => '连接并同步';
+
+  @override
+  String get syncConnecting => '正在连接…';
+
+  @override
+  String get syncDisconnectTitle => '断开网关同步？';
+
+  @override
+  String get syncDisconnectConfirm => '断开';
+
+  @override
+  String get syncServersToggle => '同步服务器配置';
+
+  @override
+  String get syncCredentialsToggle => '同步登录凭据';
+
+  @override
+  String get syncProgressToggle => '同步本地播放进度';
+
+  @override
+  String get syncMetadataBindingsToggle => '同步手动元数据匹配';
+
+  @override
+  String syncLastSyncedAt(String time) {
+    return '上次同步：$time';
+  }
+
+  @override
+  String get syncNeverSynced => '尚未同步';
+
+  @override
+  String get syncErrorInvalidUrl => '网关地址格式无效';
+
+  @override
+  String get syncErrorInsecureHttp => '公网地址必须使用 HTTPS，局域网可使用 HTTP';
+
+  @override
+  String get syncErrorAuth => '站点密码错误或同步令牌已失效';
+
+  @override
+  String get syncErrorRateLimited => '请求过于频繁，请稍后重试';
+
+  @override
+  String get syncErrorNetwork => '无法连接到网关，请检查网络或地址';
+
+  @override
+  String get syncErrorTimeout => '连接网关超时';
+
+  @override
+  String get syncErrorGeneric => '同步失败，请稍后重试';
 }

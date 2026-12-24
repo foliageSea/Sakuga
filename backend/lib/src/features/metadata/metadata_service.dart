@@ -298,7 +298,7 @@ class MetadataService {
     ];
   }
 
-  Future<void> setManualBinding(String serverId, JsonObject input) async {
+  Future<String> setManualBinding(String serverId, JsonObject input) async {
     final rawPath = str(input, 'path', max: 2048);
     if (rawPath == null || rawPath.trim().isEmpty) throw ApiError.invalid;
     final providerRaw = str(input, 'provider', max: 32);
@@ -317,19 +317,23 @@ class MetadataService {
       throw ApiError.invalid;
     }
     final seasonNumber = number(input, 'seasonNumber', min: 0, max: 99);
+    final normalizedPath = WebDavPathCodec.normalizeRelativePath(rawPath);
     await _enricher.applyManualMatch(
       serverId: serverId,
-      normalizedPath: rawPath,
+      normalizedPath: normalizedPath,
       provider: provider,
       externalId: externalId,
       mediaKind: kind,
       seasonNumber: seasonNumber,
     );
+    return normalizedPath;
   }
 
-  void clearBinding(String serverId, String rawPath) {
+  String clearBinding(String serverId, String rawPath) {
     if (rawPath.trim().isEmpty) throw ApiError.invalid;
-    _enricher.clearMatch(serverId, rawPath);
+    final normalizedPath = WebDavPathCodec.normalizeRelativePath(rawPath);
+    _enricher.clearMatch(serverId, normalizedPath);
+    return normalizedPath;
   }
 
   /// Non-blocking Stage-2 background enrichment for WebDAV browse items.

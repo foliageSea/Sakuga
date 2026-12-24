@@ -9,7 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 final _log = Logger('SakugaDatabase');
 
-const int sakugaSchemaVersion = 1;
+const int sakugaSchemaVersion = 2;
 
 bool _linuxOverrideRegistered = false;
 
@@ -98,6 +98,12 @@ class SakugaDatabase {
     if (version < 1) {
       transaction((db) {
         _createSchemaV1(db);
+        _migrateToV2(db);
+        db.execute('PRAGMA user_version = $sakugaSchemaVersion;');
+      });
+    } else if (version < 2) {
+      transaction((db) {
+        _migrateToV2(db);
         db.execute('PRAGMA user_version = $sakugaSchemaVersion;');
       });
     }
@@ -214,6 +220,46 @@ class SakugaDatabase {
         air_date         TEXT,
         fetched_at       INTEGER NOT NULL,
         PRIMARY KEY (provider, external_id, season_number, episode_number)
+      );
+    ''');
+  }
+
+  static void _migrateToV2(Database db) {
+    final columns = db.select('PRAGMA table_info(playback_progress);');
+    final hasGatewayDirty = columns.any(
+      (row) => row['name'] == 'gateway_sync_dirty',
+    );
+    if (!hasGatewayDirty) {
+      db.execute('''
+        ALTER TABLE playback_progress
+        ADD COLUMN gateway_sync_dirty INTEGER NOT NULL DEFAULT 0;
+      ''');
+    }
+
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_server_meta (
+        sync_key      TEXT PRIMARY KEY,
+        updated_at_ms INTEGER NOT NULL,
+        deleted       INTEGER NOT NULL DEFAULT 0,
+        dirty         INTEGER NOT NULL DEFAULT 0
+      );
+    ''');
+
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_binding_tombstones (
+        server_sync_key TEXT NOT NULL,
+        normalized_path TEXT NOT NULL,
+        deleted_at_ms   INTEGER NOT NULL,
+        dirty           INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (server_sync_key, normalized_path)
+      );
+    ''');
+
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_binding_dirty (
+        server_sync_key TEXT NOT NULL,
+        normalized_path TEXT NOT NULL,
+        PRIMARY KEY (server_sync_key, normalized_path)
       );
     ''');
   }

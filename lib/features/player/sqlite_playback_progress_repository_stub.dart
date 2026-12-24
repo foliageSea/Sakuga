@@ -7,3 +7,5 @@ PlaybackProgressRepository createNativePlaybackProgressRepository({
   required Future<SakugaDatabase?> Function() databaseProvider,
   required SharedPreferencesAsync legacyPreferences,
 }) => PreferencesPlaybackProgressRepository(legacyPreferences);
+
+Stream<String>? localProgressChangesOf(PlaybackProgressRepository repo) => null;
