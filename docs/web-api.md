@@ -2,7 +2,7 @@
 
 [部署与配置](web.md) · [文档索引](README.md)
 
-Docker 部署中，同一个 Dart 网关提供 Flutter Web 静态文件，以及同源的 `/api/v1`（JSON）和 `/media/`（资源）接口。原生客户端不依赖网关。此接口用于同版本 Web 前端，不是面向第三方客户端的稳定公开 API。
+Docker 部署中，同一个 Dart 网关提供 Flutter Web 静态文件，以及同源的 `/api/v1`（JSON）和 `/media/`（资源）接口。原生客户端播放不依赖网关，但可按需连接 `/api/v1/sync/*` 将自托管网关作为私有双向同步中心。此接口用于同版本前后端与原生同步，不是面向第三方客户端的稳定公开 API。
 
 ## 登录与错误
 
@@ -50,3 +50,15 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | `PUT /servers/{id}/metadata/binding` | 为指定 WebDAV 路径锁定手动匹配条目并刷新实体缓存 |
 | `DELETE /servers/{id}/metadata/binding` | 清除指定 WebDAV 路径的手动/自动绑定 |
 | `DELETE /servers/{id}/metadata/cache` | 清空单台 WebDAV 服务器的路径绑定，并回收无引用的孤立作品与分集缓存 |
+
+## 原生客户端同步（`/api/v1/sync/*`）
+
+原生端使用独立的设备同步令牌（`Authorization: Bearer <token>`），与 Web 会话 Cookie 隔离：同步令牌仅允许访问 `/api/v1/sync/*`，不能访问 Web 媒体代理或其他接口；服务端在 `EncryptedStore` 中仅存储令牌的 SHA-256 哈希。
+
+| 方法、路径（相对 `/api/v1`） | 鉴权 | 说明 |
+| --- | --- | --- |
+| `POST /sync/tokens` | 站点密码（原生配对，复用登录限流，无需浏览器 `Origin`）或 Web 会话 | 签发设备同步令牌，请求 `{password?, deviceName}`，返回 `{device, token}`（明文令牌仅返回一次） |
+| `GET /sync/tokens` | Bearer 同步令牌或 Web 会话 | 列出已配对同步设备（`id` / `deviceName` / `createdAtMs` / `lastUsedAtMs` / `current`） |
+| `DELETE /sync/tokens/{tokenId}` | Bearer 同步令牌或 Web 会话 | 吊销指定设备同步令牌，返回 204 |
+| `GET /sync/status` | Bearer 同步令牌 | 返回当前设备信息、网关 `serverVersion` 与服务器／进度／手动绑定统计 |
+| `POST /sync/exchange` | Bearer 同步令牌 | 单次原子增量双向同步（正文上限 2 MiB）：按 `sinceVersion` 交换服务器配置（按规范化 `syncKey` 对齐，凭据默认不传输）、本地进度型服务器（绿联／WebDAV／OpenList）播放进度与 `manual` 手动元数据绑定，冲突按 UTC `updatedAtMs`（Last-Write-Wins）裁决并传播删除墓碑 |
