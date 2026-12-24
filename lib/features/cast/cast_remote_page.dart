@@ -722,10 +722,12 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final isDirect = session.routeMode == LanCastRouteMode.direct;
-    final routeDotColor = isDirect
-        ? const Color(0xFF4ADE80)
-        : const Color(0xFFFBBF24);
+    final statusDotColor = session.error != null
+        ? const Color(0xFFFB7185)
+        : (session.busy ||
+                session.transportState == DlnaTransportState.transitioning)
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFF4ADE80);
     return Stack(
       children: [
         const Positioned.fill(
@@ -767,7 +769,7 @@ class _TopBar extends StatelessWidget {
                             width: 7,
                             height: 7,
                             decoration: BoxDecoration(
-                              color: routeDotColor,
+                              color: statusDotColor,
                               shape: BoxShape.circle,
                             ),
                           ),
