@@ -164,6 +164,11 @@ class DetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Keep this detail page's scroll state alive across tab switches while the
+    // page stays mounted, and let it auto-dispose once the route is popped.
+    if (itemId.isNotEmpty) {
+      ref.listen(immersiveScrolledProvider('/library/$itemId'), (_, _) {});
+    }
     final library = ref.watch(libraryViewsProvider);
     final preview = initialItem?.id == itemId ? initialItem : null;
     final content = library.when(

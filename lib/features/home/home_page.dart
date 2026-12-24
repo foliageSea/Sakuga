@@ -34,6 +34,9 @@ class HomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Keep the home scroll state alive while this branch stays mounted offstage
+    // across tab switches, so returning to a scrolled Home keeps its chrome backing.
+    ref.listen(immersiveScrolledProvider('/home'), (_, _) {});
     final l = context.l10n;
     final servers = ref.watch(serversProvider);
     // The shell overlays its chrome while the carousel artwork extends under
