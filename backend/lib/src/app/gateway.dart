@@ -8,6 +8,7 @@ import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
+import 'package:sakuga_media/data/sync/sync_models.dart';
 import 'package:sakuga_media/gateway_codec.dart';
 import 'package:shelf/shelf.dart';
 
@@ -19,6 +20,7 @@ import '../features/metadata/metadata_service.dart';
 import '../features/playback/playback.dart';
 import '../features/playback/progress_store.dart';
 import '../features/servers/server_directory.dart';
+import '../features/sync/sync_service.dart';
 
 part 'gateway_rest.dart';
 
@@ -32,6 +34,7 @@ class Gateway {
     this._resources,
     this._playback,
     this._metadata,
+    this._sync,
   );
 
   static Future<Gateway> open({
@@ -65,6 +68,14 @@ class Gateway {
       metadataLanguage: () => metadata.config.language,
     );
     final progress = ProgressStore(store);
+    final sync = await SyncService.open(
+      store: store,
+      directory: directory,
+      progress: progress,
+      metadata: metadata,
+      clock: clock,
+    );
+    progress.onSaved = sync.recordProgressSaved;
     final playback = PlaybackManager(
       directory: directory,
       progress: progress,
@@ -74,7 +85,15 @@ class Gateway {
       sweepInterval: sweepInterval,
       now: clock ?? DateTime.now,
     );
-    return Gateway._(auth, directory, progress, resources, playback, metadata);
+    return Gateway._(
+      auth,
+      directory,
+      progress,
+      resources,
+      playback,
+      metadata,
+      sync,
+    );
   }
 
   final SiteAuth _auth;
@@ -83,6 +102,7 @@ class Gateway {
   final ResourceService _resources;
   final PlaybackManager _playback;
   final MetadataService _metadata;
+  final SyncService _sync;
   final _requests = <Future<void>>{};
   bool _closed = false;
 
@@ -178,6 +198,9 @@ class Gateway {
       if (owner != null) _playback.revokeOwner(owner);
       return _restResponse(204);
     }
+    if (path.isNotEmpty && path.first == 'sync') {
+      return _handleSync(path, method, request, shelfRequest);
+    }
     final owner = _auth.sessionId(request);
     if (owner == null) throw ApiError.siteAuth;
     _auth.validateOrigin(request);
@@ -198,6 +221,7 @@ class Gateway {
           checkOwner: checkOwner,
           invalidate: _playback.revokeServer,
         );
+        await _sync.recordServerSaved(saved);
         return _restResponse(201, saved.toPublicJson());
       case ['servers', 'authorize'] when method == 'POST':
         final origin = await _directory.authorizeOrigin(
@@ -251,6 +275,9 @@ class Gateway {
           bytes,
           checkOwner: checkOwner,
         );
+        if (result.added > 0) {
+          await _sync.recordImportedServers();
+        }
         return _restResponse(200, {
           'added': result.added,
           'skipped': result.skipped,
@@ -262,11 +289,13 @@ class Gateway {
           checkOwner: checkOwner,
           invalidate: _playback.revokeServer,
         );
+        await _sync.recordServerSaved(saved);
         return _restResponse(200, saved.toPublicJson());
       case ['servers', final id] when method == 'DELETE':
         final revision = query.integer('revision', min: 1);
         if (revision == null) throw ApiError.conflict;
         final serverId = identifier(id);
+        final prior = _directory.server(serverId);
         await _directory.remove(
           serverId,
           revision,
@@ -274,6 +303,7 @@ class Gateway {
           invalidate: _playback.revokeServer,
         );
         _metadata.clearServerCache(serverId);
+        await _sync.recordServerRemoved(prior);
         return _restResponse(204);
       case ['metadata', 'settings'] when method == 'GET':
         return _restResponse(200, _metadata.publicSettings());
@@ -313,7 +343,11 @@ class Gateway {
           }
           final body = await _readRestJson(shelfRequest);
           checkOwner();
-          await _metadata.setManualBinding(server.id, body);
+          final normalizedPath = await _metadata.setManualBinding(
+            server.id,
+            body,
+          );
+          await _sync.recordManualBindingSaved(server, normalizedPath);
           return _restResponse(204);
         }
         if (subpath case ['metadata', 'binding'] when method == 'DELETE') {
@@ -323,7 +357,8 @@ class Gateway {
           final rawPath = query.string('path');
           if (rawPath == null || rawPath.isEmpty) throw ApiError.invalid;
           checkOwner();
-          _metadata.clearBinding(server.id, rawPath);
+          final normalizedPath = _metadata.clearBinding(server.id, rawPath);
+          await _sync.recordManualBindingCleared(server, normalizedPath);
           return _restResponse(204);
         }
         if (subpath case ['metadata', 'cache'] when method == 'DELETE') {
@@ -644,6 +679,100 @@ class Gateway {
     await response.close();
   }
 
+  Future<Response> _handleSync(
+    List<String> path,
+    String method,
+    HttpRequest request,
+    Request shelfRequest,
+  ) async {
+    switch (path) {
+      case ['sync', 'tokens'] when method == 'POST':
+        final webOwner = _auth.sessionId(request);
+        if (webOwner != null) {
+          _auth.validateOrigin(request);
+          final body = await _readRestJson(shelfRequest);
+          if (!_auth.isSessionActive(webOwner)) throw ApiError.siteAuth;
+          final deviceName = str(body, 'deviceName', max: 128);
+          if (deviceName == null || deviceName.trim().isEmpty) {
+            throw ApiError.invalid;
+          }
+          final issued = await _sync.issueToken(deviceName);
+          return _restResponse(201, {
+            'device': issued.device.toJson(),
+            'token': issued.token,
+          });
+        }
+        final checkPassword = _auth.startSyncLogin(request);
+        final body = await _readRestJson(shelfRequest);
+        final password = str(body, 'password', max: 4096);
+        final deviceName = str(body, 'deviceName', max: 128);
+        if (password == null ||
+            deviceName == null ||
+            deviceName.trim().isEmpty) {
+          throw ApiError.invalid;
+        }
+        if (!checkPassword(password)) throw ApiError.siteAuth;
+        final issued = await _sync.issueToken(deviceName);
+        return _restResponse(201, {
+          'device': issued.device.toJson(),
+          'token': issued.token,
+        });
+      case ['sync', 'tokens'] when method == 'GET':
+        final bearer = await _sync.authenticateBearer(request);
+        if (bearer != null) {
+          return _restResponse(200, {
+            'devices': [
+              for (final d in _sync.listTokens(currentId: bearer.id))
+                d.toJson(),
+            ],
+          });
+        }
+        final webOwner = _auth.sessionId(request);
+        if (webOwner == null) throw ApiError.siteAuth;
+        return _restResponse(200, {
+          'devices': [for (final d in _sync.listTokens()) d.toJson()],
+        });
+      case ['sync', 'tokens', final tokenId] when method == 'DELETE':
+        final bearer = await _sync.authenticateBearer(request);
+        if (bearer == null) {
+          final webOwner = _auth.sessionId(request);
+          if (webOwner == null) throw ApiError.siteAuth;
+          _auth.validateOrigin(request);
+        }
+        await _sync.revokeToken(identifier(tokenId));
+        return _restResponse(204);
+      case ['sync', 'status'] when method == 'GET':
+        final bearer = await _sync.authenticateBearer(request);
+        if (bearer == null) throw ApiError.siteAuth;
+        return _restResponse(200, _sync.status(bearer).toJson());
+      case ['sync', 'exchange'] when method == 'POST':
+        final bearer = await _sync.authenticateBearer(request);
+        if (bearer == null) throw ApiError.siteAuth;
+        final bytes = await _readRestBytes(
+          shelfRequest,
+          maximum: syncExchangeMaxBytes,
+        );
+        final SyncExchangeRequest exchangeRequest;
+        try {
+          final decoded = jsonDecode(utf8.decode(bytes));
+          if (decoded is! Map<String, dynamic>) throw const FormatException();
+          exchangeRequest = SyncExchangeRequest.fromJson(decoded);
+        } on FormatException {
+          throw ApiError.invalid;
+        }
+        final result = await _sync.exchange(
+          exchangeRequest,
+          invalidateServer: _playback.revokeServer,
+        );
+        return _restResponse(
+          200,
+          result.toJson(includeCredentials: exchangeRequest.syncCredentials),
+        );
+      default:
+        throw ApiError.notFound;
+    }
+  }
+
   Future<void> close() async {
     _closed = true;
     // Streaming detaches sockets to detect client disconnects. Revoke them
@@ -651,6 +780,7 @@ class Gateway {
     _resources.close();
     await Future.wait(_requests.toList());
     await _playback.close();
+    await _sync.close();
     await _directory.close();
     _metadata.close();
   }

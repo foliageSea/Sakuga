@@ -14,6 +14,10 @@ abstract interface class MetadataStore {
 
   void deleteBinding(String serverId, String normalizedPath);
 
+  /// Lists all user-locked (`manual`) metadata bindings, optionally filtered
+  /// to a single [serverId].
+  List<MetadataBinding> listManualBindings({String? serverId});
+
   ScrapedEntity? getEntity(
     MetadataProviderKind provider,
     String externalId,

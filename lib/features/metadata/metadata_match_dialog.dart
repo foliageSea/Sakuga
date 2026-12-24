@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
@@ -7,6 +9,7 @@ import 'package:sakuga_media/data/metadata/metadata_models.dart';
 
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
+import '../sync/gateway_sync_service.dart';
 import 'metadata_providers.dart';
 
 typedef MetadataManualSearchFn = Future<List<MetadataSearchCandidate>> Function(
@@ -189,6 +192,14 @@ class _MetadataMatchDialogContentState
                 normalizedPath: widget.normalizedPath,
                 resolved: resolved,
               );
+          unawaited(
+            ref
+                .read(gatewaySyncProvider.notifier)
+                .onLocalManualBindingSaved(
+                  widget.serverId,
+                  widget.normalizedPath,
+                ),
+          );
         }
       }
       ref.read(metadataCacheRevisionProvider.notifier).bump();
@@ -222,6 +233,14 @@ class _MetadataMatchDialogContentState
               normalizedPath: widget.normalizedPath,
               resolved: null,
             );
+        unawaited(
+          ref
+              .read(gatewaySyncProvider.notifier)
+              .onLocalManualBindingCleared(
+                widget.serverId,
+                widget.normalizedPath,
+              ),
+        );
       }
       ref.read(metadataCacheRevisionProvider.notifier).bump();
       if (mounted) Navigator.of(context).pop(true);

@@ -3511,6 +3511,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Casting to {device}'**
   String castSwitchedDevice(String device);
+
+  /// No description provided for @syncSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway Sync'**
+  String get syncSectionTitle;
+
+  /// No description provided for @syncWebDevicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected Sync Devices'**
+  String get syncWebDevicesTitle;
+
+  /// No description provided for @syncStatusConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get syncStatusConnected;
+
+  /// No description provided for @syncStatusDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get syncStatusDisconnected;
+
+  /// No description provided for @syncStatusSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get syncStatusSyncing;
+
+  /// No description provided for @syncConnectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Gateway'**
+  String get syncConnectAction;
+
+  /// No description provided for @syncNowAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Now'**
+  String get syncNowAction;
+
+  /// No description provided for @syncDisconnectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get syncDisconnectAction;
+
+  /// No description provided for @syncDevicesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get syncDevicesAction;
+
+  /// No description provided for @syncDevicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Devices'**
+  String get syncDevicesTitle;
+
+  /// No description provided for @syncDevicesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No connected native devices'**
+  String get syncDevicesEmpty;
+
+  /// No description provided for @syncDeviceCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get syncDeviceCurrent;
+
+  /// No description provided for @syncDeviceRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get syncDeviceRevoke;
+
+  /// No description provided for @syncDeviceRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked {device}'**
+  String syncDeviceRevoked(String device);
+
+  /// No description provided for @syncConnectDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Sakuga Gateway'**
+  String get syncConnectDialogTitle;
+
+  /// No description provided for @syncGatewayUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway URL'**
+  String get syncGatewayUrlLabel;
+
+  /// No description provided for @syncGatewayUrlPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'https://sakuga.example.com or http://192.168.1.2:8080'**
+  String get syncGatewayUrlPlaceholder;
+
+  /// No description provided for @syncSitePasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Site password'**
+  String get syncSitePasswordLabel;
+
+  /// No description provided for @syncDeviceNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Device name'**
+  String get syncDeviceNameLabel;
+
+  /// No description provided for @syncConnectSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect & Sync'**
+  String get syncConnectSubmit;
+
+  /// No description provided for @syncConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get syncConnecting;
+
+  /// No description provided for @syncDisconnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect gateway sync?'**
+  String get syncDisconnectTitle;
+
+  /// No description provided for @syncDisconnectConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get syncDisconnectConfirm;
+
+  /// No description provided for @syncServersToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync server profiles'**
+  String get syncServersToggle;
+
+  /// No description provided for @syncCredentialsToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync login credentials'**
+  String get syncCredentialsToggle;
+
+  /// No description provided for @syncProgressToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync local playback progress'**
+  String get syncProgressToggle;
+
+  /// No description provided for @syncMetadataBindingsToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync manual metadata matches'**
+  String get syncMetadataBindingsToggle;
+
+  /// No description provided for @syncLastSyncedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced: {time}'**
+  String syncLastSyncedAt(String time);
+
+  /// No description provided for @syncNeverSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced yet'**
+  String get syncNeverSynced;
+
+  /// No description provided for @syncErrorInvalidUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid gateway URL'**
+  String get syncErrorInvalidUrl;
+
+  /// No description provided for @syncErrorInsecureHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTPS is required for public hosts; HTTP is allowed on LAN only'**
+  String get syncErrorInsecureHttp;
+
+  /// No description provided for @syncErrorAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid site password or revoked sync token'**
+  String get syncErrorAuth;
+
+  /// No description provided for @syncErrorRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests; try again later'**
+  String get syncErrorRateLimited;
+
+  /// No description provided for @syncErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach gateway; check URL or network'**
+  String get syncErrorNetwork;
+
+  /// No description provided for @syncErrorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway request timed out'**
+  String get syncErrorTimeout;
+
+  /// No description provided for @syncErrorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed; try again later'**
+  String get syncErrorGeneric;
 }
 
 class _AppLocalizationsDelegate

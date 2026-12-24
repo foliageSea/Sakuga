@@ -488,6 +488,35 @@ final class SiteAuth {
     };
   }
 
+  /// Reserves a native sync pairing attempt without requiring a browser Origin
+  /// header or issuing a web session cookie. Shares the same rate limiter and
+  /// constant-time password verification as browser login.
+  bool Function(String) startSyncLogin(HttpRequest request) {
+    if (request.method != 'POST') {
+      throw const SecurityException(
+        HttpStatus.methodNotAllowed,
+        'Method not allowed.',
+      );
+    }
+    final attemptedAt = _clock();
+    _takeAttempt(
+      request.connectionInfo?.remoteAddress.address ?? 'unknown',
+      attemptedAt,
+    );
+    var checked = false;
+    return (password) {
+      if (checked) return false;
+      checked = true;
+      final now = _clock();
+      if (!now.isBefore(attemptedAt.add(_attemptWindow))) return false;
+      return password.length <= _passwordLimit &&
+          _fixedTimeEqual(
+            _passwordMac,
+            _passwordMacKey.convert(utf8.encode(password)).bytes,
+          );
+    };
+  }
+
   bool _checkPassword(
     HttpRequest request,
     String password,

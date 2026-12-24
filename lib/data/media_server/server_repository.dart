@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/sync/sync_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_exception.dart';
 import '../../core/settings/settings.dart';
+import '../../features/sync/gateway_sync_service.dart';
 import '../gateway/gateway_auth.dart';
 import '../gateway/gateway_servers.dart';
 import 'server_config.dart';
@@ -89,14 +92,33 @@ class ServersNotifier extends AsyncNotifier<List<ServerProfile>> {
   Future<void> add(ServerProfile server) async {
     final current = state.value ?? await future;
     await _save([...current, server]);
+    if (!kIsWeb) {
+      unawaited(ref.read(gatewaySyncProvider.notifier).onLocalServerUpsert(server));
+    }
   }
 
   Future<void> upsert(ServerProfile server, {String? replacingId}) async {
     final current = state.value ?? await future;
+    final targetId = replacingId ?? server.id;
+    final previous = current.where((item) => item.id == targetId).firstOrNull;
     await _save([
       for (final item in current)
-        if (item.id == (replacingId ?? server.id)) server else item,
+        if (item.id == targetId) server else item,
     ]);
+    if (!kIsWeb) {
+      final sync = ref.read(gatewaySyncProvider.notifier);
+      if (previous != null &&
+          computeServerSyncKey(previous) != computeServerSyncKey(server)) {
+        unawaited(sync.onLocalServerRemoved(previous));
+      }
+      unawaited(sync.onLocalServerUpsert(server));
+    }
+  }
+
+  /// Applies a server list produced by gateway sync without re-marking
+  /// incoming entries as dirty local edits.
+  Future<void> applySyncedServers(List<ServerProfile> servers) async {
+    await _save(servers);
   }
 
   /// The first saved profile is the active server used by all media providers.
@@ -122,7 +144,13 @@ class ServersNotifier extends AsyncNotifier<List<ServerProfile>> {
 
   Future<void> remove(String id) async {
     final current = state.value ?? await future;
+    final removed = current.where((server) => server.id == id).firstOrNull;
     await _save(current.where((server) => server.id != id).toList());
+    if (!kIsWeb && removed != null) {
+      unawaited(
+        ref.read(gatewaySyncProvider.notifier).onLocalServerRemoved(removed),
+      );
+    }
   }
 
   Future<ServerConfigMerge> importConfig(List<ServerProfile> incoming) async {
@@ -149,6 +177,12 @@ class ServersNotifier extends AsyncNotifier<List<ServerProfile>> {
       );
     }
     await _save([...current, ...added]);
+    if (!kIsWeb) {
+      final sync = ref.read(gatewaySyncProvider.notifier);
+      for (final server in added) {
+        unawaited(sync.onLocalServerUpsert(server));
+      }
+    }
     return (added: added, skipped: preview.skipped);
   }
 

@@ -27,6 +27,7 @@ import '../player/controls/player_playback_speed.dart';
 import '../player/controls/player_shortcuts.dart';
 import 'player_style_choices.dart';
 import 'runtime_environment_section.dart';
+import 'gateway_sync_section.dart';
 import 'live_logs_section.dart';
 import 'metadata_settings_section.dart';
 import 'servers_section.dart';
@@ -312,6 +313,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               saving: _saving,
               onUpdate: _update,
             );
+            final gatewaySync = GatewaySyncSection(
+              padding: padding,
+              disabled: _saving,
+            );
             if (wide) {
               return Row(
                 spacing: 16,
@@ -328,7 +333,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     child: Column(
                       spacing: 12,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [playback, metadata],
+                      children: [playback, metadata, gatewaySync],
                     ),
                   ),
                 ],
@@ -337,7 +342,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             return Column(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [language, avatars, ?downloads, playback, metadata],
+              children: [
+                language,
+                avatars,
+                ?downloads,
+                playback,
+                metadata,
+                gatewaySync,
+              ],
             );
           },
         ),
