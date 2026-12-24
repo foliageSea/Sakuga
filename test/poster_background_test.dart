@@ -4,8 +4,10 @@ import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:sakuga/shared/immersive.dart';
 import 'package:sakuga/shared/poster_background.dart';
 
 PosterBackground _poster(String name) => PosterBackground(
@@ -325,4 +327,121 @@ void main() {
     await tester.pump(const Duration(milliseconds: 220));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'scrolled immersive chrome matches sidebar blur and scrim when poster background is active',
+    (tester) async {
+      const windowSize = Size(1280, 720);
+      const chromeOffset = Offset(76, 0);
+      final poster = _poster('chrome-match');
+      for (final theme in [
+        FTheme.neutral.dark.desktop,
+        FTheme.neutral.light.desktop,
+      ]) {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            key: ValueKey(theme.colors.brightness),
+            container: container,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: FTheme(
+                data: theme,
+                child: WindowPosterBackgroundScope(
+                  active: true,
+                  shellHosted: true,
+                  background: poster,
+                  windowSize: windowSize,
+                  chromeOffset: chromeOffset,
+                  sidebarBlurSigma: 64,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: windowSize.width - chromeOffset.dx,
+                      height: 48,
+                      child: ImmersiveChrome(
+                        route: '/home',
+                        overArtworkTheme: FTheme.neutral.dark.desktop,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        container.read(immersiveScrolledProvider('/home').notifier).set(true);
+        await tester.pumpAndSettle();
+
+        final backdrop = tester.widget<PosterChromeBackdrop>(
+          find.byType(PosterChromeBackdrop),
+        );
+        expect(backdrop.background, poster);
+        expect(backdrop.windowSize, windowSize);
+        expect(backdrop.offset, chromeOffset);
+        expect(backdrop.blurSigma, 64);
+
+        final blur = tester.widget<ImageFiltered>(
+          find.byKey(const ValueKey('immersive-chrome-poster-blur')),
+        );
+        expect(
+          blur.imageFilter,
+          ImageFilter.blur(sigmaX: 64, sigmaY: 64, tileMode: TileMode.clamp),
+        );
+
+        final scrim = tester.widget<DecoratedBox>(
+          find.byKey(const ValueKey('immersive-chrome-poster-scrim')),
+        );
+        final decoration = scrim.decoration as BoxDecoration;
+        expect(decoration.gradient, posterWindowScrimGradient(theme.colors));
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'scrolled immersive chrome falls back to frosted backdrop without poster background',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: FTheme(
+              data: FTheme.neutral.dark.desktop,
+              child: WindowPosterBackgroundScope(
+                active: false,
+                shellHosted: true,
+                windowSize: const Size(1280, 720),
+                child: SizedBox(
+                  width: 1200,
+                  height: 48,
+                  child: ImmersiveChrome(
+                    route: '/library/1',
+                    overArtworkTheme: FTheme.neutral.dark.desktop,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      container
+          .read(immersiveScrolledProvider('/library/1').notifier)
+          .set(true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PosterChromeBackdrop), findsNothing);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
