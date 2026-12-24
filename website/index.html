@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05060A">
-  <meta name="description" content="Sakuga 是开源个人影音客户端，支持 Jellyfin、Emby、飞牛、绿联、WebDAV 与 OpenList / AList（支持 Bangumi / TMDB 在线元数据刮削），提供原画播放、离线缓存、实时超分与自托管 Web 版。">
+  <meta name="description" content="Sakuga 是开源个人影音客户端，支持 Jellyfin、Emby、飞牛、绿联、WebDAV 与 OpenList / AList（支持拼音搜索与 Bangumi / TMDB 在线刮削），提供原画播放、DLNA 投屏、离线缓存、实时超分与自托管 Web 版。">
   <title>Sakuga — 每一帧，值得细看。</title>
   <link rel="icon" href="assets/sakuga.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/hero-poster.webp" fetchpriority="high">
@@ -97,7 +97,7 @@
         <div class="section-head centered">
           <p class="kicker">01 / MEDIA SERVERS</p>
           <h2>一处入口，<br><span>连接你的全部片库。</span></h2>
-          <p class="section-desc">直接接入已有媒体服务器，无需重新整理或导入片源。浏览、搜索、选集与续播，尽在 Sakuga。</p>
+          <p class="section-desc">直接接入已有媒体服务器，无需重新整理或导入片源。浏览、拼音搜索、选集与续播，尽在 Sakuga。</p>
         </div>
 
         <div class="server-grid">
@@ -147,7 +147,7 @@
             </div>
             <div class="server-body">
               <h3>WebDAV</h3>
-              <p>目录树浏览 · 本地 NFO / 封面 / 字幕 · 可选 Bangumi / TMDB 刮削与手动修正</p>
+              <p>自定义目录分类 · 本地 NFO / 封面 / 字幕 · 可选 Bangumi / TMDB 刮削与手动修正</p>
             </div>
           </article>
 
@@ -157,7 +157,7 @@
             </div>
             <div class="server-body">
               <h3>OpenList / AList</h3>
-              <p>原生接口直连 · 账号 / 游客 / 静态令牌 · 服务端搜索与网盘直链 · 可选在线刮削</p>
+              <p>原生接口直连 · 自定义目录分类 · 账号 / 游客 / 静态令牌 · 服务端搜索与在线刮削</p>
             </div>
           </article>
         </div>
@@ -304,16 +304,24 @@
             <p>默认原画直放，Jellyfin / Emby 支持随时按需切换转码画质。</p>
           </article>
           <article class="spec-item">
+            <h3>局域网 DLNA 投屏</h3>
+            <p>原生端支持 SSDP 设备发现、沉浸遥控与悬浮迷你条，内置局域网代理与 HLS 字幕烧录协商。</p>
+          </article>
+          <article class="spec-item">
             <h3>离线下载与断网观影</h3>
             <p>原生端支持原画或转码离线缓存，联网后自动回写播放进度。</p>
           </article>
           <article class="spec-item">
+            <h3>全库拼音极速检索</h3>
+            <p>跨六类媒体服务器支持拼音全拼与首字母搜索，WebDAV / OpenList 支持自定义目录分类。</p>
+          </article>
+          <article class="spec-item">
             <h3>断点续播与剧集连看</h3>
-            <p>自动记录观看位置，播放器内支持快速选集与画面比例切换。</p>
+            <p>自动记录观看位置，支持播放器内快速选集、画面比例切换与一键切回本机续播。</p>
           </article>
           <article class="spec-item">
             <h3>单容器自托管 Web</h3>
-            <p>单镜像内置 Flutter Web 与同源网关，无需额外配置 CORS。</p>
+            <p>单镜像内置 Flutter Web 与同源网关，支持跨端服务器配置导入导出，无需额外配置 CORS。</p>
           </article>
         </div>
 
