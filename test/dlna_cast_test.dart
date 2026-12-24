@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -485,6 +486,19 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('cast-subtitle-off')));
       await tester.pumpAndSettle();
       expect(find.text('关闭字幕'), findsOneWidget);
+
+      // Keyboard shortcuts: Space toggles play/pause, ArrowRight seeks +15s, ArrowUp raises volume
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(gateway.log, contains('play'));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(gateway.log, contains('seek:570'));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(gateway.log, contains('vol:47'));
     });
 
     testWidgets('CastRemotePage renders local poster file and ambient background', (

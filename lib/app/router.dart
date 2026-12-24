@@ -139,7 +139,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: castRoutePath,
-        builder: (_, _) => const CastRemotePage(),
+        pageBuilder: (_, state) => _buildCastTransitionPage(state),
       ),
     ],
     errorBuilder: (context, _) => FScaffold(
@@ -202,6 +202,34 @@ CustomTransitionPage<void> _buildNestedFadeTransitionPage(
       ),
   child: child,
 );
+
+CustomTransitionPage<void> _buildCastTransitionPage(GoRouterState state) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: const Duration(milliseconds: 340),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.12),
+              end: Offset.zero,
+            ).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: const CastRemotePage(),
+    );
 
 String? _offlineDetailImmersiveRoute(GoRouterState state) {
   if (state.fullPath == '/downloads/series/:seriesId') {

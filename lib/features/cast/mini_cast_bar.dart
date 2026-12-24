@@ -66,71 +66,131 @@ class MiniCastBar extends ConsumerWidget {
                 ),
               ],
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: Stack(
               children: [
-                // Top hairline progress bar
-                SizedBox(
-                  height: 2.5,
-                  width: double.infinity,
-                  child: Stack(
-                    children: [
-                      ColoredBox(
-                        color: colors.foreground.withValues(alpha: 0.08),
-                        child: const SizedBox.expand(),
+                // Soft feathered card-background progress fill with smooth transition
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        end: session.progress.clamp(0.0, 1.0),
                       ),
-                      FractionallySizedBox(
-                        widthFactor: session.progress,
-                        alignment: Alignment.centerLeft,
-                        child: ColoredBox(
-                          color: primary,
-                          child: const SizedBox.expand(),
-                        ),
+                      duration: const Duration(milliseconds: 520),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, animatedProgress, child) {
+                        if (animatedProgress <= 0.0005) {
+                          return const SizedBox.shrink();
+                        }
+                        return FractionallySizedBox(
+                          widthFactor: animatedProgress,
+                          heightFactor: 1.0,
+                          alignment: Alignment.centerLeft,
+                          child: child,
+                        );
+                      },
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                stops: const [0.0, 0.72, 0.92, 1.0],
+                                colors: [
+                                  primary.withValues(
+                                    alpha: dark ? 0.06 : 0.05,
+                                  ),
+                                  primary.withValues(
+                                    alpha: dark ? 0.13 : 0.10,
+                                  ),
+                                  primary.withValues(
+                                    alpha: dark ? 0.08 : 0.06,
+                                  ),
+                                  primary.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: 1.5,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  stops: const [0.0, 0.85, 1.0],
+                                  colors: [
+                                    primary.withValues(
+                                      alpha: dark ? 0.24 : 0.20,
+                                    ),
+                                    primary.withValues(
+                                      alpha: dark ? 0.52 : 0.42,
+                                    ),
+                                    primary.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                  padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          key: const ValueKey('mini-cast-bar-expand-area'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => unawaited(context.push(castRoutePath)),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: SizedBox(
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            key: const ValueKey('mini-cast-bar-expand'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => unawaited(context.push(castRoutePath)),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                SizedBox(
                                   width: 34,
                                   height: 44,
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      if (session.posterFilePath != null &&
-                                          session.posterFilePath!.isNotEmpty)
-                                        OfflinePosterImage(
-                                          filePath: session.posterFilePath,
-                                          borderRadius: BorderRadius.zero,
-                                        )
-                                      else if (session.posterUrl != null)
-                                        MediaImage(
-                                          url: session.posterUrl!,
-                                          headers: session.posterHeaders,
-                                        )
-                                      else
-                                        ColoredBox(
-                                          color: colors.foreground.withValues(
-                                            alpha: 0.08,
-                                          ),
-                                          child: Icon(
-                                            FLucideIcons.cast,
-                                            size: 16,
-                                            color: primary,
-                                          ),
+                                      Hero(
+                                        tag: 'cast-poster-${session.item.id}',
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(8),
+                                          child: session.posterFilePath != null &&
+                                                  session
+                                                      .posterFilePath!
+                                                      .isNotEmpty
+                                              ? OfflinePosterImage(
+                                                  filePath:
+                                                      session.posterFilePath,
+                                                  borderRadius:
+                                                      BorderRadius.zero,
+                                                )
+                                              : session.posterUrl != null
+                                              ? MediaImage(
+                                                  url: session.posterUrl!,
+                                                  headers:
+                                                      session.posterHeaders,
+                                                )
+                                              : ColoredBox(
+                                                  color: colors.foreground
+                                                      .withValues(alpha: 0.08),
+                                                  child: Icon(
+                                                    FLucideIcons.cast,
+                                                    size: 16,
+                                                    color: primary,
+                                                  ),
+                                                ),
                                         ),
+                                      ),
                                       Positioned(
                                         right: 3,
                                         bottom: 3,
@@ -150,92 +210,82 @@ class MiniCastBar extends ConsumerWidget {
                                     ],
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.typography.body.xs
-                                                .copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                  color: colors.foreground,
-                                                ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          formatCastDuration(session.position),
-                                          style: theme.typography.body.xs
-                                              .copyWith(
-                                                color: colors.mutedForeground,
-                                                fontFeatures: const [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.typography.body.xs.copyWith(
-                                        color: colors.mutedForeground,
-                                        fontSize: 11,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.typography.body.xs
+                                            .copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              color: colors.foreground,
+                                            ),
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.typography.body.xs
+                                            .copyWith(
+                                              color: colors.mutedForeground,
+                                              fontSize: 11,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatCastDuration(session.position),
+                                  style: theme.typography.body.xs.copyWith(
+                                    color: colors.mutedForeground,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Semantics(
                         button: true,
                         label: session.isPlaying
                             ? l.pausePlayback
                             : l.playPlayback,
-                        child: GestureDetector(
-                          key: const ValueKey('mini-cast-bar-play-pause'),
-                          onTap: () => unawaited(controller.togglePlayPause()),
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: primary,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              session.isPlaying
-                                  ? FLucideIcons.pause
-                                  : FLucideIcons.play,
-                              size: 16,
-                              color: colors.primaryForeground,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            key: const ValueKey('mini-cast-bar-play-pause'),
+                            onTap: () => unawaited(controller.togglePlayPause()),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                session.isPlaying
+                                    ? FLucideIcons.pause
+                                    : FLucideIcons.play,
+                                size: 16,
+                                color: colors.primaryForeground,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      FButton.icon(
-                        key: const ValueKey('mini-cast-bar-expand'),
-                        variant: .ghost,
-                        size: .sm,
-                        semanticsLabel: l.castExpand,
-                        onPress: () => unawaited(context.push(castRoutePath)),
-                        child: const Icon(FLucideIcons.chevronUp, size: 16),
-                      ),
+                      const SizedBox(width: 8),
                       FButton.icon(
                         key: const ValueKey('mini-cast-bar-stop'),
                         variant: .ghost,

@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
@@ -87,233 +87,271 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
           )
         : null;
 
+    final controller = ref.read(castControllerProvider.notifier);
+
     return FTheme(
       data: darkTheme,
       child: DefaultTextStyle(
         style: darkTheme.typography.body.md.copyWith(
           color: const Color(0xFFFFFFFF),
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: Color(0xFF0A0C10)),
-            if (posterBg != null) PosterWindowBackground(background: posterBg),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x180B0D12),
-                    Color(0x380B0D12),
-                    Color(0x78090B0F),
-                  ],
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Column(
-                children: [
-                  _TopBar(
-                    session: session,
-                    onCollapse: () => _collapse(context),
-                    onSwitchDevice: () => showCastDevicePicker(
-                      context,
-                      switchOnly: true,
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.space): () {
+              if (!session.busy) {
+                unawaited(controller.togglePlayPause());
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+              if (!session.busy) {
+                unawaited(controller.seekBy(const Duration(seconds: -15)));
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+              if (!session.busy) {
+                unawaited(controller.seekBy(const Duration(seconds: 15)));
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () {
+              if (session.volumeSupported) {
+                unawaited(
+                  controller.setVolume((session.volume + 5).clamp(0, 100)),
+                );
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () {
+              if (session.volumeSupported) {
+                unawaited(
+                  controller.setVolume((session.volume - 5).clamp(0, 100)),
+                );
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                _collapse(context),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF0A0C10)),
+                if (posterBg != null)
+                  PosterWindowBackground(background: posterBg),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x240B0D12),
+                        Color(0x480B0D12),
+                        Color(0x88090B0F),
+                      ],
                     ),
-                    onShowDiagnostics: () => _showDiagnostics(context, session),
                   ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final wide = constraints.maxWidth >= 760;
-                        return SingleChildScrollView(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: constraints.maxHeight,
-                            ),
-                            child: Center(
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  wide ? 32 : 20,
-                                  8,
-                                  wide ? 32 : 20,
-                                  28,
+                ),
+                SafeArea(
+                  child: Column(
+                    children: [
+                      _TopBar(
+                        session: session,
+                        onCollapse: () => _collapse(context),
+                        onSwitchDevice: () => showCastDevicePicker(
+                          context,
+                          switchOnly: true,
+                        ),
+                        onShowDiagnostics: () =>
+                            _showDiagnostics(context, session),
+                      ),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final wide = constraints.maxWidth >= 760;
+                            return SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
                                 ),
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: wide ? 920 : 460,
-                                  ),
-                                  child: wide
-                                      ? Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                        Expanded(
-                                          flex: 5,
-                                          child: _MediaHeroColumn(
-                                            session: session,
-                                            wide: true,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 28),
-                                        Expanded(
-                                          flex: 7,
-                                          child: _ControlsColumn(
-                                            session: session,
-                                            wide: true,
-                                            scrubProgress: _scrubProgress,
-                                            scrubVolume: _scrubVolume,
-                                            onScrubProgress: (v) => setState(
-                                              () => _scrubProgress = v,
-                                            ),
-                                            onCommitProgress: (v) {
-                                              setState(
-                                                () => _scrubProgress = null,
-                                              );
-                                              final target = Duration(
-                                                milliseconds:
-                                                    (session
-                                                                .duration
-                                                                .inMilliseconds *
-                                                            v)
-                                                        .round(),
-                                              );
-                                              unawaited(
-                                                ref
-                                                    .read(
-                                                      castControllerProvider
-                                                          .notifier,
-                                                    )
-                                                    .seek(target),
-                                              );
-                                            },
-                                            onScrubVolume: (v) => setState(
-                                              () => _scrubVolume = v,
-                                            ),
-                                            onCommitVolume: (v) {
-                                              setState(
-                                                () => _scrubVolume = null,
-                                              );
-                                              unawaited(
-                                                ref
-                                                    .read(
-                                                      castControllerProvider
-                                                          .notifier,
-                                                    )
-                                                    .setVolume(
-                                                      (v * 100).round(),
-                                                    ),
-                                              );
-                                            },
-                                            onOpenAudio: () => _showAudioDialog(
-                                              context,
-                                              session,
-                                            ),
-                                            onOpenSubtitle: () =>
-                                                _showSubtitleDialog(
-                                                  context,
-                                                  session,
-                                                ),
-                                            onOpenEpisodes: () =>
-                                                _showEpisodesDialog(
-                                                  context,
-                                                  session,
-                                                ),
-                                            onSwitchToLocal: () =>
-                                                _switchToLocal(context),
-                                            onStopCast: () =>
-                                                _stopCast(context),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        _MediaHeroColumn(
-                                          session: session,
-                                          wide: false,
-                                        ),
-                                        const SizedBox(height: 18),
-                                        _ControlsColumn(
-                                          session: session,
-                                          wide: false,
-                                          scrubProgress: _scrubProgress,
-                                          scrubVolume: _scrubVolume,
-                                          onScrubProgress: (v) => setState(
-                                            () => _scrubProgress = v,
-                                          ),
-                                          onCommitProgress: (v) {
-                                            setState(
-                                              () => _scrubProgress = null,
-                                            );
-                                            final target = Duration(
-                                              milliseconds:
-                                                  (session
-                                                              .duration
-                                                              .inMilliseconds *
-                                                          v)
-                                                      .round(),
-                                            );
-                                            unawaited(
-                                              ref
-                                                  .read(
-                                                    castControllerProvider
-                                                        .notifier,
-                                                  )
-                                                  .seek(target),
-                                            );
-                                          },
-                                          onScrubVolume: (v) => setState(
-                                            () => _scrubVolume = v,
-                                          ),
-                                          onCommitVolume: (v) {
-                                            setState(
-                                              () => _scrubVolume = null,
-                                            );
-                                            unawaited(
-                                              ref
-                                                  .read(
-                                                    castControllerProvider
-                                                        .notifier,
-                                                  )
-                                                  .setVolume((v * 100).round()),
-                                            );
-                                          },
-                                          onOpenAudio: () => _showAudioDialog(
-                                            context,
-                                            session,
-                                          ),
-                                          onOpenSubtitle: () =>
-                                              _showSubtitleDialog(
-                                                context,
-                                                session,
-                                              ),
-                                          onOpenEpisodes: () =>
-                                              _showEpisodesDialog(
-                                                context,
-                                                session,
-                                              ),
-                                          onSwitchToLocal: () =>
-                                              _switchToLocal(context),
-                                          onStopCast: () => _stopCast(context),
-                                        ),
-                                      ],
+                                child: Center(
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      wide ? 32 : 20,
+                                      wide ? 8 : 4,
+                                      wide ? 32 : 20,
+                                      wide ? 28 : 16,
                                     ),
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: wide ? 900 : 440,
+                                      ),
+                                      child: wide
+                                          ? Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.center,
+                                              children: [
+                                                Expanded(
+                                                  flex: 5,
+                                                  child: _MediaHeroColumn(
+                                                    session: session,
+                                                    wide: true,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 36),
+                                                Expanded(
+                                                  flex: 7,
+                                                  child: _ControlsColumn(
+                                                    session: session,
+                                                    wide: true,
+                                                    scrubProgress:
+                                                        _scrubProgress,
+                                                    scrubVolume: _scrubVolume,
+                                                    onScrubProgress: (v) =>
+                                                        setState(
+                                                          () =>
+                                                              _scrubProgress = v,
+                                                        ),
+                                                    onCommitProgress: (v) {
+                                                      setState(
+                                                        () => _scrubProgress =
+                                                            null,
+                                                      );
+                                                      final target = Duration(
+                                                        milliseconds:
+                                                            (session
+                                                                        .duration
+                                                                        .inMilliseconds *
+                                                                    v)
+                                                                .round(),
+                                                      );
+                                                      unawaited(
+                                                        controller.seek(target),
+                                                      );
+                                                    },
+                                                    onScrubVolume: (v) =>
+                                                        setState(
+                                                          () =>
+                                                              _scrubVolume = v,
+                                                        ),
+                                                    onCommitVolume: (v) {
+                                                      setState(
+                                                        () =>
+                                                            _scrubVolume = null,
+                                                      );
+                                                      unawaited(
+                                                        controller.setVolume(
+                                                          (v * 100).round(),
+                                                        ),
+                                                      );
+                                                    },
+                                                    onOpenAudio: () =>
+                                                        _showAudioDialog(
+                                                          context,
+                                                          session,
+                                                        ),
+                                                    onOpenSubtitle: () =>
+                                                        _showSubtitleDialog(
+                                                          context,
+                                                          session,
+                                                        ),
+                                                    onOpenEpisodes: () =>
+                                                        _showEpisodesDialog(
+                                                          context,
+                                                          session,
+                                                        ),
+                                                    onSwitchToLocal: () =>
+                                                        _switchToLocal(context),
+                                                    onStopCast: () =>
+                                                        _stopCast(context),
+                                                  ),
+                                                ),
+                                              ],
+                                            )
+                                          : Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                _MediaHeroColumn(
+                                                  session: session,
+                                                  wide: false,
+                                                ),
+                                                const SizedBox(height: 16),
+                                                _ControlsColumn(
+                                                  session: session,
+                                                  wide: false,
+                                                  scrubProgress: _scrubProgress,
+                                                  scrubVolume: _scrubVolume,
+                                                  onScrubProgress: (v) =>
+                                                      setState(
+                                                        () =>
+                                                            _scrubProgress = v,
+                                                      ),
+                                                  onCommitProgress: (v) {
+                                                    setState(
+                                                      () =>
+                                                          _scrubProgress = null,
+                                                    );
+                                                    final target = Duration(
+                                                      milliseconds:
+                                                          (session
+                                                                      .duration
+                                                                      .inMilliseconds *
+                                                                  v)
+                                                              .round(),
+                                                    );
+                                                    unawaited(
+                                                      controller.seek(target),
+                                                    );
+                                                  },
+                                                  onScrubVolume: (v) =>
+                                                      setState(
+                                                        () => _scrubVolume = v,
+                                                      ),
+                                                  onCommitVolume: (v) {
+                                                    setState(
+                                                      () => _scrubVolume = null,
+                                                    );
+                                                    unawaited(
+                                                      controller.setVolume(
+                                                        (v * 100).round(),
+                                                      ),
+                                                    );
+                                                  },
+                                                  onOpenAudio: () =>
+                                                      _showAudioDialog(
+                                                        context,
+                                                        session,
+                                                      ),
+                                                  onOpenSubtitle: () =>
+                                                      _showSubtitleDialog(
+                                                        context,
+                                                        session,
+                                                      ),
+                                                  onOpenEpisodes: () =>
+                                                      _showEpisodesDialog(
+                                                        context,
+                                                        session,
+                                                      ),
+                                                  onSwitchToLocal: () =>
+                                                      _switchToLocal(context),
+                                                  onStopCast: () =>
+                                                      _stopCast(context),
+                                                ),
+                                              ],
+                                            ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -684,7 +722,10 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final primary = context.theme.colors.primary;
+    final isDirect = session.routeMode == LanCastRouteMode.direct;
+    final routeDotColor = isDirect
+        ? const Color(0xFF4ADE80)
+        : const Color(0xFFFBBF24);
     return Stack(
       children: [
         const Positioned.fill(
@@ -706,11 +747,15 @@ class _TopBar extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Center(
-                  child: GestureDetector(
+                  child: _HoverableTap(
                     key: const ValueKey('cast-device-pill'),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: onSwitchDevice,
-                    child: _GlassSurface(
+                    builder: (hovered) => _TintedSurface(
                       borderRadius: BorderRadius.circular(999),
+                      color: hovered
+                          ? const Color(0x40FFFFFF)
+                          : const Color(0x24FFFFFF),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 7,
@@ -719,10 +764,10 @@ class _TopBar extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            width: 8,
-                            height: 8,
+                            width: 7,
+                            height: 7,
                             decoration: BoxDecoration(
-                              color: primary,
+                              color: routeDotColor,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -773,12 +818,7 @@ class _MediaHeroColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
     final theme = context.theme;
-    final isDirect = session.routeMode == LanCastRouteMode.direct;
-    final badgeColor = isDirect
-        ? const Color(0xFF4ADE80)
-        : const Color(0xFFFBBF24);
     final title = session.item.seriesName ?? session.item.name;
     final subtitle = session.item.episodeCode != null
         ? '${session.item.episodeCode} · ${session.item.name}'
@@ -789,66 +829,52 @@ class _MediaHeroColumn extends StatelessWidget {
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        SizedBox(
-          width: wide ? 210 : 148,
-          child: AspectRatio(
-            aspectRatio: 2 / 3,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (session.posterFilePath != null &&
-                      session.posterFilePath!.isNotEmpty)
-                    OfflinePosterImage(
-                      filePath: session.posterFilePath,
-                      borderRadius: BorderRadius.zero,
-                    )
-                  else if (session.posterUrl != null)
-                    MediaImage(
-                      url: session.posterUrl!,
-                      headers: session.posterHeaders,
-                    )
-                  else
-                    const ColoredBox(
-                      color: Color(0xFF1C2029),
-                      child: Center(
-                        child: Icon(
-                          FLucideIcons.film,
-                          size: 36,
-                          color: Color(0x66FFFFFF),
-                        ),
-                      ),
-                    ),
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0x99000000),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        child: Text(
-                          isDirect ? l.castDirectBadge : l.castRelayBadge,
-                          style: theme.typography.body.xs.copyWith(
-                            color: badgeColor,
-                            fontWeight: FontWeight.w600,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x55000000),
+                blurRadius: 28,
+                offset: Offset(0, 12),
+              ),
+            ],
+          ),
+          child: SizedBox(
+            width: wide ? 220 : 132,
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: Hero(
+                tag: 'cast-poster-${session.item.id}',
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: session.posterFilePath != null &&
+                          session.posterFilePath!.isNotEmpty
+                      ? OfflinePosterImage(
+                          filePath: session.posterFilePath,
+                          borderRadius: BorderRadius.zero,
+                        )
+                      : session.posterUrl != null
+                      ? MediaImage(
+                          url: session.posterUrl!,
+                          headers: session.posterHeaders,
+                        )
+                      : const ColoredBox(
+                          color: Color(0xFF1C2029),
+                          child: Center(
+                            child: Icon(
+                              FLucideIcons.film,
+                              size: 36,
+                              color: Color(0x66FFFFFF),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: wide ? 16 : 12),
         Text(
           title,
           textAlign: wide ? TextAlign.start : TextAlign.center,
@@ -868,13 +894,6 @@ class _MediaHeroColumn extends StatelessWidget {
           style: theme.typography.body.xs.copyWith(
             color: const Color(0xB3FFFFFF),
           ),
-        ),
-        const SizedBox(height: 10),
-        _StatusPill(
-          dotColor: badgeColor,
-          label: isDirect
-              ? l.castDirectRoute(session.serverName)
-              : l.castRelayRoute(session.localRelayIp ?? 'LAN'),
         ),
       ],
     );
@@ -951,94 +970,94 @@ class _ControlsColumn extends ConsumerWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
+      spacing: wide ? 18 : 14,
       children: [
-        // Timeline & Transport Card
-        _GlassSurface(
-          borderRadius: BorderRadius.circular(18),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: Column(
-            children: [
-              PlayerSlider(
-                key: const ValueKey('cast-seek-slider'),
-                value: effectiveProgress,
-                enabled: !session.busy && session.duration > Duration.zero,
-                onChange: onScrubProgress,
-                onEnd: onCommitProgress,
-                tooltipBuilder: (value) => Text(
-                  formatCastDuration(
-                    Duration(
-                      milliseconds:
-                          (session.duration.inMilliseconds * value).round(),
-                    ),
+        // Borderless Timeline & Transport
+        Column(
+          children: [
+            PlayerSlider(
+              key: const ValueKey('cast-seek-slider'),
+              value: effectiveProgress,
+              enabled: !session.busy && session.duration > Duration.zero,
+              onChange: onScrubProgress,
+              onEnd: onCommitProgress,
+              tooltipBuilder: (value) => Text(
+                formatCastDuration(
+                  Duration(
+                    milliseconds:
+                        (session.duration.inMilliseconds * value).round(),
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    formatCastDuration(displayPosition),
-                    style: theme.typography.body.xs.copyWith(
-                      color: const Color(0x99FFFFFF),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  formatCastDuration(displayPosition),
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0xA6FFFFFF),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  Text(
-                    session.busy ? l.castConnecting : stateLabel,
-                    style: theme.typography.body.xs.copyWith(
-                      color: const Color(0xCCFFFFFF),
-                    ),
+                ),
+                Text(
+                  session.busy ? l.castConnecting : stateLabel,
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0xCCFFFFFF),
                   ),
-                  Text(
-                    formatCastDuration(session.duration),
-                    style: theme.typography.body.xs.copyWith(
-                      color: const Color(0x99FFFFFF),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                ),
+                Text(
+                  formatCastDuration(session.duration),
+                  style: theme.typography.body.xs.copyWith(
+                    color: const Color(0xA6FFFFFF),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _GlassIconCircle(
-                    key: const ValueKey('cast-prev-episode'),
-                    icon: FLucideIcons.skipBack,
-                    semanticsLabel: l.castPreviousEpisode,
-                    enabled: session.hasPreviousEpisode && !session.busy,
-                    onTap: () => unawaited(controller.previousEpisode()),
+                ),
+              ],
+            ),
+            SizedBox(height: wide ? 20 : 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _GlassIconCircle(
+                  key: const ValueKey('cast-prev-episode'),
+                  icon: FLucideIcons.skipBack,
+                  semanticsLabel: l.castPreviousEpisode,
+                  enabled: session.hasPreviousEpisode && !session.busy,
+                  onTap: () => unawaited(controller.previousEpisode()),
+                ),
+                _GlassIconCircle(
+                  key: const ValueKey('cast-seek-back-15'),
+                  icon: FLucideIcons.rotateCcw,
+                  semanticsLabel: l.castSeekBack15,
+                  badge: '15',
+                  enabled: !session.busy,
+                  onTap: () => unawaited(
+                    controller.seekBy(const Duration(seconds: -15)),
                   ),
-                  _GlassIconCircle(
-                    key: const ValueKey('cast-seek-back-15'),
-                    icon: FLucideIcons.rotateCcw,
-                    semanticsLabel: l.castSeekBack15,
-                    badge: '15',
+                ),
+                Semantics(
+                  button: true,
+                  label: session.isPlaying ? l.pausePlayback : l.playPlayback,
+                  child: _HoverableTap(
+                    key: const ValueKey('cast-play-pause'),
+                    borderRadius: BorderRadius.circular(999),
                     enabled: !session.busy,
-                    onTap: () => unawaited(
-                      controller.seekBy(const Duration(seconds: -15)),
-                    ),
-                  ),
-                  Semantics(
-                    button: true,
-                    label: session.isPlaying ? l.pausePlayback : l.playPlayback,
-                    child: GestureDetector(
-                      key: const ValueKey('cast-play-pause'),
-                      onTap: session.busy
-                          ? null
-                          : () => unawaited(controller.togglePlayPause()),
+                    onTap: () => unawaited(controller.togglePlayPause()),
+                    builder: (hovered) => AnimatedScale(
+                      scale: hovered ? 1.05 : 1.0,
+                      duration: const Duration(milliseconds: 120),
                       child: Container(
-                        width: 56,
-                        height: 56,
+                        width: 58,
+                        height: 58,
                         decoration: BoxDecoration(
                           color: primary,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
                               color: primary.withValues(alpha: 0.35),
-                              blurRadius: 16,
+                              blurRadius: 18,
                               offset: const Offset(0, 6),
                             ),
                           ],
@@ -1061,33 +1080,32 @@ class _ControlsColumn extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  _GlassIconCircle(
-                    key: const ValueKey('cast-seek-forward-15'),
-                    icon: FLucideIcons.rotateCw,
-                    semanticsLabel: l.castSeekForward15,
-                    badge: '15',
-                    enabled: !session.busy,
-                    onTap: () => unawaited(
-                      controller.seekBy(const Duration(seconds: 15)),
-                    ),
+                ),
+                _GlassIconCircle(
+                  key: const ValueKey('cast-seek-forward-15'),
+                  icon: FLucideIcons.rotateCw,
+                  semanticsLabel: l.castSeekForward15,
+                  badge: '15',
+                  enabled: !session.busy,
+                  onTap: () => unawaited(
+                    controller.seekBy(const Duration(seconds: 15)),
                   ),
-                  _GlassIconCircle(
-                    key: const ValueKey('cast-next-episode'),
-                    icon: FLucideIcons.skipForward,
-                    semanticsLabel: l.castNextEpisode,
-                    enabled: session.hasNextEpisode && !session.busy,
-                    onTap: () => unawaited(controller.nextEpisode()),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+                _GlassIconCircle(
+                  key: const ValueKey('cast-next-episode'),
+                  icon: FLucideIcons.skipForward,
+                  semanticsLabel: l.castNextEpisode,
+                  enabled: session.hasNextEpisode && !session.busy,
+                  onTap: () => unawaited(controller.nextEpisode()),
+                ),
+              ],
+            ),
+          ],
         ),
 
-        // Volume Control Card
-        _GlassSurface(
-          borderRadius: BorderRadius.circular(18),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        // Borderless Volume Row
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
           child: session.volumeSupported
               ? Row(
                   children: [
@@ -1146,7 +1164,7 @@ class _ControlsColumn extends ConsumerWidget {
                 ),
         ),
 
-        // Media Options Row: Audio Track, Subtitles, Episodes
+        // Media Options Row: Audio Track, Subtitles, (and Episodes on narrow)
         Row(
           children: [
             Expanded(
@@ -1168,19 +1186,35 @@ class _ControlsColumn extends ConsumerWidget {
                 onTap: onOpenSubtitle,
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _OptionCardButton(
-                key: const ValueKey('cast-episodes-button'),
-                icon: FLucideIcons.listVideo,
-                label: l.episodes,
-                valueLabel: epShort,
-                enabled: session.episodes.isNotEmpty,
-                onTap: onOpenEpisodes,
+            if (!wide) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: _OptionCardButton(
+                  key: const ValueKey('cast-episodes-button'),
+                  icon: FLucideIcons.listVideo,
+                  label: l.episodes,
+                  valueLabel: epShort,
+                  enabled: session.episodes.isNotEmpty,
+                  onTap: onOpenEpisodes,
+                ),
               ),
-            ),
+            ],
           ],
         ),
+
+        // Desktop-only inline scrollable Episode Strip (all episodes + full list button)
+        if (wide && session.episodes.isNotEmpty)
+          _WideEpisodeStrip(
+            episodes: session.episodes,
+            activeItemId: session.item.id,
+            title: l.episodes,
+            onOpenAll: onOpenEpisodes,
+            onSelectEpisode: (ep) {
+              if (ep.id != session.item.id) {
+                unawaited(controller.selectEpisode(ep));
+              }
+            },
+          ),
 
         // Session Actions Row: Switch to Local + Stop Casting
         Row(
@@ -1206,42 +1240,6 @@ class _ControlsColumn extends ConsumerWidget {
           ],
         ),
 
-        // Desktop-only inline Episode Quick List
-        if (wide && session.episodes.isNotEmpty)
-          _GlassSurface(
-            borderRadius: BorderRadius.circular(18),
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l.episodes,
-                  style: theme.typography.body.xs.copyWith(
-                    color: const Color(0xCCFFFFFF),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final ep in session.episodes.take(12))
-                      _DesktopEpisodeChip(
-                        episode: ep,
-                        active: ep.id == session.item.id,
-                        onTap: () {
-                          if (ep.id != session.item.id) {
-                            unawaited(controller.selectEpisode(ep));
-                          }
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
         if (session.error != null)
           Text(
             session.error!,
@@ -1251,6 +1249,122 @@ class _ControlsColumn extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _WideEpisodeStrip extends StatefulWidget {
+  const _WideEpisodeStrip({
+    required this.episodes,
+    required this.activeItemId,
+    required this.title,
+    required this.onOpenAll,
+    required this.onSelectEpisode,
+  });
+
+  final List<MediaItem> episodes;
+  final String activeItemId;
+  final String title;
+  final VoidCallback onOpenAll;
+  final ValueChanged<MediaItem> onSelectEpisode;
+
+  @override
+  State<_WideEpisodeStrip> createState() => _WideEpisodeStripState();
+}
+
+class _WideEpisodeStripState extends State<_WideEpisodeStrip> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
+  }
+
+  @override
+  void didUpdateWidget(covariant _WideEpisodeStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeItemId != widget.activeItemId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
+    }
+  }
+
+  void _scrollToActive() {
+    if (!_scrollController.hasClients) return;
+    final idx = widget.episodes.indexWhere((e) => e.id == widget.activeItemId);
+    if (idx <= 0) return;
+    final target = (idx * 140.0).clamp(
+      0.0,
+      _scrollController.position.maxScrollExtent,
+    );
+    _scrollController.jumpTo(target);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return _TintedSurface(
+      borderRadius: BorderRadius.circular(16),
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                '${widget.title} (${widget.episodes.length})',
+                style: theme.typography.body.xs.copyWith(
+                  color: const Color(0xCCFFFFFF),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              _HoverableTap(
+                key: const ValueKey('cast-episodes-button'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: widget.onOpenAll,
+                builder: (hovered) => Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Icon(
+                    FLucideIcons.chevronRight,
+                    size: 16,
+                    color: hovered
+                        ? const Color(0xFFFFFFFF)
+                        : const Color(0x99FFFFFF),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 34,
+            child: ListView.separated(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              itemCount: widget.episodes.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final ep = widget.episodes[index];
+                return _DesktopEpisodeChip(
+                  episode: ep,
+                  active: ep.id == widget.activeItemId,
+                  onTap: () => widget.onSelectEpisode(ep),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1272,15 +1386,18 @@ class _DesktopEpisodeChip extends StatelessWidget {
     final label = episode.episodeCode == null
         ? episode.name
         : '${episode.episodeCode} · ${episode.name}';
-    return GestureDetector(
+    return _HoverableTap(
+      borderRadius: BorderRadius.circular(10),
       onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 220),
+      builder: (hovered) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 200),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: active
-                ? const Color(0x26FFFFFF)
-                : const Color(0x10FFFFFF),
+                ? primary.withValues(alpha: 0.22)
+                : hovered
+                ? const Color(0x22FFFFFF)
+                : const Color(0x12FFFFFF),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: active ? primary : const Color(0x18FFFFFF),
@@ -1327,12 +1444,15 @@ class _OptionCardButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: '$label · $valueLabel',
-      child: GestureDetector(
-        onTap: enabled ? onTap : null,
-        child: Opacity(
+      child: _HoverableTap(
+        borderRadius: BorderRadius.circular(14),
+        enabled: enabled,
+        onTap: onTap,
+        builder: (hovered) => Opacity(
           opacity: enabled ? 1.0 : 0.45,
-          child: _GlassSurface(
+          child: _TintedSurface(
             borderRadius: BorderRadius.circular(14),
+            color: hovered ? const Color(0x2AFFFFFF) : const Color(0x18FFFFFF),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1354,7 +1474,7 @@ class _OptionCardButton extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.typography.body.xs.copyWith(
-                    color: const Color(0x88FFFFFF),
+                    color: const Color(0x99FFFFFF),
                     fontSize: 11,
                   ),
                 ),
@@ -1389,11 +1509,14 @@ class _ActionPillButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: _HoverableTap(
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        child: _GlassSurface(
+        builder: (hovered) => _TintedSurface(
           borderRadius: BorderRadius.circular(14),
-          color: destructive ? const Color(0x22FB7185) : null,
+          color: destructive
+              ? (hovered ? const Color(0x36FB7185) : const Color(0x22FB7185))
+              : (hovered ? const Color(0x28FFFFFF) : const Color(0x16FFFFFF)),
           borderColor: destructive ? const Color(0x44FB7185) : null,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           child: Row(
@@ -1445,15 +1568,17 @@ class _GlassIconCircle extends StatelessWidget {
     button: true,
     enabled: enabled,
     label: semanticsLabel,
-    child: GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: Opacity(
+    child: _HoverableTap(
+      borderRadius: BorderRadius.circular(999),
+      enabled: enabled,
+      onTap: onTap,
+      builder: (hovered) => Opacity(
         opacity: enabled ? 1.0 : 0.4,
         child: Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: const Color(0x18FFFFFF),
+            color: hovered ? const Color(0x2EFFFFFF) : const Color(0x18FFFFFF),
             shape: BoxShape.circle,
             border: Border.all(color: const Color(0x20FFFFFF)),
           ),
@@ -1483,40 +1608,47 @@ class _GlassIconCircle extends StatelessWidget {
   );
 }
 
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, this.dotColor});
+class _HoverableTap extends StatefulWidget {
+  const _HoverableTap({
+    required this.builder,
+    required this.onTap,
+    this.borderRadius,
+    this.enabled = true,
+    super.key,
+  });
 
-  final String label;
-  final Color? dotColor;
+  final Widget Function(bool hovered) builder;
+  final VoidCallback onTap;
+  final BorderRadius? borderRadius;
+  final bool enabled;
 
   @override
-  Widget build(BuildContext context) => _GlassSurface(
-    borderRadius: BorderRadius.circular(999),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (dotColor != null) ...[
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-        ],
-        Text(
-          label,
-          style: context.theme.typography.body.xs.copyWith(
-            color: const Color(0xD8FFFFFF),
-          ),
-        ),
-      ],
-    ),
-  );
+  State<_HoverableTap> createState() => _HoverableTapState();
 }
 
-class _GlassSurface extends StatelessWidget {
-  const _GlassSurface({
+class _HoverableTapState extends State<_HoverableTap> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) {
+      return widget.builder(false);
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: widget.builder(_hovered),
+      ),
+    );
+  }
+}
+
+class _TintedSurface extends StatelessWidget {
+  const _TintedSurface({
     required this.child,
     required this.borderRadius,
     this.padding,
@@ -1531,21 +1663,15 @@ class _GlassSurface extends StatelessWidget {
   final Color? borderColor;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: borderRadius,
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: color ?? const Color(0x9A14161B),
-          borderRadius: borderRadius,
-          border: Border.all(
-            color: borderColor ?? const Color(0x1EFFFFFF),
-          ),
-        ),
-        child: padding == null ? child : Padding(padding: padding!, child: child),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: color ?? const Color(0x1AFFFFFF),
+      borderRadius: borderRadius,
+      border: Border.all(
+        color: borderColor ?? const Color(0x1EFFFFFF),
       ),
     ),
+    child: padding == null ? child : Padding(padding: padding!, child: child),
   );
 }
 

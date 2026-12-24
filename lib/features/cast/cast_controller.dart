@@ -349,6 +349,8 @@ class CastController extends Notifier<CastState> {
   StreamSubscription<CastNotificationAction>? _notificationSub;
   _ActiveCastResources? _resources;
   DateTime _lastProgressSyncAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _seekHoldUntil;
+  Duration? _pendingSeekTarget;
   bool _pollingInFlight = false;
   bool _hasObservedPlaying = false;
   int _generation = 0;
@@ -564,6 +566,8 @@ class CastController extends Notifier<CastState> {
       }
 
       _hasObservedPlaying = false;
+      _seekHoldUntil = null;
+      _pendingSeekTarget = null;
       _lastProgressSyncAt = DateTime.now();
       _startPolling();
       await _updateNotification();
@@ -645,6 +649,8 @@ class CastController extends Notifier<CastState> {
         : (current.duration > Duration.zero && position > current.duration)
         ? current.duration
         : position;
+    _pendingSeekTarget = clamped;
+    _seekHoldUntil = DateTime.now().add(const Duration(milliseconds: 1800));
     state = state.copyWith(
       session: current.copyWith(position: clamped, error: null),
     );
@@ -777,6 +783,8 @@ class CastController extends Notifier<CastState> {
   /// local relay and Android foreground resources.
   Future<void> stopCast() async {
     _generation++;
+    _seekHoldUntil = null;
+    _pendingSeekTarget = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     await _persistProgress(finalStop: true);
@@ -1027,10 +1035,23 @@ class CastController extends Notifier<CastState> {
       final nextDuration = posInfo.duration > Duration.zero
           ? posInfo.duration
           : latest.duration;
-      final nextPosition = posInfo.position > Duration.zero ||
+      var nextPosition = posInfo.position > Duration.zero ||
               transport == DlnaTransportState.playing
           ? posInfo.position
           : latest.position;
+      if (_seekHoldUntil != null) {
+        final now = DateTime.now();
+        final target = _pendingSeekTarget;
+        final reachedTarget =
+            target != null &&
+            (nextPosition - target).abs() <= const Duration(seconds: 3);
+        if (reachedTarget || !now.isBefore(_seekHoldUntil!)) {
+          _seekHoldUntil = null;
+          _pendingSeekTarget = null;
+        } else {
+          nextPosition = latest.position;
+        }
+      }
 
       state = state.copyWith(
         session: latest.copyWith(
