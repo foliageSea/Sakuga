@@ -66,9 +66,15 @@ WebSubtitleStyle _subtitleStyle(AppSettings settings) => (
 
 /// Web player shares the Flutter controls, but delegates all media to <video>.
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({super.key, this.itemId, this.createController});
+  const PlayerPage({
+    super.key,
+    this.itemId,
+    this.initialStartPosition,
+    this.createController,
+  });
 
   final String? itemId;
+  final Duration? initialStartPosition;
   final WebVideoController Function()? createController;
 
   @override

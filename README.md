@@ -15,11 +15,12 @@
 
 Sakuga 是 Jellyfin、Emby、飞牛影视、绿联影视、WebDAV 与 OpenList / AList 的非官方客户端，提供跨平台原生应用与单容器自托管 Web 版。
 
-- **多服务器接入**：支持 Jellyfin、Emby、飞牛影视、绿联影视、WebDAV 和 OpenList / AList 原生接口，统一浏览、搜索、选集与续播；WebDAV 与 OpenList 支持目录树浏览、本地 NFO / 封面 / 字幕识别，以及按服务器独立开启的 **Bangumi / TMDB 在线元数据刮削**（含 Clearlogo 与详情页手动修正）。
+- **多服务器接入**：支持 Jellyfin、Emby、飞牛影视、绿联影视、WebDAV 和 OpenList / AList 原生接口，统一浏览、**全库拼音搜索（全拼 / 首字母）**、选集与续播；WebDAV 与 OpenList 支持**自定义目录分类**、目录树浏览、本地 NFO / 封面 / 字幕识别，以及按服务器独立开启的 **Bangumi / TMDB 在线元数据刮削**（含 Clearlogo 与详情页手动修正）。
 - **实时画质增强**：原生端内置 **Anime4K**、**ArtCNN** 与 **FSRCNNX**（各含效率／质量档）；Web 端支持 **Anime4K WebGPU**（HTTPS / 本机）并在纯 HTTP 或无 WebGPU 时自动回退 **WebGL2** 锐化。
 - **播放与外观**：原生端基于 `media_kit` / `libmpv`，支持原生 ASS / SSA 字幕渲染；提供 5 种播放器样式、倍速与长按加速、Trickplay 缩略图预览与章节栏、实时播放诊断浮层（Stats for Nerds）、自定义快捷键与带字幕截图。
+- **局域网 DLNA 投屏（原生端）**：支持 SSDP 设备发现、沉浸式遥控页（支持键盘快捷键、音轨/字幕/选集切换与一键切回本机续播）、悬浮迷你投屏条，以及内置局域网中继代理（自动代理 HTTPS / 离线缓存 / 带鉴权流，并支持 Jellyfin / Emby 的 HLS 字幕烧录协商）；Android 端支持前台服务保活与通知栏播控。
 - **离线下载（原生端）**：支持电影、单集与整季离线缓存（默认原画直链，Jellyfin / Emby 可选转码流），自动缓存封面、分集缩略图、背景图与外挂字幕，提供沉浸式离线详情页，联网后自动回写观看进度。
-- **单容器自托管**：Web 版由单个 Docker 镜像提供 Flutter Web 与同源 Dart 网关，无需额外 Nginx 或媒体服务器 CORS 配置。
+- **单容器自托管**：Web 版由单个 Docker 镜像提供 Flutter Web 与同源 Dart 网关，支持跨端服务器配置导入/导出，无需额外 Nginx 或媒体服务器 CORS 配置。
 
 ## 下载与安装
 
@@ -177,7 +178,7 @@ Jellyfin 和 Emby 支持服务端转码、画质切换、外部字幕和 Trickpl
 - [WebDAV / OpenList 元数据刮削与本地缓存](docs/metadata-scraping.md)：Bangumi / TMDB 双源刮削、Clearlogo、手动修正与 SQLite 缓存管理。
 - [Web 与 Native 功能对比](docs/platform-comparison.md)：浏览器版与原生客户端的能力差异。
 - [Web 自托管](docs/web.md)：Docker 部署、站点密码、上游白名单、WebGPU / WebGL2 超分与浏览器限制。
-- [播放器指南](docs/playback.md)：样式、快捷键、截图、画质、缓冲、字幕与视频超分。
+- [播放器指南](docs/playback.md)：样式、快捷键、截图、画质、缓冲、字幕、离线下载、DLNA 投屏与视频超分。
 - [本地开发与测试](docs/development.md)：SDK、运行、构建与联调入口。
 - [打包与发布](docs/release.md)：Android 签名、macOS DMG、Windows 安装包、GitHub Releases 和 Web Docker 镜像。
 - [文档索引](docs/README.md)：技术专题、产品官网、早期计划与调研记录。

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:forui/forui.dart';
 
 import '../data/gateway/gateway_auth.dart';
+import '../features/cast/cast_device_sheet.dart';
+import '../features/cast/cast_remote_page.dart';
 import '../features/detail/detail_page.dart';
 import '../features/downloads/download_platform.dart';
 import '../features/downloads/downloads_page.dart';
@@ -125,8 +127,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       // the one that carries the item, so the item travels as a query.
       GoRoute(
         path: '/player',
-        builder: (_, state) =>
-            PlayerPage(itemId: state.uri.queryParameters['item']),
+        builder: (_, state) {
+          final posMs = int.tryParse(state.uri.queryParameters['pos'] ?? '');
+          return PlayerPage(
+            itemId: state.uri.queryParameters['item'],
+            initialStartPosition: posMs != null && posMs > 0
+                ? Duration(milliseconds: posMs)
+                : null,
+          );
+        },
+      ),
+      GoRoute(
+        path: castRoutePath,
+        pageBuilder: (_, state) => _buildCastTransitionPage(state),
       ),
     ],
     errorBuilder: (context, _) => FScaffold(
@@ -189,6 +202,34 @@ CustomTransitionPage<void> _buildNestedFadeTransitionPage(
       ),
   child: child,
 );
+
+CustomTransitionPage<void> _buildCastTransitionPage(GoRouterState state) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: const Duration(milliseconds: 340),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.12),
+              end: Offset.zero,
+            ).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: const CastRemotePage(),
+    );
 
 String? _offlineDetailImmersiveRoute(GoRouterState state) {
   if (state.fullPath == '/downloads/series/:seriesId') {

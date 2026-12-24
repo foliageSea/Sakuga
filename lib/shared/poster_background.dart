@@ -31,6 +31,9 @@ class PosterBackground {
   final Map<String, String> headers;
   final String? filePath;
 
+  String get identity =>
+      filePath != null && filePath!.isNotEmpty ? filePath! : url;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -177,7 +180,7 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
       _current = next;
       _currentReady = true;
       _controller.value = 1;
-    } else if (_current?.url == next.url) {
+    } else if (_current?.identity == next.identity) {
       _outgoing = null;
       _current = next;
       _controller.forward();
@@ -189,8 +192,8 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
     }
   }
 
-  void _markCurrentReady(String url) {
-    if (_current?.url != url || _currentReady) return;
+  void _markCurrentReady(String identity) {
+    if (_current?.identity != identity || _currentReady) return;
     _currentReady = true;
     if (_outgoing == null || !_controller.isCompleted) return;
     _scheduleClearOutgoing();
@@ -261,15 +264,15 @@ class _PosterWindowBackgroundState extends State<PosterWindowBackground>
             ColoredBox(color: colors.background),
             if (_outgoing case final outgoing?)
               _PosterArtworkLayer(
-                key: ValueKey(('outgoing', outgoing.url)),
+                key: ValueKey(('outgoing', outgoing.identity)),
                 background: outgoing,
               ),
             FadeTransition(
               opacity: _animation,
               child: _PosterArtworkLayer(
-                key: ValueKey(current.url),
+                key: ValueKey(current.identity),
                 background: current,
-                onSettled: () => _markCurrentReady(current.url),
+                onSettled: () => _markCurrentReady(current.identity),
               ),
             ),
             LayoutBuilder(

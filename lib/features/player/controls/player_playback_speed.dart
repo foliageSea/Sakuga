@@ -134,27 +134,39 @@ class PlayerSpeedMenu extends StatelessWidget {
             ],
           ),
       ],
-      builder: (context, controller, _) => FButton(
-        key: const ValueKey('player-speed-menu'),
-        variant: .ghost,
-        style: playerOverlayButtonStyleFor(style),
-        size: .sm,
-        mainAxisSize: MainAxisSize.min,
-        semanticsLabel: '${l.playbackSpeed} ${formatPlaybackRate(rate)}',
-        onPress: enabled ? controller.toggle : null,
-        child: Text(
-          formatPlaybackRate(rate),
-          style: context.theme.typography.body.xs.copyWith(
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            color: !enabled
-                ? const Color(0x61FFFFFF)
-                : active
-                ? context.theme.colors.primary
-                : const Color(0xFFFFFFFF),
+      builder: (context, controller, _) {
+        final label = formatPlaybackRate(rate);
+        final color = !enabled
+            ? const Color(0x61FFFFFF)
+            : active
+            ? context.theme.colors.primary
+            : const Color(0xFFFFFFFF);
+        return FButton.icon(
+          key: const ValueKey('player-speed-menu'),
+          variant: .ghost,
+          style: playerOverlayButtonStyleFor(style),
+          size: .sm,
+          semanticsLabel: '${l.playbackSpeed} $label',
+          onPress: enabled ? controller.toggle : null,
+          child: SizedBox(
+            height: 18,
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: context.theme.typography.body.md.copyWith(
+                  fontSize: label.length <= 2 ? 17 : 15,
+                  height: 1.0,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: color,
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

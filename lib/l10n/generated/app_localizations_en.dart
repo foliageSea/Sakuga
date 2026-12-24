@@ -1725,4 +1725,151 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get directoryLibrariesConfirm => 'Confirm';
+
+  @override
+  String get castAction => 'Cast';
+
+  @override
+  String get castToDevice => 'Cast to device';
+
+  @override
+  String get castSelectDevice => 'Select casting device';
+
+  @override
+  String get castSelectDeviceSubtitle =>
+      'DLNA renderers on the same local network';
+
+  @override
+  String get castScanning => 'Scanning local network…';
+
+  @override
+  String get castNoDevices => 'No DLNA devices found';
+
+  @override
+  String get castNoDevicesHint =>
+      'Make sure this device and your TV or player are on the same Wi-Fi network with DLNA enabled.';
+
+  @override
+  String get castConnected => 'Connected';
+
+  @override
+  String get castPlaying => 'Casting';
+
+  @override
+  String get castPaused => 'Paused';
+
+  @override
+  String get castConnecting => 'Connecting…';
+
+  @override
+  String get castStopped => 'Stopped';
+
+  @override
+  String castDirectRoute(String server) {
+    return 'Direct · $server';
+  }
+
+  @override
+  String castRelayRoute(String ip) {
+    return 'LAN relay · $ip';
+  }
+
+  @override
+  String get castDirectBadge => 'Direct';
+
+  @override
+  String get castRelayBadge => 'Relay';
+
+  @override
+  String get castProgressAutoSync => 'Auto progress sync';
+
+  @override
+  String get castSwitchToLocal => 'Play on this device';
+
+  @override
+  String get castStop => 'Stop casting';
+
+  @override
+  String get castCollapse => 'Minimize remote';
+
+  @override
+  String get castExpand => 'Open remote';
+
+  @override
+  String get castDiagnostics => 'Cast connection info';
+
+  @override
+  String get castDeviceLabel => 'Device';
+
+  @override
+  String get castRouteLabel => 'Stream route';
+
+  @override
+  String get castMediaHostLabel => 'Media host';
+
+  @override
+  String get castAudioTrackTitle => 'Audio track';
+
+  @override
+  String get castAudioTrackSubtitle =>
+      'Switching resumes casting from the current position';
+
+  @override
+  String get castAudioTrackHint =>
+      'Jellyfin / Emby can switch server audio tracks; direct file streams follow your TV\'s audio track selection.';
+
+  @override
+  String get castAudioDefault => 'Default';
+
+  @override
+  String get castSubtitleTitle => 'Subtitles';
+
+  @override
+  String get castSubtitleSubtitle =>
+      'Sends external subtitle metadata to the DLNA renderer';
+
+  @override
+  String get castSubtitleHint =>
+      'External SRT subtitles have the best TV compatibility; ASS styling depends on the receiving player.';
+
+  @override
+  String get castSubtitleOff => 'Off';
+
+  @override
+  String get castSubtitleNone => 'No external subtitles available';
+
+  @override
+  String get castAutoPlayNext => 'Auto-play next episode';
+
+  @override
+  String castFailed(String device) {
+    return 'Failed to cast to $device';
+  }
+
+  @override
+  String get castPreviousEpisode => 'Previous episode';
+
+  @override
+  String get castNextEpisode => 'Next episode';
+
+  @override
+  String get castSeekBack15 => 'Rewind 15s';
+
+  @override
+  String get castSeekForward15 => 'Forward 15s';
+
+  @override
+  String get castMute => 'Mute';
+
+  @override
+  String get castUnmute => 'Unmute';
+
+  @override
+  String get castVolumeUnsupported =>
+      'Remote volume control is not supported by this device';
+
+  @override
+  String castSwitchedDevice(String device) {
+    return 'Casting to $device';
+  }
 }

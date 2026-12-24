@@ -24,6 +24,9 @@ import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
 
 import '../../data/gateway/gateway_metadata.dart';
+import '../cast/cast_controller.dart';
+import '../cast/cast_device_sheet.dart';
+import '../cast/cast_platform.dart';
 import '../downloads/download_config_sheet.dart';
 import '../downloads/download_manager.dart';
 import '../downloads/download_models.dart';
@@ -734,12 +737,30 @@ class _Hero extends StatelessWidget {
                     userId != null &&
                     (item.type == MediaType.movie || seriesDetail)) ||
                 (isOfflineDownloadsSupported && !pending && userId != null) ||
+                (isDlnaCastSupported &&
+                    !pending &&
+                    userId != null &&
+                    (item.type == MediaType.movie || seriesDetail)) ||
                 (!pending &&
                     client.server.type.supportsDirectoryMetadata &&
                     (item.type == MediaType.movie || seriesDetail)))
               Row(
                 children: [
                   Expanded(child: playButton),
+                  if (isDlnaCastSupported &&
+                      !pending &&
+                      userId != null &&
+                      (item.type == MediaType.movie || seriesDetail)) ...[
+                    const SizedBox(width: 8),
+                    _DetailCastButton(
+                      userId: userId!,
+                      item: item,
+                      seriesId: item.isSeries
+                          ? item.id
+                          : seriesId ?? item.seriesId ?? fallbackItem?.seriesId,
+                      seasonId: item.isSeries ? seasonId : item.id,
+                    ),
+                  ],
                   if (!pending &&
                       userId != null &&
                       (item.type == MediaType.movie || seriesDetail)) ...[
@@ -871,12 +892,35 @@ class _Hero extends StatelessWidget {
                             isOfflineDownloadsSupported &&
                             !pending &&
                             userId != null;
+                        final showCast =
+                            isDlnaCastSupported &&
+                            !pending &&
+                            userId != null &&
+                            (item.type == MediaType.movie || seriesDetail);
                         final actionRow = playButton == null
                             ? null
-                            : (showPlayed || showDownloads || showWebDavMatch)
+                            : (showPlayed ||
+                                  showDownloads ||
+                                  showCast ||
+                                  showWebDavMatch)
                             ? Row(
                                 children: [
                                   Expanded(child: playButton),
+                                  if (showCast) ...[
+                                    const SizedBox(width: 8),
+                                    _DetailCastButton(
+                                      userId: userId!,
+                                      item: item,
+                                      seriesId: item.isSeries
+                                          ? item.id
+                                          : seriesId ??
+                                                item.seriesId ??
+                                                fallbackItem?.seriesId,
+                                      seasonId: item.isSeries
+                                          ? seasonId
+                                          : item.id,
+                                    ),
+                                  ],
                                   if (showPlayed) ...[
                                     const SizedBox(width: 8),
                                     _DetailPlayedButton(
@@ -2481,4 +2525,80 @@ class _MetadataMatchIconPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MetadataMatchIconPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+class _DetailCastButton extends ConsumerStatefulWidget {
+  const _DetailCastButton({
+    required this.userId,
+    required this.item,
+    this.seriesId,
+    this.seasonId,
+  });
+
+  final String userId;
+  final MediaItem item;
+  final String? seriesId;
+  final String? seasonId;
+
+  @override
+  ConsumerState<_DetailCastButton> createState() => _DetailCastButtonState();
+}
+
+class _DetailCastButtonState extends ConsumerState<_DetailCastButton> {
+  bool _loading = false;
+
+  Future<void> _onPress() async {
+    if (_loading) return;
+    if (widget.item.type == MediaType.movie) {
+      await showCastDevicePicker(context, itemId: widget.item.id);
+      return;
+    }
+    final resolvedSeriesId = widget.seriesId;
+    if (resolvedSeriesId == null) return;
+    setState(() => _loading = true);
+    try {
+      final episodes = await ref.read(
+        seriesEpisodesProvider((
+          userId: widget.userId,
+          seriesId: resolvedSeriesId,
+          seasonId: widget.seasonId,
+        )).future,
+      );
+      if (!mounted || episodes.isEmpty) return;
+      final next = resolveNextEpisode(episodes);
+      if (next == null) return;
+      await showCastDevicePicker(
+        context,
+        itemId: next.episode.id,
+        episodesHint: episodes,
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final isCasting = ref.watch(
+      castControllerProvider.select((s) => s.isCasting),
+    );
+    return FButton.icon(
+      key: const ValueKey('detail-dlna-cast'),
+      variant: .outline,
+      size: .lg,
+      semanticsLabel: l.castAction,
+      onPress: _loading ? null : _onPress,
+      child: _loading
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: FCircularProgress(),
+            )
+          : Icon(
+              FLucideIcons.cast,
+              color: isCasting ? context.theme.colors.primary : null,
+            ),
+    );
+  }
 }

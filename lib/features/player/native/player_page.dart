@@ -16,6 +16,9 @@ import '../../../data/media_server/server_profile.dart';
 import '../../../shared/localization.dart';
 import '../../../shared/responsive_button.dart';
 import '../../../shared/widgets.dart';
+import '../../cast/cast_controller.dart';
+import '../../cast/cast_device_sheet.dart';
+import '../../cast/cast_platform.dart';
 import '../../detail/detail_providers.dart';
 import '../../downloads/download_manager.dart';
 import '../../downloads/download_models.dart';
@@ -69,11 +72,14 @@ final _refreshPlaybackProvider = Provider((ref) {
 
 /// Full-screen media player.
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({this.itemId, super.key});
+  const PlayerPage({this.itemId, this.initialStartPosition, super.key});
 
   /// The media item to play. Null on the dev route, which plays
   /// [DEV_MEDIA_URL] instead of a library item.
   final String? itemId;
+
+  /// Optional explicit resume position (e.g. handoff from DLNA casting).
+  final Duration? initialStartPosition;
 
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
@@ -294,7 +300,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         }
       }),
     );
-    unawaited(_openMedia());
+    unawaited(_openMedia(resumeAt: widget.initialStartPosition));
   }
 
   String _errorForLog(Object error) => redactPlaybackError(
@@ -1358,6 +1364,25 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               ],
             ),
       actions: [
+        if (isDlnaCastSupported &&
+            _devMediaUrl.isEmpty &&
+            _currentItemId.value != null &&
+            _currentItemId.value!.isNotEmpty)
+          FButton.icon(
+            key: const ValueKey('player-cast'),
+            variant: .ghost,
+            style: playerOverlayButtonStyleFor(controlStyle),
+            size: .sm,
+            semanticsLabel: context.l10n.castAction,
+            onPress: _exiting ? null : _castCurrentItem,
+            child: Icon(
+              FLucideIcons.cast,
+              size: 18,
+              color: ref.watch(castControllerProvider.select((s) => s.isCasting))
+                  ? context.theme.colors.primary
+                  : const Color(0xFFFFFFFF),
+            ),
+          ),
         PlayerSuperResolutionMenu(
           mode: _superResolution.mode,
           enabled: !_exiting && !_superResolution.switching,
@@ -1389,6 +1414,29 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   void _toggleStats() {
     if (!mounted || _exiting) return;
     setState(() => _showStats = !_showStats);
+  }
+
+  Future<void> _castCurrentItem() async {
+    final itemId = _currentItemId.value;
+    if (itemId == null || itemId.isEmpty || _exiting || !mounted) return;
+    final resumePosition = _position;
+    final wasPlaying = _playing;
+    if (wasPlaying) {
+      await _player.pause();
+    }
+    if (!mounted) return;
+    final started = await showCastDevicePicker(
+      context,
+      itemId: itemId,
+      startPosition: resumePosition,
+      replaceCurrentRoute: true,
+      beforeStartCast: () async {
+        await _player.pause();
+      },
+    );
+    if (!started && wasPlaying && mounted && !_exiting) {
+      await _player.play();
+    }
   }
 
   Widget? _buildTopLeftOverlay() {

@@ -7,13 +7,13 @@ Web 和 Native 共用主要的媒体库功能。两端的差异集中在**播放
 | 功能 | Web | Native |
 | --- | --- | --- |
 | 支持的媒体服务器 | Jellyfin、Emby、飞牛影视、绿联影视、WebDAV、OpenList / AList | 同 Web |
-| 媒体库浏览、分页、搜索、海报、详情、季／集 | 支持，与 Native 共用页面（WebDAV / OpenList 为目录树浏览与面包屑，OpenList 优先调用服务端原生搜索） | 支持 |
+| 媒体库浏览、分页、搜索、海报、详情、季／集 | 支持，与 Native 共用页面（全服务器支持拼音全拼/首字母搜索；WebDAV / OpenList 支持自定义目录分类与目录树浏览，OpenList 优先调用服务端原生搜索） | 支持 |
 | WebDAV / OpenList 在线元数据刮削 | 支持（默认关闭，按服务器独立开启）；网关 SQLite 缓存、加密令牌与同源图片代理，支持手动修正与单服清缓存 | 支持（默认关闭，按服务器独立开启）；本机 SQLite 缓存、Bangumi / TMDB 双源与手动修正，跟随应用语言 |
 | 高级筛选与排序 | Jellyfin／Emby 支持；绿联仅按类型筛选；飞牛、WebDAV 与 OpenList 不支持高级筛选与排序 | 同 Web |
 | 手动标记已看／未看 | 全服务器支持（Jellyfin／Emby 同步到上游；飞牛／绿联／WebDAV／OpenList 保存在网关，支持电影、剧集、季、单集及标记至本集已看） | 全服务器支持（Jellyfin／Emby 同步到上游；飞牛／绿联／WebDAV／OpenList 保存在本机） |
 | 添加、测试、编辑、切换服务器 | 支持；配置由网关保存，当前选择由各浏览器独立保存 | 支持；配置和当前选择保存在本机 |
 | 登录 | 先用共享站点密码登录 Sakuga，再配置上游认证；没有独立的站点用户空间 | 无 Sakuga 站点登录，直接配置上游认证 |
-| 配置备份与迁移 | 备份 Docker 数据卷及其存储密钥；不会自动读取 Native 配置 | 设置页支持导入／导出 JSON；默认不导出凭据 |
+| 配置备份与迁移 | 设置页支持导入／导出 `sakuga-servers.json`（与 Native 互通，默认不导出凭据）；完整站点备份（含进度与授权 origin）请同时备份 Docker 数据卷及存储密钥 | 设置页支持导入／导出 `sakuga-servers.json`；默认不导出凭据 |
 | 部署与连接 | Docker 自托管；浏览器只访问 Sakuga，网关须能访问白名单中的上游 | 安装客户端，由设备直接连接媒体服务器，无需 Sakuga 网关 |
 
 ## 播放功能
@@ -35,7 +35,8 @@ Web 和 Native 共用主要的媒体库功能。两端的差异集中在**播放
 | 播放器亮度手势 | 不提供 | Android 支持 |
 | 带字幕截图 | 支持；优先复制到剪贴板，受限时弹出预览以手动复制或下载 PNG | Android 保存到相册；macOS 复制到剪贴板；Windows 不提供 |
 | 离线下载 | 不支持 | 支持（原画直链及 Jellyfin／Emby 转码缓存、封面/缩略图/背景图与字幕本地化、离线详情页与进度回写；Android 支持前台服务） |
+| 局域网 DLNA 投屏 | 不支持 | 支持（SSDP 发现、沉浸遥控页与悬浮迷你投屏条、本机续播接力、内置局域网中继代理与 HLS 字幕烧录协商；Android 支持前台服务） |
 
-**怎么选：** 如果主要是跨设备浏览和续播，片源与浏览器兼容，或者 Jellyfin／Emby 能转码，Web 通常够用。需要离线下载、保留 ASS 字幕样式、在不重开视频的情况下切换音轨、使用 Anime4K / ArtCNN / FSRCNNX，或希望尽量直放而不依赖转码，优先选 Native。Web 已在 Chromium 上做过端到端验证，Safari 和 Firefox 未实测。
+**怎么选：** 如果主要是跨设备浏览和续播，片源与浏览器兼容，或者 Jellyfin／Emby 能转码，Web 通常够用。需要离线下载、局域网 DLNA 投屏、保留 ASS 字幕样式、在不重开视频的情况下切换音轨、使用 Anime4K / ArtCNN / FSRCNNX，或希望尽量直放而不依赖转码，优先选 Native。Web 已在 Chromium 上做过端到端验证，Safari 和 Firefox 未实测。
 
 相关文档：[媒体服务器指南](servers.md#功能对比) · [播放器指南](playback.md) · [Web 自托管与浏览器限制](web.md#浏览器和媒体限制)

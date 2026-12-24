@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Sakuga needs local network access to connect to your Jellyfin server.</string>
+	<string>Sakuga needs local network access to connect to your media servers and discover DLNA casting devices.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

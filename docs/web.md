@@ -69,7 +69,7 @@ docker compose up --build -d --wait
 ### 上游地址与 HTTPS
 
 - 网关容器必须能解析并访问已授权的媒体服务器。默认模式与严格模式都继续执行出站地址限制：允许已授权的普通 LAN 地址；回环、链路本地、云元数据及其他特殊地址不允许作为上游，`localhost` 在容器里也不是宿主机。请配置媒体服务器最终地址，尤其是飞牛影视的 HTTPS 地址；网关不会跨 origin 跟随重定向（包括 HTTP 到 HTTPS 的升级）。DNS 解析及连接也受地址策略约束。不要为了连接一个服务而放宽到不相关的 origin。
-- 若为 WebDAV / OpenList 服务器启用了[在线元数据刮削](metadata-scraping.md)，网关仅经独立的 HTTPS 出站策略访问 Bangumi / TMDB 官方接口或已配置的自定义反代域名（不混入 `SAKUGA_ALLOWED_ORIGINS`），远程海报、背景图与 Logo 均通过同源 `/media/` 代理返回浏览器。OpenList 播放遇到第三方网盘跨域 `raw_url` 时，网关自动改走 OpenList 同源 `/p/<path>?sign=...` 代理端点以保持防 SSRF 边界。
+- 若为 WebDAV / OpenList 服务器启用了[在线元数据刮削](metadata-scraping.md)，网关仅经独立的 HTTPS 出站策略访问 Bangumi / TMDB 官方接口或已配置的自定义反代域名（不混入 `SAKUGA_ALLOWED_ORIGINS`），兼容代理 TUN 模式下 DNS 解析出的 `198.18.0.0/15` fake-ip 地址，远程海报、背景图与 Logo 均通过同源 `/media/` 代理返回浏览器。OpenList 播放遇到第三方网盘跨域 `raw_url` 时，网关自动改走 OpenList 同源 `/p/<path>?sign=...` 代理端点以保持防 SSRF 边界。
 - 对上游优先用受信任证书的 HTTPS。内网 HTTP 会以明文在网关与上游之间传输认证信息，仅在受信任隔离网络显式使用。绿联的自签名证书按[服务器指南](servers.md)核验叶证书 SHA-256 指纹后配置；这不会绕过 origin 授权或出站限制。不要关闭 TLS 验证以绕过证书错误。
 - 非本机浏览器使用时，把可信的 HTTPS 反向代理放在同一宿主机，指向 `http://127.0.0.1:8080`，设置 `SAKUGA_PUBLIC_ORIGIN=https://sakuga.example.net`。代理整个站点（包括 `/api/v1/` 和 `/media/`）；保留浏览器的 Host / Origin、Cookie、Range、响应状态和长度，不应为 API 或媒体启用响应缓冲、错误页改写或共享缓存，也不要记录含媒体能力令牌的路径/查询。只发布 HTTPS，HTTP 重定向到 HTTPS。不要直接将 Sakuga 的 HTTP 端口公开到局域网或互联网。
 - `GET /api/v1/health` 是不需登录的就绪探针，不表示上游媒体服务器正常。其它 API 和媒体响应不进入浏览器/共享 HTTP 缓存；没有应用 Service Worker。静态启动文件和 Flutter engine 使用稳定 URL，需重新验证；仅版本化 hls.js 文件为长期缓存。
