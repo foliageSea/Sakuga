@@ -38,9 +38,21 @@ class CastRemotePage extends ConsumerStatefulWidget {
 class _CastRemotePageState extends ConsumerState<CastRemotePage> {
   double? _scrubProgress;
   double? _scrubVolume;
+  bool _closing = false;
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<CastSessionState?>(
+      castControllerProvider.select((s) => s.session),
+      (previous, next) {
+        if (previous != null && next == null && mounted && !_closing) {
+          _closing = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _collapse(context);
+          });
+        }
+      },
+    );
     final session = ref.watch(castControllerProvider.select((s) => s.session));
     final darkTheme = ref.watch(appThemesProvider).dark;
 
@@ -366,6 +378,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
   }
 
   Future<void> _switchToLocal(BuildContext context) async {
+    _closing = true;
     final resume = await ref
         .read(castControllerProvider.notifier)
         .switchToLocalPlayback();
@@ -380,6 +393,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
   }
 
   Future<void> _stopCast(BuildContext context) async {
+    _closing = true;
     await ref.read(castControllerProvider.notifier).stopCast();
     if (!context.mounted) return;
     _collapse(context);

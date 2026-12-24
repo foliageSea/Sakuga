@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_client.dart';
@@ -344,6 +345,8 @@ class _ActiveCastResources {
 class CastController extends Notifier<CastState> {
   static const _pollInterval = Duration(milliseconds: 1500);
   static const _progressSyncInterval = Duration(seconds: 15);
+  static const _maxConsecutiveStoppedPolls = 2;
+  static const _maxConsecutivePollErrors = 4;
 
   Timer? _pollTimer;
   StreamSubscription<CastNotificationAction>? _notificationSub;
@@ -353,6 +356,8 @@ class CastController extends Notifier<CastState> {
   Duration? _pendingSeekTarget;
   bool _pollingInFlight = false;
   bool _hasObservedPlaying = false;
+  int _consecutiveStoppedPolls = 0;
+  int _consecutivePollErrors = 0;
   int _generation = 0;
   int _pushRevision = 0;
 
@@ -566,6 +571,8 @@ class CastController extends Notifier<CastState> {
       }
 
       _hasObservedPlaying = false;
+      _consecutiveStoppedPolls = 0;
+      _consecutivePollErrors = 0;
       _seekHoldUntil = null;
       _pendingSeekTarget = null;
       _lastProgressSyncAt = DateTime.now();
@@ -785,10 +792,30 @@ class CastController extends Notifier<CastState> {
     _generation++;
     _seekHoldUntil = null;
     _pendingSeekTarget = null;
+    _hasObservedPlaying = false;
+    _consecutiveStoppedPolls = 0;
+    _consecutivePollErrors = 0;
     _pollTimer?.cancel();
     _pollTimer = null;
     await _persistProgress(finalStop: true);
     await _cleanupResources(stopRemote: true);
+    if (!ref.mounted) return;
+    state = state.copyWith(session: null);
+  }
+
+  /// Tears down the active session after the DLNA receiver stops playback or
+  /// disconnects on its own.
+  Future<void> _endSessionFromRemote({required bool forcePlayed}) async {
+    _generation++;
+    _seekHoldUntil = null;
+    _pendingSeekTarget = null;
+    _hasObservedPlaying = false;
+    _consecutiveStoppedPolls = 0;
+    _consecutivePollErrors = 0;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    await _persistProgress(finalStop: true, forcePlayed: forcePlayed);
+    await _cleanupResources(stopRemote: false);
     if (!ref.mounted) return;
     state = state.copyWith(session: null);
   }
@@ -973,6 +1000,8 @@ class CastController extends Notifier<CastState> {
     }
 
     if (isStale()) return;
+    _consecutiveStoppedPolls = 0;
+    _consecutivePollErrors = 0;
     state = state.copyWith(
       session: state.session?.copyWith(
         routeMode: lanTarget.routeMode,
@@ -1012,6 +1041,9 @@ class CastController extends Notifier<CastState> {
     _pollTimer = Timer.periodic(_pollInterval, (_) => unawaited(_pollOnce()));
   }
 
+  @visibleForTesting
+  Future<void> pollOnceForTest() => _pollOnce();
+
   Future<void> _pollOnce() async {
     if (_pollingInFlight) return;
     final current = state.session;
@@ -1024,6 +1056,7 @@ class CastController extends Notifier<CastState> {
       final posInfo = await gateway.getPositionInfo(current.device);
       final transport = await gateway.getTransportInfo(current.device);
       if (!ref.mounted || gen != _generation) return;
+      _consecutivePollErrors = 0;
 
       final latest = state.session;
       if (latest == null) return;
@@ -1070,19 +1103,42 @@ class CastController extends Notifier<CastState> {
         await _persistProgress(finalStop: false);
       }
 
-      // Auto-advance when an episode naturally finishes.
-      if (_hasObservedPlaying &&
-          transport == DlnaTransportState.stopped &&
-          nextDuration > const Duration(seconds: 30) &&
-          nextPosition.inMilliseconds >= nextDuration.inMilliseconds * 0.94) {
-        _hasObservedPlaying = false;
-        await _persistProgress(finalStop: true, forcePlayed: true);
-        if (latest.hasNextEpisode) {
-          await nextEpisode();
+      // Auto-advance or disconnect when the receiver finishes or stops.
+      final remoteStopped =
+          transport == DlnaTransportState.stopped ||
+          transport == DlnaTransportState.noMedia;
+      if (!remoteStopped) {
+        _consecutiveStoppedPolls = 0;
+      } else if (_hasObservedPlaying && _seekHoldUntil == null) {
+        final reachedEnd =
+            nextDuration > const Duration(seconds: 30) &&
+            nextPosition.inMilliseconds >= nextDuration.inMilliseconds * 0.94;
+        if (reachedEnd) {
+          if (latest.hasNextEpisode) {
+            _hasObservedPlaying = false;
+            _consecutiveStoppedPolls = 0;
+            await _persistProgress(finalStop: true, forcePlayed: true);
+            if (!ref.mounted || gen != _generation) return;
+            await nextEpisode();
+          } else {
+            await _endSessionFromRemote(forcePlayed: true);
+          }
+          return;
+        }
+        _consecutiveStoppedPolls++;
+        if (_consecutiveStoppedPolls >= _maxConsecutiveStoppedPolls) {
+          await _endSessionFromRemote(forcePlayed: false);
+          return;
         }
       }
     } catch (_) {
-      // Transient LAN hiccups should not tear down an active session.
+      if (!ref.mounted || gen != _generation) return;
+      // Tolerate transient LAN hiccups, but disconnect once the receiver stays
+      // unreachable across consecutive polls.
+      _consecutivePollErrors++;
+      if (_consecutivePollErrors >= _maxConsecutivePollErrors) {
+        await _endSessionFromRemote(forcePlayed: false);
+      }
     } finally {
       _pollingInFlight = false;
     }

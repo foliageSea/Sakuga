@@ -29,6 +29,7 @@ class _FakeTransportGateway implements DlnaTransportGateway {
   Duration duration = const Duration(minutes: 24, seconds: 20);
   int volume = 42;
   bool muted = false;
+  bool failPoll = false;
 
   @override
   Future<void> setAvTransportUri(
@@ -64,12 +65,16 @@ class _FakeTransportGateway implements DlnaTransportGateway {
   }
 
   @override
-  Future<DlnaPositionInfo> getPositionInfo(DlnaDevice device) async =>
-      DlnaPositionInfo(position: position, duration: duration);
+  Future<DlnaPositionInfo> getPositionInfo(DlnaDevice device) async {
+    if (failPoll) throw const SocketException('Receiver disconnected');
+    return DlnaPositionInfo(position: position, duration: duration);
+  }
 
   @override
-  Future<DlnaTransportState> getTransportInfo(DlnaDevice device) async =>
-      transportState;
+  Future<DlnaTransportState> getTransportInfo(DlnaDevice device) async {
+    if (failPoll) throw const SocketException('Receiver disconnected');
+    return transportState;
+  }
 
   @override
   Future<int> getVolume(DlnaDevice device) async => volume;
@@ -695,6 +700,154 @@ void main() {
       } finally {
         semantics.dispose();
       }
+    });
+
+    test('CastController clears session when playback finishes without next episode', () async {
+      final gateway = _FakeTransportGateway();
+      final container = ProviderContainer(
+        overrides: [
+          dlnaTransportGatewayProvider.overrideWithValue(gateway),
+          castPlatformBridgeProvider.overrideWithValue(
+            const NoopCastPlatformBridge(),
+          ),
+          castControllerProvider.overrideWith(
+            () => _SeededCastController(buildSeededState()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(castControllerProvider.notifier);
+      // First poll observes playing state.
+      await ctrl.pollOnceForTest();
+      expect(container.read(castControllerProvider).isCasting, isTrue);
+
+      // Receiver finishes playback at >= 94% and transitions to stopped.
+      gateway.position = const Duration(minutes: 23, seconds: 50);
+      gateway.transportState = DlnaTransportState.stopped;
+      await ctrl.pollOnceForTest();
+
+      expect(container.read(castControllerProvider).session, isNull);
+      expect(container.read(castControllerProvider).isCasting, isFalse);
+      expect(gateway.log, isNot(contains('stop')));
+    });
+
+    test('CastController clears session when receiver stops/exits early', () async {
+      final gateway = _FakeTransportGateway();
+      final container = ProviderContainer(
+        overrides: [
+          dlnaTransportGatewayProvider.overrideWithValue(gateway),
+          castPlatformBridgeProvider.overrideWithValue(
+            const NoopCastPlatformBridge(),
+          ),
+          castControllerProvider.overrideWith(
+            () => _SeededCastController(buildSeededState()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(castControllerProvider.notifier);
+      await ctrl.pollOnceForTest();
+      expect(container.read(castControllerProvider).isCasting, isTrue);
+
+      // Receiver exits mid-playback (NO_MEDIA_PRESENT).
+      gateway.transportState = DlnaTransportState.noMedia;
+      await ctrl.pollOnceForTest();
+      expect(container.read(castControllerProvider).isCasting, isTrue);
+
+      await ctrl.pollOnceForTest();
+      expect(container.read(castControllerProvider).session, isNull);
+    });
+
+    test('CastController clears session after consecutive poll failures', () async {
+      final gateway = _FakeTransportGateway();
+      final container = ProviderContainer(
+        overrides: [
+          dlnaTransportGatewayProvider.overrideWithValue(gateway),
+          castPlatformBridgeProvider.overrideWithValue(
+            const NoopCastPlatformBridge(),
+          ),
+          castControllerProvider.overrideWith(
+            () => _SeededCastController(buildSeededState()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(castControllerProvider.notifier);
+      gateway.failPoll = true;
+      for (var i = 0; i < 3; i++) {
+        await ctrl.pollOnceForTest();
+        expect(container.read(castControllerProvider).isCasting, isTrue);
+      }
+      await ctrl.pollOnceForTest();
+      expect(container.read(castControllerProvider).session, isNull);
+    });
+
+    testWidgets('CastRemotePage auto-closes when remote session ends', (
+      tester,
+    ) async {
+      final gateway = _FakeTransportGateway();
+      final theme = createAppTheme(
+        const AppSettings(),
+        brightness: Brightness.dark,
+        touch: true,
+      );
+      final router = GoRouter(
+        initialLocation: '/library',
+        routes: [
+          GoRoute(
+            path: '/library',
+            builder: (_, _) => const SizedBox(key: ValueKey('library-home')),
+          ),
+          GoRoute(path: '/cast', builder: (_, _) => const CastRemotePage()),
+        ],
+      );
+      final container = ProviderContainer(
+        overrides: [
+          dlnaTransportGatewayProvider.overrideWithValue(gateway),
+          castPlatformBridgeProvider.overrideWithValue(
+            const NoopCastPlatformBridge(),
+          ),
+          castControllerProvider.overrideWith(
+            () => _SeededCastController(buildSeededState()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: WidgetsApp.router(
+            color: theme.colors.background,
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+            builder: (context, child) => FTheme(
+              data: theme,
+              child: FToaster(child: child!),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      router.push('/cast');
+      await tester.pumpAndSettle();
+      expect(find.byType(CastRemotePage), findsOneWidget);
+
+      final ctrl = container.read(castControllerProvider.notifier);
+      await ctrl.pollOnceForTest();
+      gateway.position = const Duration(minutes: 24, seconds: 0);
+      gateway.transportState = DlnaTransportState.stopped;
+      await ctrl.pollOnceForTest();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CastRemotePage), findsNothing);
+      expect(find.byKey(const ValueKey('library-home')), findsOneWidget);
     });
   });
 }
