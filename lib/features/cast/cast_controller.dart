@@ -358,6 +358,9 @@ class _ActiveCastResources {
   PlaybackSession? activeTranscodeSession;
   DesktopTranscodeSession? localTranscodeSession;
   Duration localTranscodeOffset = Duration.zero;
+  Duration? pendingInitialSeek;
+  int pendingInitialSeekAttempts = 0;
+  DateTime? pendingInitialSeekStartedAt;
 
   bool get isLocalTranscoding => localTranscodeSession != null;
 }
@@ -367,6 +370,8 @@ class CastController extends Notifier<CastState> {
   static const _progressSyncInterval = Duration(seconds: 15);
   static const _maxConsecutiveStoppedPolls = 2;
   static const _maxConsecutivePollErrors = 4;
+  static const _maxInitialSeekAttempts = 6;
+  static const _initialSeekTimeout = Duration(seconds: 30);
 
   Timer? _pollTimer;
   StreamSubscription<CastNotificationAction>? _notificationSub;
@@ -686,6 +691,11 @@ class CastController extends Notifier<CastState> {
     _pendingSeekTarget = clamped;
     _seekHoldUntil = DateTime.now().add(const Duration(milliseconds: 1800));
     final res = _resources;
+    if (res != null) {
+      res.pendingInitialSeek = null;
+      res.pendingInitialSeekAttempts = 0;
+      res.pendingInitialSeekStartedAt = null;
+    }
     if (res != null && res.isLocalTranscoding) {
       final gen = _generation;
       state = state.copyWith(
@@ -887,6 +897,10 @@ class CastController extends Notifier<CastState> {
     final pushRev = ++_pushRevision;
     bool isStale() =>
         !ref.mounted || generation != _generation || pushRev != _pushRevision;
+
+    res.pendingInitialSeek = null;
+    res.pendingInitialSeekAttempts = 0;
+    res.pendingInitialSeekStartedAt = null;
 
     final gateway = ref.read(dlnaTransportGatewayProvider);
     if (stopBeforePush) {
@@ -1123,11 +1137,28 @@ class CastController extends Notifier<CastState> {
     if (isStale()) return;
 
     if (localSession == null && seekTo > const Duration(seconds: 2)) {
+      res.pendingInitialSeek = seekTo;
+      res.pendingInitialSeekAttempts = 0;
+      res.pendingInitialSeekStartedAt = DateTime.now();
       // Some renderers need a brief moment after Play before accepting Seek.
+      // Only fire the eager seek if the renderer already reports ready;
+      // otherwise let _pollOnce issue and verify the seek once playback starts.
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (isStale()) return;
       try {
-        await gateway.seek(device, seekTo);
+        final transport = await gateway.getTransportInfo(device);
+        if (isStale()) return;
+        final posInfo = await gateway.getPositionInfo(device);
+        if (isStale()) return;
+        final ready =
+            posInfo.position > Duration.zero ||
+            (posInfo.duration > Duration.zero &&
+                (transport == DlnaTransportState.playing ||
+                    transport == DlnaTransportState.paused));
+        if (ready) {
+          res.pendingInitialSeekAttempts++;
+          await gateway.seek(device, seekTo);
+        }
       } catch (_) {}
     }
 
@@ -1220,10 +1251,47 @@ class CastController extends Notifier<CastState> {
           : (posInfo.duration > Duration.zero
                 ? posInfo.duration
                 : latest.duration);
-      var nextPosition = posInfo.position > Duration.zero ||
-              transport == DlnaTransportState.playing
-          ? localOffset + posInfo.position
-          : latest.position;
+      final hasRemotePosition =
+          posInfo.position > Duration.zero ||
+          transport == DlnaTransportState.playing;
+      final remotePosition = localOffset + posInfo.position;
+      var nextPosition = hasRemotePosition ? remotePosition : latest.position;
+      final pendingInitial = res?.pendingInitialSeek;
+      if (pendingInitial != null && res != null) {
+        final now = DateTime.now();
+        // Only treat the initial seek as reached based on the actual remote
+        // position reported by the renderer — never the local fallback value
+        // while the renderer is still TRANSITIONING at 00:00.
+        final reachedInitial =
+            posInfo.position > Duration.zero &&
+            (remotePosition - pendingInitial).abs() <=
+                const Duration(seconds: 8);
+        final timedOut =
+            res.pendingInitialSeekStartedAt != null &&
+            now.difference(res.pendingInitialSeekStartedAt!) >
+                _initialSeekTimeout;
+        if (reachedInitial ||
+            timedOut ||
+            res.pendingInitialSeekAttempts >= _maxInitialSeekAttempts) {
+          res.pendingInitialSeek = null;
+          res.pendingInitialSeekAttempts = 0;
+          res.pendingInitialSeekStartedAt = null;
+        } else {
+          final ready =
+              posInfo.position > Duration.zero ||
+              (posInfo.duration > Duration.zero &&
+                  (transport == DlnaTransportState.playing ||
+                      transport == DlnaTransportState.paused));
+          if (ready) {
+            res.pendingInitialSeekAttempts++;
+            try {
+              await gateway.seek(current.device, pendingInitial);
+            } catch (_) {}
+            if (!ref.mounted || gen != _generation) return;
+          }
+          nextPosition = pendingInitial;
+        }
+      }
       if (_seekHoldUntil != null) {
         final now = DateTime.now();
         final target = _pendingSeekTarget;
@@ -1261,7 +1329,9 @@ class CastController extends Notifier<CastState> {
           transport == DlnaTransportState.noMedia;
       if (!remoteStopped) {
         _consecutiveStoppedPolls = 0;
-      } else if (_hasObservedPlaying && _seekHoldUntil == null) {
+      } else if (_hasObservedPlaying &&
+          _seekHoldUntil == null &&
+          res?.pendingInitialSeek == null) {
         final reachedEnd =
             nextDuration > const Duration(seconds: 30) &&
             nextPosition.inMilliseconds >= nextDuration.inMilliseconds * 0.94;
