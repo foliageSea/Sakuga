@@ -59,6 +59,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appName"] = "Sakuga"
     }
 
     signingConfigs {
@@ -71,6 +72,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appName"] = "Sakuga Debug"
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
         }
