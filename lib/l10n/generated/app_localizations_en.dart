@@ -1991,7 +1991,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get castTranscodeLabel => 'Transcoding';
 
   @override
-  String get castFfmpegTitle => 'Desktop Cast Transcoding (FFmpeg)';
+  String get castFfmpegTitle => 'Local Cast Transcoding (FFmpeg)';
 
   @override
   String get castFfmpegDescription =>

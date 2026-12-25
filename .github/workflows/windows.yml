@@ -59,6 +59,13 @@ jobs:
         run: |
           flutter build windows --release --build-name="$env:BUILD_NAME" --build-number="$env:BUILD_NUMBER"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Fetch bundled Windows FFmpeg binaries
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tool/fetch_ffmpeg.py windows-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows installer
         shell: pwsh
         env:
@@ -114,6 +121,8 @@ jobs:
             'libmpv-2.dll'
             'media_kit_event_loop.dll'
             'media_kit_video_plugin.dll'
+            'ffmpeg/ffmpeg.exe'
+            'ffmpeg/ffprobe.exe'
             'data/icudtl.dat'
             'data/app.so'
             'data/flutter_assets/AssetManifest.bin'

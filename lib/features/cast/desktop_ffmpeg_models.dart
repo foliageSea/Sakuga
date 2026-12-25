@@ -137,6 +137,11 @@ String selectPreferredH264Encoder(
       'libx264',
       'libopenh264',
     ],
+    'android' => const [
+      'h264_mediacodec',
+      'libopenh264',
+      'libx264',
+    ],
     _ => const ['libx264', 'libopenh264'],
   };
   for (final candidate in priority) {
@@ -452,6 +457,18 @@ List<String> _videoEncoderArgs(String encoder) {
       'h264_vaapi',
       '-b:v',
       '8M',
+      '-g',
+      '48',
+    ],
+    'h264_mediacodec' => const [
+      '-c:v',
+      'h264_mediacodec',
+      '-ndk_codec',
+      '1',
+      '-b:v',
+      '6M',
+      '-pix_fmt',
+      'nv12',
       '-g',
       '48',
     ],

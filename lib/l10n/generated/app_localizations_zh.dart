@@ -1917,7 +1917,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get castTranscodeLabel => '本地转码';
 
   @override
-  String get castFfmpegTitle => '桌面端投屏转码（FFmpeg）';
+  String get castFfmpegTitle => '本地投屏转码（FFmpeg）';
 
   @override
   String get castFfmpegDescription =>

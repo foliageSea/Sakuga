@@ -4,11 +4,14 @@ import 'desktop_ffmpeg_models.dart';
 
 export 'desktop_ffmpeg_models.dart';
 
-/// Web stub: desktop FFmpeg/FFprobe integration is unavailable in browsers.
+/// Web stub: local FFmpeg/FFprobe integration is unavailable in browsers.
 bool get isDesktopFfmpegSupported => false;
+
+bool get isLocalFfmpegSupported => false;
 
 Future<DesktopFfmpegCapabilities?> detectDesktopFfmpeg({
   String customFfmpegPath = '',
+  String? androidNativeLibDir,
   bool forceRefresh = false,
 }) async => null;
 

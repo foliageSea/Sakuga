@@ -12,38 +12,62 @@ export 'desktop_ffmpeg_models.dart';
 bool get isDesktopFfmpegSupported =>
     Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
+bool get isLocalFfmpegSupported =>
+    isDesktopFfmpegSupported || Platform.isAndroid;
+
 String _cachedKey = '';
 DesktopFfmpegCapabilities? _cachedCapabilities;
 bool _hasCachedLookup = false;
 String? _cachedFontsDir;
 
-/// Detects local `ffmpeg` and `ffprobe` binaries and queries available H.264
+/// Detects local `ffmpeg` and `ffprobe` binaries (including bundled
+/// `libffmpeg.so` / `libffprobe.so` on Android) and queries available H.264
 /// encoders and subtitle filters.
 Future<DesktopFfmpegCapabilities?> detectDesktopFfmpeg({
   String customFfmpegPath = '',
+  String? androidNativeLibDir,
   bool forceRefresh = false,
 }) async {
-  if (!isDesktopFfmpegSupported) return null;
-  final normalizedCustom = customFfmpegPath.trim();
+  if (!isLocalFfmpegSupported) return null;
+  final normalizedCustom = Platform.isAndroid
+      ? (androidNativeLibDir?.trim() ?? '')
+      : customFfmpegPath.trim();
   if (!forceRefresh && _hasCachedLookup && _cachedKey == normalizedCustom) {
     return _cachedCapabilities;
   }
 
-  final ffmpegPath = await _locateExecutable(
-    binaryBaseName: 'ffmpeg',
-    customPath: normalizedCustom,
-  );
-  if (ffmpegPath == null) {
-    _cachedKey = normalizedCustom;
-    _cachedCapabilities = null;
-    _hasCachedLookup = true;
-    return null;
+  final String? ffmpegPath;
+  final String? ffprobePath;
+  if (Platform.isAndroid) {
+    if (normalizedCustom.isEmpty) {
+      return null;
+    }
+    final bundledFfmpeg = File('$normalizedCustom/libffmpeg.so');
+    if (!await bundledFfmpeg.exists()) {
+      _cachedKey = normalizedCustom;
+      _cachedCapabilities = null;
+      _hasCachedLookup = true;
+      return null;
+    }
+    ffmpegPath = bundledFfmpeg.path;
+    final bundledFfprobe = File('$normalizedCustom/libffprobe.so');
+    ffprobePath = await bundledFfprobe.exists() ? bundledFfprobe.path : null;
+  } else {
+    ffmpegPath = await _locateExecutable(
+      binaryBaseName: 'ffmpeg',
+      customPath: normalizedCustom,
+    );
+    if (ffmpegPath == null) {
+      _cachedKey = normalizedCustom;
+      _cachedCapabilities = null;
+      _hasCachedLookup = true;
+      return null;
+    }
+    ffprobePath = await _locateSiblingOrPath(
+      ffmpegPath: ffmpegPath,
+      binaryBaseName: 'ffprobe',
+    );
   }
-
-  final ffprobePath = await _locateSiblingOrPath(
-    ffmpegPath: ffmpegPath,
-    binaryBaseName: 'ffprobe',
-  );
 
   final results = await Future.wait([
     _runQuiet(ffmpegPath, const ['-version']),
@@ -93,7 +117,7 @@ Future<DesktopMediaProbeResult?> probeDesktopMedia({
   Map<String, String> headers = const {},
   Duration timeout = const Duration(seconds: 8),
 }) async {
-  if (!isDesktopFfmpegSupported || ffprobePath.isEmpty) return null;
+  if (!isLocalFfmpegSupported || ffprobePath.isEmpty) return null;
   final args = <String>[
     '-v',
     'quiet',
@@ -142,8 +166,8 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
   String? externalSubtitleLocalPath,
   Duration startPosition = Duration.zero,
 }) async {
-  if (!isDesktopFfmpegSupported) {
-    throw UnsupportedError('Desktop FFmpeg transcoding is not supported here.');
+  if (!isLocalFfmpegSupported) {
+    throw UnsupportedError('Local FFmpeg transcoding is not supported here.');
   }
 
   final mode = _resolveTranscodeMode(subtitle);
@@ -159,6 +183,9 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
       if (capabilities.preferredVideoEncoder != 'libx264' &&
           capabilities.availableEncoders.contains('libx264'))
         'libx264',
+      if (capabilities.preferredVideoEncoder != 'libopenh264' &&
+          capabilities.availableEncoders.contains('libopenh264'))
+        'libopenh264',
     ],
   ];
 

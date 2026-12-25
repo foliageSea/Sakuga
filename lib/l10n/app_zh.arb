@@ -644,7 +644,7 @@
   "syncErrorTimeout": "连接网关超时",
   "syncErrorGeneric": "同步失败，请稍后重试",
   "castTranscodeLabel": "本地转码",
-  "castFfmpegTitle": "桌面端投屏转码（FFmpeg）",
+  "castFfmpegTitle": "本地投屏转码（FFmpeg）",
   "castFfmpegDescription": "使用本机 FFmpeg / FFprobe 探测 WebDAV、OpenList 或离线文件的内嵌音轨与字幕，并实时烧录内嵌字幕及外挂 ASS/SSA 字幕。",
   "castFfmpegEnable": "启用本地 FFmpeg 投屏转码",
   "castFfmpegPathLabel": "FFmpeg 可执行文件路径",

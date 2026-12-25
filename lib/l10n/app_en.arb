@@ -662,7 +662,7 @@
   "syncErrorTimeout": "Gateway request timed out",
   "syncErrorGeneric": "Sync failed; try again later",
   "castTranscodeLabel": "Transcoding",
-  "castFfmpegTitle": "Desktop Cast Transcoding (FFmpeg)",
+  "castFfmpegTitle": "Local Cast Transcoding (FFmpeg)",
   "castFfmpegDescription": "Uses local FFmpeg/FFprobe to detect embedded tracks and burn in embedded or ASS/SSA subtitles when casting WebDAV, OpenList, or offline files.",
   "castFfmpegEnable": "Enable local FFmpeg transcoding",
   "castFfmpegPathLabel": "FFmpeg executable path",

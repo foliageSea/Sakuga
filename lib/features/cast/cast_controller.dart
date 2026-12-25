@@ -1014,11 +1014,16 @@ class CastController extends Notifier<CastState> {
     if (isNonMediaBrowser &&
         !subtitleHandledByServer &&
         (wantsLocalBurnSubtitle || wantsLocalRemux) &&
-        desktop_ffmpeg.isDesktopFfmpegSupported) {
+        desktop_ffmpeg.isLocalFfmpegSupported) {
       final settings = ref.read(settingsProvider);
       if (settings.castLocalTranscodeEnabled) {
+        final nativeLibDir = await ref
+            .read(castPlatformBridgeProvider)
+            .getNativeLibraryDir();
+        if (isStale()) return;
         final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
           customFfmpegPath: settings.ffmpegPath,
+          androidNativeLibDir: nativeLibDir,
         );
         if (isStale()) return;
         final canHandleSub =
@@ -1647,11 +1652,15 @@ class CastController extends Notifier<CastState> {
     required String inputUrlOrPath,
     Map<String, String> headers = const {},
   }) async {
-    if (!desktop_ffmpeg.isDesktopFfmpegSupported) return null;
+    if (!desktop_ffmpeg.isLocalFfmpegSupported) return null;
     final settings = ref.read(settingsProvider);
     if (!settings.castLocalTranscodeEnabled) return null;
+    final nativeLibDir = await ref
+        .read(castPlatformBridgeProvider)
+        .getNativeLibraryDir();
     final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
       customFfmpegPath: settings.ffmpegPath,
+      androidNativeLibDir: nativeLibDir,
     );
     if (caps == null || !caps.canProbe) return null;
     return desktop_ffmpeg.probeDesktopMedia(

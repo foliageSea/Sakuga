@@ -3737,7 +3737,7 @@ abstract class AppLocalizations {
   /// No description provided for @castFfmpegTitle.
   ///
   /// In en, this message translates to:
-  /// **'Desktop Cast Transcoding (FFmpeg)'**
+  /// **'Local Cast Transcoding (FFmpeg)'**
   String get castFfmpegTitle;
 
   /// No description provided for @castFfmpegDescription.

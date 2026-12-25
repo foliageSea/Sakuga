@@ -75,6 +75,14 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
+
+    packaging {
+        jniLibs {
+            // Extract bundled libffmpeg.so / libffprobe.so into nativeLibraryDir
+            // so CastController can invoke them directly on Android.
+            useLegacyPackaging = true
+        }
+    }
 }
 
 kotlin {

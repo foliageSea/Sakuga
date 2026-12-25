@@ -43,6 +43,9 @@ class CastPlatformBridge(
                     stopForegroundNotification()
                     result.success(null)
                 }
+                "getNativeLibraryDir" -> {
+                    result.success(context.applicationInfo.nativeLibraryDir)
+                }
                 else -> result.notImplemented()
             }
         }

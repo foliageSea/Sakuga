@@ -44,6 +44,11 @@ if [[ ! -f "$INFO_PLIST" ]]; then
   exit 1
 fi
 
+if [[ "${SAKUGA_SKIP_FFMPEG:-0}" != "1" ]]; then
+  python3 "$ROOT_DIR/tool/fetch_ffmpeg.py" macos-arm64 \
+    --dest "$APP_PATH/Contents/MacOS/ffmpeg"
+fi
+
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")
 BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST")
 EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST")

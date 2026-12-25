@@ -2,20 +2,22 @@ import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
 import '../../core/settings/settings.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import '../cast/cast_controller.dart';
 import '../cast/desktop_ffmpeg_models.dart';
 import '../cast/desktop_ffmpeg_service_stub.dart'
     if (dart.library.io) '../cast/desktop_ffmpeg_service_io.dart'
     as desktop_ffmpeg;
 
-/// Desktop-only settings card for configuring local FFmpeg / FFprobe
-/// detection used during DLNA casting of WebDAV, OpenList, and offline media.
-class CastTranscodeSection extends StatefulWidget {
+/// Native settings card for configuring local FFmpeg / FFprobe transcoding
+/// used during DLNA casting of WebDAV, OpenList, and offline media.
+class CastTranscodeSection extends ConsumerStatefulWidget {
   const CastTranscodeSection({
     required this.settings,
     required this.padding,
@@ -31,10 +33,11 @@ class CastTranscodeSection extends StatefulWidget {
   onUpdate;
 
   @override
-  State<CastTranscodeSection> createState() => _CastTranscodeSectionState();
+  ConsumerState<CastTranscodeSection> createState() =>
+      _CastTranscodeSectionState();
 }
 
-class _CastTranscodeSectionState extends State<CastTranscodeSection> {
+class _CastTranscodeSectionState extends ConsumerState<CastTranscodeSection> {
   late final TextEditingController _pathController;
   DesktopFfmpegCapabilities? _caps;
   bool _checking = false;
@@ -64,10 +67,14 @@ class _CastTranscodeSectionState extends State<CastTranscodeSection> {
   }
 
   Future<void> _detect({required bool forceRefresh}) async {
-    if (!desktop_ffmpeg.isDesktopFfmpegSupported) return;
+    if (!desktop_ffmpeg.isLocalFfmpegSupported) return;
     setState(() => _checking = true);
+    final nativeLibDir = await ref
+        .read(castPlatformBridgeProvider)
+        .getNativeLibraryDir();
     final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
       customFfmpegPath: _pathController.text.trim(),
+      androidNativeLibDir: nativeLibDir,
       forceRefresh: forceRefresh,
     );
     if (!mounted) return;
@@ -94,6 +101,7 @@ class _CastTranscodeSectionState extends State<CastTranscodeSection> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = context.theme;
+    final allowCustomPath = desktop_ffmpeg.isDesktopFfmpegSupported;
     final statusText = _checking
         ? l.castFfmpegStatusChecking
         : _caps != null
@@ -149,42 +157,44 @@ class _CastTranscodeSectionState extends State<CastTranscodeSection> {
               fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 12),
-          FTextField(
-            key: const ValueKey('settings-cast-ffmpeg-path'),
-            control: FTextFieldControl.managed(controller: _pathController),
-            label: Text(l.castFfmpegPathLabel),
-            hint: l.castFfmpegPathHint,
-            enabled: !widget.saving,
-            onSubmit: (value) => unawaited(_savePath(value)),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FButton(
-                key: const ValueKey('settings-cast-ffmpeg-browse'),
-                builder: responsiveButtonContent,
-                mainAxisSize: MainAxisSize.min,
-                variant: .outline,
-                size: .sm,
-                onPress: widget.saving ? null : () => unawaited(_browse()),
-                child: Text(l.castFfmpegBrowse),
-              ),
-              FButton(
-                key: const ValueKey('settings-cast-ffmpeg-detect'),
-                builder: responsiveButtonContent,
-                mainAxisSize: MainAxisSize.min,
-                variant: .outline,
-                size: .sm,
-                onPress: widget.saving || _checking
-                    ? null
-                    : () => unawaited(_savePath(_pathController.text)),
-                child: Text(l.castFfmpegRedetect),
-              ),
-            ],
-          ),
+          if (allowCustomPath) ...[
+            const SizedBox(height: 12),
+            FTextField(
+              key: const ValueKey('settings-cast-ffmpeg-path'),
+              control: FTextFieldControl.managed(controller: _pathController),
+              label: Text(l.castFfmpegPathLabel),
+              hint: l.castFfmpegPathHint,
+              enabled: !widget.saving,
+              onSubmit: (value) => unawaited(_savePath(value)),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FButton(
+                  key: const ValueKey('settings-cast-ffmpeg-browse'),
+                  builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: .outline,
+                  size: .sm,
+                  onPress: widget.saving ? null : () => unawaited(_browse()),
+                  child: Text(l.castFfmpegBrowse),
+                ),
+                FButton(
+                  key: const ValueKey('settings-cast-ffmpeg-detect'),
+                  builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: .outline,
+                  size: .sm,
+                  onPress: widget.saving || _checking
+                      ? null
+                      : () => unawaited(_savePath(_pathController.text)),
+                  child: Text(l.castFfmpegRedetect),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

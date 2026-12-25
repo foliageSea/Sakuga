@@ -33,6 +33,20 @@ void main() {
         selectPreferredH264Encoder({'libx264'}, operatingSystem: 'windows'),
         'libx264',
       );
+      expect(
+        selectPreferredH264Encoder(
+          {'h264_mediacodec', 'libopenh264'},
+          operatingSystem: 'android',
+        ),
+        'h264_mediacodec',
+      );
+      expect(
+        selectPreferredH264Encoder(
+          {'libopenh264'},
+          operatingSystem: 'android',
+        ),
+        'libopenh264',
+      );
     });
 
     test('parseFfmpegFilters detects subtitles and overlay filters', () {

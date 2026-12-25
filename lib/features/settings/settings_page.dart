@@ -311,7 +311,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             final downloads = isOfflineDownloadsSupported
                 ? _downloadsSettings(context, settings, padding)
                 : null;
-            final castTranscode = desktop_ffmpeg.isDesktopFfmpegSupported
+            final castTranscode = desktop_ffmpeg.isLocalFfmpegSupported
                 ? CastTranscodeSection(
                     settings: settings,
                     padding: padding,
