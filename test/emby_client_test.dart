@@ -351,6 +351,12 @@ void main() {
       source.subtitles.single.url,
       'https://media.example/proxy/emby/Videos/movie/source/Subtitles/3/0/Stream.srt?CopyTimestamps=true&api_key=secret',
     );
+    expect(source.castSubtitles, hasLength(3));
+    expect(source.castSubtitles.map((s) => s.index), [3, 4, 5]);
+    expect(source.castSubtitles[1].codec, 'pgssub');
+    expect(source.castSubtitles[1].url, isEmpty);
+    expect(source.castSubtitles[2].codec, 'ass');
+    expect(source.castSubtitles[2].url, isEmpty);
     expect(source.headers, isEmpty);
   });
 

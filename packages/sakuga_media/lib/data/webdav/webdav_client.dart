@@ -118,7 +118,19 @@ class WebDavClient extends DirectoryMediaClient {
       throw const AppException(FailureKind.invalidData, 'File not found');
     }
 
-    final matchedSubs = matchSiblingSubtitles(target, entries);
+    final subtitleCandidates = List<WebDavEntry>.of(entries);
+    for (final entry in entries) {
+      if (!entry.isDirectory) continue;
+      final lowerName = entry.name.toLowerCase();
+      if (lowerName == 'subs' || lowerName == 'subtitles') {
+        try {
+          final subEntries = await api.listDirectory(entry.relativePath);
+          subtitleCandidates.addAll(subEntries.where((e) => e.isSubtitle));
+        } catch (_) {}
+      }
+    }
+
+    final matchedSubs = matchSiblingSubtitles(target, subtitleCandidates);
     final subTargets = [
       for (final sub in matchedSubs)
         (

@@ -32,6 +32,8 @@ Future<LanCastMediaTarget> resolveLanCastTarget({
   required Map<String, String> headers,
   required String filenameHint,
   String? localFilePath,
+  String? localHlsDirectoryPath,
+  String localHlsPlaylistName = 'index.m3u8',
   String? subtitleUrl,
   String? subtitleLocalPath,
 }) async {

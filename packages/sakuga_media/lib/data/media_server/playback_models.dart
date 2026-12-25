@@ -15,6 +15,7 @@ class PlaybackSource {
     Duration? initialPosition,
     this.positionOffset = Duration.zero,
     this.subtitles = const [],
+    this.castSubtitles = const [],
     this.playMethod = PlayMethod.directPlay,
     this.mediaSourceId,
     this.audioTracks = const [],
@@ -28,6 +29,11 @@ class PlaybackSource {
   final Duration positionOffset;
   final Duration startPosition;
   final List<SubtitleSource> subtitles;
+
+  /// Full list of subtitle tracks available for DLNA casting, including
+  /// embedded text/bitmap tracks (e.g. PGS, DVDSub, mov_text) that the server
+  /// can burn in even when they cannot be extracted as external subtitle URLs.
+  final List<SubtitleSource> castSubtitles;
 
   /// Upstream identity. Audio and subtitle stream indexes are scoped to it.
   final String? mediaSourceId;
@@ -50,10 +56,12 @@ class SubtitleSource {
     this.language,
     this.index,
     this.embedded,
+    this.codec,
   });
   final String url;
   final String? title;
   final String? language;
   final int? index;
   final bool? embedded;
+  final String? codec;
 }

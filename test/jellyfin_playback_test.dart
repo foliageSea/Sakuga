@@ -451,6 +451,92 @@ void main() {
       expect(legacy['Played'], isTrue);
     },
   );
+
+  test(
+    'collects embedded bitmap and text subtitle tracks in castSubtitles while keeping subtitles external-only',
+    () async {
+      final adapter = _PlaybackAdapter({
+        'PlaySessionId': 'play-session',
+        'MediaSources': [
+          {
+            'Id': 'media-source',
+            'SupportsDirectPlay': true,
+            'MediaStreams': [
+              {
+                'Type': 'Subtitle',
+                'Index': 2,
+                'Codec': 'pgssub',
+                'DisplayTitle': '简体中文 (PGS)',
+                'Language': 'chi',
+                'IsExternal': false,
+                'SupportsExternalStream': false,
+                'DeliveryMethod': 'Embed',
+              },
+              {
+                'Type': 'Subtitle',
+                'Index': 3,
+                'Codec': 'mov_text',
+                'DisplayTitle': '繁体中文',
+                'Language': 'zh-Hant',
+                'IsExternal': false,
+                'SupportsExternalStream': false,
+                'DeliveryMethod': 'Embed',
+              },
+              {
+                'Type': 'Subtitle',
+                'Index': 4,
+                'Codec': 'ass',
+                'DisplayTitle': '简日双语',
+                'Language': 'chi',
+                'IsExternal': false,
+                'SupportsExternalStream': true,
+              },
+              {
+                'Type': 'Subtitle',
+                'Index': 5,
+                'Codec': 'srt',
+                'DisplayTitle': 'English',
+                'Language': 'eng',
+                'IsExternal': true,
+                'SupportsExternalStream': true,
+                'DeliveryMethod': 'External',
+                'DeliveryUrl': '/Videos/item-1/Subtitles/5/Stream.srt',
+              },
+            ],
+          },
+        ],
+      });
+      final client = JellyfinClient(server: server, dio: _dio(adapter));
+      final source = await client.playbackSource('user-1', 'item-1');
+
+      // Native mpv playback only receives externally delivered subtitles.
+      expect(source.subtitles, hasLength(1));
+      expect(source.subtitles.single.index, 5);
+
+      // Casting sees all subtitle tracks including embedded bitmap & text tracks.
+      expect(source.castSubtitles, hasLength(4));
+      expect(source.castSubtitles[0].index, 2);
+      expect(source.castSubtitles[0].title, '简体中文 (PGS)');
+      expect(source.castSubtitles[0].codec, 'pgssub');
+      expect(source.castSubtitles[0].embedded, isTrue);
+      expect(source.castSubtitles[0].url, isEmpty);
+
+      expect(source.castSubtitles[1].index, 3);
+      expect(source.castSubtitles[1].codec, 'mov_text');
+      expect(source.castSubtitles[1].url, isEmpty);
+
+      expect(source.castSubtitles[2].index, 4);
+      expect(source.castSubtitles[2].codec, 'ass');
+      expect(
+        source.castSubtitles[2].url,
+        endsWith('/Videos/item-1/media-source/Subtitles/4/0/Stream.ass?CopyTimestamps=true'),
+      );
+
+      expect(source.castSubtitles[3].index, 5);
+      expect(source.castSubtitles[3].embedded, isFalse);
+      expect(source.castSubtitles[3].url, endsWith('Stream.srt'));
+    },
+  );
 }
 
 Dio _dio(HttpClientAdapter adapter) => Dio(

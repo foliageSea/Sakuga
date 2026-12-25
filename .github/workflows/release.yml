@@ -69,6 +69,11 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
           printf 'ANDROID_NDK_HOME=%s/ndk/%s\n' "$ANDROID_HOME" "$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Fetch bundled Android FFmpeg binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tool/fetch_ffmpeg.py android-arm64-v8a
       - name: Build Android arm64 release APK
         shell: bash
         env:
@@ -122,6 +127,8 @@ jobs:
           flutter-version-file: .fvmrc
       - name: Build macOS arm64 release DMG
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           flutter config --enable-macos-arm64-only
           tool/build_dmg.sh --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"

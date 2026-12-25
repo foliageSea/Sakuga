@@ -6,6 +6,7 @@ import 'package:sakuga_media/data/dlna/dlna_models.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_client.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_playback_session.dart';
 
+import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/playback_models.dart';
@@ -17,7 +18,12 @@ import '../downloads/download_platform.dart';
 import '../home/home_providers.dart';
 import '../library/library_providers.dart';
 import '../player/playback_progress_repository.dart';
+import '../player/subtitles/player_subtitle_selection.dart';
 import 'cast_platform.dart';
+import 'desktop_ffmpeg_models.dart';
+import 'desktop_ffmpeg_service_stub.dart'
+    if (dart.library.io) 'desktop_ffmpeg_service_io.dart'
+    as desktop_ffmpeg;
 import 'lan_cast_proxy_stub.dart' show LanCastRouteMode;
 import 'lan_cast_proxy_stub.dart'
     if (dart.library.io) 'lan_cast_proxy.dart'
@@ -50,6 +56,7 @@ class CastSessionState {
     this.selectedSubtitleIndex,
     this.localRelayIp,
     this.mediaHost,
+    this.localTranscodeLabel,
     this.posterUrl,
     this.posterHeaders = const {},
     this.posterFilePath,
@@ -75,6 +82,7 @@ class CastSessionState {
   final LanCastRouteMode routeMode;
   final String? localRelayIp;
   final String? mediaHost;
+  final String? localTranscodeLabel;
   final DlnaTransportState transportState;
   final Duration position;
   final Duration duration;
@@ -138,6 +146,7 @@ class CastSessionState {
     LanCastRouteMode? routeMode,
     Object? localRelayIp = _sentinel,
     Object? mediaHost = _sentinel,
+    Object? localTranscodeLabel = _sentinel,
     DlnaTransportState? transportState,
     Duration? position,
     Duration? duration,
@@ -178,6 +187,9 @@ class CastSessionState {
     mediaHost: identical(mediaHost, _sentinel)
         ? this.mediaHost
         : mediaHost as String?,
+    localTranscodeLabel: identical(localTranscodeLabel, _sentinel)
+        ? this.localTranscodeLabel
+        : localTranscodeLabel as String?,
     transportState: transportState ?? this.transportState,
     position: position ?? this.position,
     duration: duration ?? this.duration,
@@ -263,6 +275,8 @@ final lanCastResolverProvider = Provider<
     required Map<String, String> headers,
     required String filenameHint,
     String? localFilePath,
+    String? localHlsDirectoryPath,
+    String localHlsPlaylistName,
     String? subtitleUrl,
     String? subtitleLocalPath,
   })
@@ -327,6 +341,7 @@ class _ActiveCastResources {
     this.offlineRecord,
     this.localMediaPath,
     this.localSubtitlePaths = const {},
+    this.subtitleOrdinals = const {},
   });
 
   final String userId;
@@ -338,8 +353,13 @@ class _ActiveCastResources {
   final DownloadRecord? offlineRecord;
   final String? localMediaPath;
   final Map<int, String> localSubtitlePaths;
+  final Map<int, int> subtitleOrdinals;
   lan_cast.LanCastMediaTarget? lanTarget;
   PlaybackSession? activeTranscodeSession;
+  DesktopTranscodeSession? localTranscodeSession;
+  Duration localTranscodeOffset = Duration.zero;
+
+  bool get isLocalTranscoding => localTranscodeSession != null;
 }
 
 class CastController extends Notifier<CastState> {
@@ -380,6 +400,9 @@ class CastController extends Notifier<CastState> {
       _resources = null;
       if (res?.lanTarget?.close != null) {
         unawaited(res!.lanTarget!.close!().catchError((_) {}));
+      }
+      if (res?.localTranscodeSession != null) {
+        unawaited(res!.localTranscodeSession!.close().catchError((_) {}));
       }
       if (res?.client != null && res?.activeTranscodeSession != null) {
         unawaited(
@@ -480,7 +503,9 @@ class CastController extends Notifier<CastState> {
         return false;
       }
 
-      final audioTracks = resolved.playbackSource?.audioTracks ?? const [];
+      final audioTracks = resolved.audioTracks.isNotEmpty
+          ? resolved.audioTracks
+          : (resolved.playbackSource?.audioTracks ?? const []);
       final defaultAudioIndex = resolved.playbackSource?.activeAudioStreamIndex ??
           (audioTracks.isEmpty ? null : audioTracks.first.index);
       final selectedAudioIndex =
@@ -498,7 +523,8 @@ class CastController extends Notifier<CastState> {
           : _pickDefaultSubtitleIndex(subtitles);
 
       final initialPos = resolved.startPosition;
-      final initialDuration = resolved.item.runtime ?? Duration.zero;
+      final initialDuration =
+          resolved.item.runtime ?? resolved.probedDuration ?? Duration.zero;
       final poster =
           resolved.posterOverride ??
           resolved.item.seriesPoster ??
@@ -544,6 +570,7 @@ class CastController extends Notifier<CastState> {
         offlineRecord: resolved.offlineRecord,
         localMediaPath: resolved.localMediaPath,
         localSubtitlePaths: resolved.localSubtitlePaths,
+        subtitleOrdinals: resolved.subtitleOrdinals,
       );
 
       await _pushCurrentToDevice(
@@ -658,6 +685,24 @@ class CastController extends Notifier<CastState> {
         : position;
     _pendingSeekTarget = clamped;
     _seekHoldUntil = DateTime.now().add(const Duration(milliseconds: 1800));
+    final res = _resources;
+    if (res != null && res.isLocalTranscoding) {
+      final gen = _generation;
+      state = state.copyWith(
+        session: current.copyWith(position: clamped, busy: true, error: null),
+      );
+      try {
+        await _pushCurrentToDevice(
+          device: current.device,
+          seekTo: clamped,
+          generation: gen,
+          stopBeforePush: true,
+        );
+      } catch (error) {
+        _setSessionError(error.toString());
+      }
+      return;
+    }
     state = state.copyWith(
       session: current.copyWith(position: clamped, error: null),
     );
@@ -869,23 +914,35 @@ class CastController extends Notifier<CastState> {
       if (isStale()) return;
     }
 
+    // Stop any previous local FFmpeg transcode session before starting a new one.
+    final prevLocalTranscode = res.localTranscodeSession;
+    res.localTranscodeSession = null;
+    res.localTranscodeOffset = Duration.zero;
+    if (prevLocalTranscode != null) {
+      try {
+        await prevLocalTranscode.close();
+      } catch (_) {}
+      if (isStale()) return;
+    }
+
     final activeSubIdx = current.selectedSubtitleIndex;
     final activeSub = current.activeSubtitle;
     final hasEmbeddedSubtitles = current.subtitles.any(
       (s) => s.embedded != false,
     );
+    final audioChanged =
+        current.selectedAudioIndex != null &&
+        current.selectedAudioIndex != current.defaultAudioIndex;
 
     String sourceUrl;
     Map<String, String> headers;
     var subtitleHandledByServer = false;
+    DesktopTranscodeSession? localSession;
     if (res.localMediaPath != null) {
       sourceUrl = Uri.file(res.localMediaPath!).toString();
       headers = const {};
     } else {
       final client = res.client;
-      final audioChanged =
-          current.selectedAudioIndex != null &&
-          current.selectedAudioIndex != current.defaultAudioIndex;
       final needsServerSubtitle =
           activeSub?.index != null ||
           (activeSub == null && hasEmbeddedSubtitles);
@@ -943,12 +1000,85 @@ class CastController extends Notifier<CastState> {
       }
     }
 
+    // Desktop local FFmpeg transcode/remux for non-MediaBrowser sources
+    // (WebDAV, OpenList, Offline, FnMovie, Ugreen) when switching audio,
+    // disabling embedded subtitles, burning embedded subtitles, or burning
+    // external ASS/SSA subtitles.
+    final isNonMediaBrowser = res.client is! MediaBrowserClient;
+    final wantsLocalBurnSubtitle =
+        activeSub != null &&
+        (activeSub.embedded == true ||
+            (activeSub.embedded == false && isAssLikeSubtitle(activeSub)));
+    final wantsLocalRemux =
+        audioChanged || (activeSub == null && hasEmbeddedSubtitles);
+    if (isNonMediaBrowser &&
+        !subtitleHandledByServer &&
+        (wantsLocalBurnSubtitle || wantsLocalRemux) &&
+        desktop_ffmpeg.isLocalFfmpegSupported) {
+      final settings = ref.read(settingsProvider);
+      if (settings.castLocalTranscodeEnabled) {
+        final nativeLibDir = await ref
+            .read(castPlatformBridgeProvider)
+            .getNativeLibraryDir();
+        if (isStale()) return;
+        final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
+          customFfmpegPath: settings.ffmpegPath,
+          androidNativeLibDir: nativeLibDir,
+        );
+        if (isStale()) return;
+        final canHandleSub =
+            !wantsLocalBurnSubtitle ||
+            (isBitmapSubtitleCodec(activeSub.codec)
+                ? (caps?.hasOverlayFilter ?? false)
+                : (caps?.hasSubtitlesFilter ?? false));
+        if (caps != null && caps.canTranscode && canHandleSub) {
+          final inputForFfmpeg = res.localMediaPath ?? sourceUrl;
+          final subForFfmpeg = wantsLocalBurnSubtitle ? activeSub : null;
+          final subOrdinal = subForFfmpeg?.index != null
+              ? res.subtitleOrdinals[subForFfmpeg!.index!]
+              : null;
+          final externalSubLocal =
+              wantsLocalBurnSubtitle && activeSubIdx != null
+              ? res.localSubtitlePaths[activeSubIdx]
+              : null;
+          try {
+            localSession = await desktop_ffmpeg.startDesktopCastTranscode(
+              capabilities: caps,
+              inputUrlOrPath: inputForFfmpeg,
+              headers: headers,
+              audioStreamIndex: current.selectedAudioIndex,
+              subtitle: subForFfmpeg,
+              subtitleOrdinal: subOrdinal,
+              externalSubtitleLocalPath: externalSubLocal,
+              startPosition: seekTo,
+            );
+          } catch (_) {
+            localSession = null;
+          }
+          if (isStale()) {
+            if (localSession != null) {
+              unawaited(localSession.close().catchError((_) {}));
+            }
+            return;
+          }
+          if (localSession != null) {
+            res.localTranscodeSession = localSession;
+            res.localTranscodeOffset = seekTo;
+            subtitleHandledByServer = true;
+          }
+        }
+      }
+    }
+
     final subtitleLocalPath =
         !subtitleHandledByServer && activeSubIdx != null
         ? res.localSubtitlePaths[activeSubIdx]
         : null;
     final subtitleUrl =
-        !subtitleHandledByServer && subtitleLocalPath == null && activeSub != null
+        !subtitleHandledByServer &&
+            subtitleLocalPath == null &&
+            activeSub != null &&
+            activeSub.url.isNotEmpty
         ? normalizeDlnaSubtitleUrl(
             activeSub.url,
             serverType: current.serverType,
@@ -961,7 +1091,9 @@ class CastController extends Notifier<CastState> {
       sourceUrl: sourceUrl,
       headers: headers,
       filenameHint: current.item.name,
-      localFilePath: res.localMediaPath,
+      localFilePath: localSession == null ? res.localMediaPath : null,
+      localHlsDirectoryPath: localSession?.hlsDirectoryPath,
+      localHlsPlaylistName: localSession?.playlistFileName ?? 'index.m3u8',
       subtitleUrl: subtitleUrl,
       subtitleLocalPath: subtitleLocalPath,
     );
@@ -990,7 +1122,7 @@ class CastController extends Notifier<CastState> {
     await gateway.play(device);
     if (isStale()) return;
 
-    if (seekTo > const Duration(seconds: 2)) {
+    if (localSession == null && seekTo > const Duration(seconds: 2)) {
       // Some renderers need a brief moment after Play before accepting Seek.
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (isStale()) return;
@@ -1002,11 +1134,21 @@ class CastController extends Notifier<CastState> {
     if (isStale()) return;
     _consecutiveStoppedPolls = 0;
     _consecutivePollErrors = 0;
+    final transcodeLabel = localSession == null
+        ? null
+        : switch (localSession.mode) {
+            DesktopTranscodeMode.remux => 'FFmpeg (${localSession.videoEncoder})',
+            DesktopTranscodeMode.burnTextSubtitle =>
+              'FFmpeg (${localSession.videoEncoder} · ASS/SRT)',
+            DesktopTranscodeMode.burnBitmapSubtitle =>
+              'FFmpeg (${localSession.videoEncoder} · PGS/Bitmap)',
+          };
     state = state.copyWith(
       session: state.session?.copyWith(
         routeMode: lanTarget.routeMode,
         localRelayIp: lanTarget.localHostIp,
         mediaHost: lanTarget.mediaUri.host,
+        localTranscodeLabel: transcodeLabel,
         transportState: DlnaTransportState.playing,
         busy: false,
         error: null,
@@ -1065,12 +1207,22 @@ class CastController extends Notifier<CastState> {
         _hasObservedPlaying = true;
       }
 
-      final nextDuration = posInfo.duration > Duration.zero
-          ? posInfo.duration
-          : latest.duration;
+      final res = _resources;
+      final localOffset =
+          res != null && res.isLocalTranscoding
+          ? res.localTranscodeOffset
+          : Duration.zero;
+      final isLocalTranscode = res != null && res.isLocalTranscoding;
+      final nextDuration = isLocalTranscode
+          ? (latest.duration > Duration.zero
+                ? latest.duration
+                : posInfo.duration)
+          : (posInfo.duration > Duration.zero
+                ? posInfo.duration
+                : latest.duration);
       var nextPosition = posInfo.position > Duration.zero ||
               transport == DlnaTransportState.playing
-          ? posInfo.position
+          ? localOffset + posInfo.position
           : latest.position;
       if (_seekHoldUntil != null) {
         final now = DateTime.now();
@@ -1237,6 +1389,11 @@ class CastController extends Notifier<CastState> {
         await res!.lanTarget!.close!();
       } catch (_) {}
     }
+    if (res?.localTranscodeSession != null) {
+      try {
+        await res!.localTranscodeSession!.close();
+      } catch (_) {}
+    }
     if (res?.activeTranscodeSession != null && res?.client != null) {
       try {
         await res!.client!.stopTranscoding(res.activeTranscodeSession!);
@@ -1378,6 +1535,13 @@ class CastController extends Notifier<CastState> {
               (localTicks != null
                   ? Duration(microseconds: localTicks ~/ 10)
                   : Duration.zero);
+          final probed = await _probeDesktopTracksIfEnabled(
+            inputUrlOrPath: localMediaPath,
+          );
+          final mergedSubs = _mergeSubtitles(
+            subs,
+            probed?.subtitles ?? const [],
+          );
           return _ResolvedCastSource(
             userId: cached.userId,
             serverId: cached.serverId,
@@ -1386,7 +1550,10 @@ class CastController extends Notifier<CastState> {
             item: item,
             seriesId: cached.seriesId ?? item.seriesId,
             episodes: episodesHint ?? const [],
-            subtitles: subs,
+            audioTracks: probed?.audioTracks ?? const [],
+            subtitles: mergedSubs,
+            subtitleOrdinals: probed?.subtitleOrdinals ?? const {},
+            probedDuration: probed?.duration,
             startPosition: pos,
             isOffline: true,
             offlineRecord: cached,
@@ -1445,6 +1612,22 @@ class CastController extends Notifier<CastState> {
       } catch (_) {}
     }
 
+    final baseSubs = source.castSubtitles.isNotEmpty
+        ? source.castSubtitles
+        : source.subtitles;
+    final probed = client is MediaBrowserClient
+        ? null
+        : await _probeDesktopTracksIfEnabled(
+            inputUrlOrPath: source.url,
+            headers: source.headers,
+          );
+    final mergedSubs = probed == null
+        ? baseSubs
+        : _mergeSubtitles(baseSubs, probed.subtitles);
+    final mergedAudio = source.audioTracks.isNotEmpty
+        ? source.audioTracks
+        : (probed?.audioTracks ?? const <PlaybackAudioTrack>[]);
+
     return _ResolvedCastSource(
       userId: userId,
       serverId: client.server.id,
@@ -1453,7 +1636,10 @@ class CastController extends Notifier<CastState> {
       item: item,
       seriesId: seriesId,
       episodes: episodes,
-      subtitles: source.subtitles,
+      audioTracks: mergedAudio,
+      subtitles: mergedSubs,
+      subtitleOrdinals: probed?.subtitleOrdinals ?? const {},
+      probedDuration: probed?.duration,
       startPosition: pos,
       isOffline: false,
       client: client,
@@ -1462,28 +1648,83 @@ class CastController extends Notifier<CastState> {
     );
   }
 
-  /// Prefers external SRT Chinese subtitles for broad DLNA TV compatibility.
-  int? _pickDefaultSubtitleIndex(List<SubtitleSource> subtitles) {
-    if (subtitles.isEmpty) return null;
-    int? fallbackChinese;
-    int? fallbackSrt;
-    for (var i = 0; i < subtitles.length; i++) {
-      final sub = subtitles[i];
-      final lang = '${sub.language ?? ''} ${sub.title ?? ''}'.toLowerCase();
-      final isChinese =
-          lang.contains('zh') ||
-          lang.contains('chi') ||
-          lang.contains('chs') ||
-          lang.contains('sc') ||
-          lang.contains('简') ||
-          lang.contains('中');
-      final isSrt = sub.url.toLowerCase().contains('.srt');
-      if (isChinese && isSrt) return i;
-      if (isChinese && fallbackChinese == null) fallbackChinese = i;
-      if (isSrt && fallbackSrt == null) fallbackSrt = i;
-    }
-    return fallbackChinese ?? fallbackSrt;
+  Future<DesktopMediaProbeResult?> _probeDesktopTracksIfEnabled({
+    required String inputUrlOrPath,
+    Map<String, String> headers = const {},
+  }) async {
+    if (!desktop_ffmpeg.isLocalFfmpegSupported) return null;
+    final settings = ref.read(settingsProvider);
+    if (!settings.castLocalTranscodeEnabled) return null;
+    final nativeLibDir = await ref
+        .read(castPlatformBridgeProvider)
+        .getNativeLibraryDir();
+    final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
+      customFfmpegPath: settings.ffmpegPath,
+      androidNativeLibDir: nativeLibDir,
+    );
+    if (caps == null || !caps.canProbe) return null;
+    return desktop_ffmpeg.probeDesktopMedia(
+      ffprobePath: caps.ffprobePath!,
+      inputUrlOrPath: inputUrlOrPath,
+      headers: headers,
+    );
   }
+
+  static List<SubtitleSource> _mergeSubtitles(
+    List<SubtitleSource> primary,
+    List<SubtitleSource> embedded,
+  ) {
+    if (embedded.isEmpty) return primary;
+    final out = List<SubtitleSource>.of(primary);
+    final seenIndexes = <int>{
+      for (final s in primary)
+        if (s.index != null) s.index!,
+    };
+    for (final sub in embedded) {
+      if (sub.index != null && !seenIndexes.add(sub.index!)) continue;
+      out.add(sub);
+    }
+    return out;
+  }
+
+  /// Prefers Chinese subtitles (simplified > generic > traditional), breaking
+  /// ties in favor of SRT for broad DLNA TV compatibility.
+  int? _pickDefaultSubtitleIndex(List<SubtitleSource> subtitles) =>
+      pickDefaultCastSubtitleIndex(subtitles);
+}
+
+/// Picks the default subtitle index for DLNA casting.
+///
+/// Prefers Chinese tracks (simplified > generic > traditional), preferring SRT
+/// within the same Chinese tier for broad DLNA renderer compatibility. Falls
+/// back to the first SRT track when no Chinese track is present.
+int? pickDefaultCastSubtitleIndex(List<SubtitleSource> subtitles) {
+  if (subtitles.isEmpty) return null;
+  int? bestChineseIndex;
+  var bestChineseRank = -1;
+  int? fallbackSrt;
+  for (var i = 0; i < subtitles.length; i++) {
+    final sub = subtitles[i];
+    final codec = sub.codec?.trim().toLowerCase();
+    final isSrt =
+        codec == 'srt' ||
+        codec == 'subrip' ||
+        sub.url.toLowerCase().contains('.srt');
+    final tier = chineseSubtitleTier(
+      language: sub.language,
+      title: sub.title,
+    );
+    if (tier != null) {
+      final rank = tier * 2 + (isSrt ? 1 : 0);
+      if (rank > bestChineseRank) {
+        bestChineseRank = rank;
+        bestChineseIndex = i;
+      }
+    } else if (isSrt && fallbackSrt == null) {
+      fallbackSrt = i;
+    }
+  }
+  return bestChineseIndex ?? fallbackSrt;
 }
 
 class _ResolvedCastSource {
@@ -1494,7 +1735,10 @@ class _ResolvedCastSource {
     required this.serverType,
     required this.item,
     required this.episodes,
+    this.audioTracks = const [],
     required this.subtitles,
+    this.subtitleOrdinals = const {},
+    this.probedDuration,
     required this.startPosition,
     required this.isOffline,
     this.seriesId,
@@ -1514,7 +1758,10 @@ class _ResolvedCastSource {
   final MediaItem item;
   final String? seriesId;
   final List<MediaItem> episodes;
+  final List<PlaybackAudioTrack> audioTracks;
   final List<SubtitleSource> subtitles;
+  final Map<int, int> subtitleOrdinals;
+  final Duration? probedDuration;
   final Duration startPosition;
   final bool isOffline;
   final MediaServerClient? client;

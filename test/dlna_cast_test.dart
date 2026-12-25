@@ -849,5 +849,101 @@ void main() {
       expect(find.byType(CastRemotePage), findsNothing);
       expect(find.byKey(const ValueKey('library-home')), findsOneWidget);
     });
+
+    test('pickDefaultCastSubtitleIndex selects Chinese tracks including embedded PGS and avoids false positives', () {
+      expect(
+        pickDefaultCastSubtitleIndex(const [
+          SubtitleSource(url: '', title: 'English (Description)', language: 'eng', index: 2, codec: 'srt'),
+          SubtitleSource(url: '', title: 'Dutch', language: 'nld', index: 3, codec: 'srt'),
+          SubtitleSource(url: '', title: '简体中文', language: 'chi', index: 4, embedded: true, codec: 'pgssub'),
+        ]),
+        2,
+      );
+      expect(
+        pickDefaultCastSubtitleIndex(const [
+          SubtitleSource(url: '', title: '繁体中文', language: 'zh-Hant', index: 2, embedded: true, codec: 'pgssub'),
+          SubtitleSource(url: 'http://nas/zh.srt', title: '简体中文', language: 'zh-Hans', index: 3, embedded: false, codec: 'srt'),
+        ]),
+        1,
+      );
+    });
+
+    testWidgets('CastRemotePage subtitle dialog displays embedded PGS Chinese track with PGS label', (
+      tester,
+    ) async {
+      final gateway = _FakeTransportGateway();
+      final theme = createAppTheme(
+        const AppSettings(),
+        brightness: Brightness.dark,
+        touch: true,
+      );
+      final seeded = buildSeededState();
+      final pgsState = CastState(
+        devices: seeded.devices,
+        session: seeded.session!.copyWith(
+          subtitles: const [
+            SubtitleSource(
+              url: '',
+              title: '简体中文 (内封)',
+              language: 'chi',
+              index: 3,
+              embedded: true,
+              codec: 'pgssub',
+            ),
+          ],
+          selectedSubtitleIndex: 0,
+        ),
+      );
+      final router = GoRouter(
+        initialLocation: '/cast',
+        routes: [
+          GoRoute(path: '/cast', builder: (_, _) => const CastRemotePage()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dlnaTransportGatewayProvider.overrideWithValue(gateway),
+            castPlatformBridgeProvider.overrideWithValue(
+              const NoopCastPlatformBridge(),
+            ),
+            castControllerProvider.overrideWith(
+              () => _SeededCastController(pgsState),
+            ),
+          ],
+          child: WidgetsApp.router(
+            color: theme.colors.background,
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+            builder: (context, child) => FTheme(
+              data: theme,
+              child: FToaster(child: child!),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('cast-subtitle-button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('cast-subtitle-0')),
+          matching: find.text('简体中文 (内封)'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('cast-subtitle-0')),
+          matching: find.text('PGS'),
+        ),
+        findsOneWidget,
+      );
+    });
   });
 }

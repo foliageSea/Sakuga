@@ -27,6 +27,10 @@ import '../player/controls/player_playback_speed.dart';
 import '../player/controls/player_shortcuts.dart';
 import 'player_style_choices.dart';
 import 'runtime_environment_section.dart';
+import '../cast/desktop_ffmpeg_service_stub.dart'
+    if (dart.library.io) '../cast/desktop_ffmpeg_service_io.dart'
+    as desktop_ffmpeg;
+import 'cast_transcode_section.dart';
 import 'gateway_sync_section.dart';
 import 'live_logs_section.dart';
 import 'metadata_settings_section.dart';
@@ -307,6 +311,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             final downloads = isOfflineDownloadsSupported
                 ? _downloadsSettings(context, settings, padding)
                 : null;
+            final castTranscode = desktop_ffmpeg.isLocalFfmpegSupported
+                ? CastTranscodeSection(
+                    settings: settings,
+                    padding: padding,
+                    saving: _saving,
+                    onUpdate: _update,
+                  )
+                : null;
             final metadata = MetadataSettingsSection(
               settings: settings,
               padding: padding,
@@ -326,7 +338,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     child: Column(
                       spacing: 12,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [language, avatars, ?downloads],
+                      children: [language, avatars, ?downloads, ?castTranscode],
                     ),
                   ),
                   Expanded(
@@ -346,6 +358,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 language,
                 avatars,
                 ?downloads,
+                ?castTranscode,
                 playback,
                 metadata,
                 gatewaySync,

@@ -445,6 +445,13 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                     value: session.mediaHost!,
                   ),
                 ],
+                if (session.localTranscodeLabel != null) ...[
+                  const SizedBox(height: 8),
+                  _DiagRow(
+                    label: l.castTranscodeLabel,
+                    value: session.localTranscodeLabel!,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerRight,
@@ -602,7 +609,7 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                       return _SelectableOptionRow(
                         key: ValueKey('cast-subtitle-$subIdx'),
                         title: _subtitleLabel(l, sub, subIdx),
-                        subtitle: inferSubtitleExtension(sub.url).toUpperCase(),
+                        subtitle: _subtitleFormatLabel(sub),
                         selected: selected,
                         onTap: () {
                           Navigator.of(context).pop();
@@ -1828,4 +1835,23 @@ String _subtitleLabel(dynamic l, SubtitleSource sub, int index) {
   final lang = sub.language?.trim();
   if (lang != null && lang.isNotEmpty) return lang.toUpperCase();
   return '${l.subtitles} ${index + 1}';
+}
+
+String? _subtitleFormatLabel(SubtitleSource sub) {
+  final codec = sub.codec?.trim();
+  if (codec != null && codec.isNotEmpty) {
+    return switch (codec.toLowerCase()) {
+      'subrip' || 'srt' => 'SRT',
+      'webvtt' || 'vtt' => 'WebVTT',
+      'hdmv_pgs_subtitle' || 'pgssub' || 'pgs' => 'PGS',
+      'dvd_subtitle' || 'dvdsub' || 'vobsub' => 'VobSub',
+      'dvb_subtitle' || 'dvbsub' => 'DVB',
+      'mov_text' || 'tx3g' => 'TX3G',
+      _ => codec.toUpperCase(),
+    };
+  }
+  if (sub.url.isNotEmpty) {
+    return inferSubtitleExtension(sub.url).toUpperCase();
+  }
+  return null;
 }

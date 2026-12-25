@@ -1,0 +1,100 @@
+name: CI Build Check
+
+on:
+  push:
+    branches:
+      - 'ci/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Resolve pubspec version
+        id: version
+        shell: bash
+        run: |
+          version=$(tool/release.sh --version)
+          name=${version%+*}
+          number=${version##*+}
+          printf 'name=%s\nnumber=%s\n' "$name" "$number" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: '28.2.13676358'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version-file: .fvmrc
+      - name: Install Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          printf 'ANDROID_NDK_HOME=%s/ndk/%s\n' "$ANDROID_HOME" "$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Fetch bundled Android FFmpeg binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tool/fetch_ffmpeg.py android-arm64-v8a
+      - name: Build and verify Android arm64 debug APK
+        shell: bash
+        run: |
+          flutter build apk --debug --target-platform android-arm64 --split-per-abi
+          apk="build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk"
+          test -f "$apk"
+          unzip -l "$apk" | grep -E 'lib/arm64-v8a/libff(mpeg|probe)\.so'
+          ls -lh "$apk"
+
+  macos:
+    needs: version
+    runs-on: macos-15
+    env:
+      BUILD_NAME: ${{ needs.version.outputs.name }}
+      BUILD_NUMBER: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version-file: .fvmrc
+      - name: Build and verify macOS arm64 DMG with bundled FFmpeg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flutter config --enable-macos-arm64-only
+          tool/build_dmg.sh --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          app="build/macos/Build/Products/Release/Sakuga.app"
+          "$app/Contents/MacOS/ffmpeg/ffmpeg" -version | head -n 3
+          "$app/Contents/MacOS/ffmpeg/ffprobe" -version | head -n 1
+          ls -lh build/macos/dmg/*.dmg
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+    with:
+      ref: ${{ github.sha }}
+      build-name: ${{ needs.version.outputs.name }}
+      build-number: ${{ needs.version.outputs.number }}

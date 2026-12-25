@@ -642,5 +642,22 @@
   "syncErrorRateLimited": "请求过于频繁，请稍后重试",
   "syncErrorNetwork": "无法连接到网关，请检查网络或地址",
   "syncErrorTimeout": "连接网关超时",
-  "syncErrorGeneric": "同步失败，请稍后重试"
+  "syncErrorGeneric": "同步失败，请稍后重试",
+  "castTranscodeLabel": "本地转码",
+  "castFfmpegTitle": "本地投屏转码（FFmpeg）",
+  "castFfmpegDescription": "使用本机 FFmpeg / FFprobe 探测 WebDAV、OpenList 或离线文件的内嵌音轨与字幕，并实时烧录内嵌字幕及外挂 ASS/SSA 字幕。",
+  "castFfmpegEnable": "启用本地 FFmpeg 投屏转码",
+  "castFfmpegPathLabel": "FFmpeg 可执行文件路径",
+  "castFfmpegPathHint": "留空则自动从系统 PATH 检测",
+  "castFfmpegBrowse": "浏览",
+  "castFfmpegRedetect": "重新检测",
+  "castFfmpegStatusChecking": "正在检测 FFmpeg…",
+  "castFfmpegStatusReady": "已就绪 · {version} · 编码器：{encoder}",
+  "@castFfmpegStatusReady": {
+    "placeholders": {
+      "version": { "type": "String" },
+      "encoder": { "type": "String" }
+    }
+  },
+  "castFfmpegStatusMissing": "未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。"
 }

@@ -28,6 +28,10 @@ abstract interface class CastPlatformBridge {
 
   Future<void> stopForegroundNotification();
 
+  /// Returns `applicationInfo.nativeLibraryDir` on Android (where bundled
+  /// `libffmpeg.so` / `libffprobe.so` are extracted), or `null` elsewhere.
+  Future<String?> getNativeLibraryDir();
+
   void dispose();
 }
 
@@ -101,6 +105,15 @@ class AndroidCastPlatformBridge implements CastPlatformBridge {
   }
 
   @override
+  Future<String?> getNativeLibraryDir() async {
+    try {
+      return await _methodChannel.invokeMethod<String>('getNativeLibraryDir');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   void dispose() {
     unawaited(_eventSubscription?.cancel());
     unawaited(_actionController.close());
@@ -129,6 +142,9 @@ class NoopCastPlatformBridge implements CastPlatformBridge {
 
   @override
   Future<void> stopForegroundNotification() async {}
+
+  @override
+  Future<String?> getNativeLibraryDir() async => null;
 
   @override
   void dispose() {}

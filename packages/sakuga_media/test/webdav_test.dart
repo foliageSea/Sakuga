@@ -604,5 +604,43 @@ ${items.map((e) => '<d:response><d:href>${e.href}</d:href><d:propstat><d:prop><d
       expect(await client.latest('webdav', limit: 0), isEmpty);
       expect(await client.randomItems('webdav', limit: 0), isEmpty);
     });
+
+    test('matchSiblingSubtitles matches flexible separators, Chinese labels, and single-video folders', () {
+      WebDavEntry entry(String name) => WebDavEntry(
+        relativePath: '/Movies/$name',
+        name: name,
+        uri: Uri.parse('http://nas.local/dav/Movies/$name'),
+        isDirectory: false,
+      );
+
+      final video = entry('Frieren.E01.mkv');
+      final multiVideoSiblings = [
+        video,
+        entry('Frieren.E02.mkv'),
+        entry('Frieren.E01_chs.ass'),
+        entry('Frieren.E01 [简日双语].srt'),
+        entry('Frieren.E02.zh.srt'),
+        entry('other.srt'),
+      ];
+      final multiMatched = matchSiblingSubtitles(video, multiVideoSiblings);
+      expect(multiMatched.map((m) => m.entry.name), [
+        'Frieren.E01_chs.ass',
+        'Frieren.E01 [简日双语].srt',
+      ]);
+      expect(multiMatched.every((m) => m.language == 'zh'), isTrue);
+
+      final singleVideoSiblings = [
+        video,
+        entry('简体中文.srt'),
+        entry('English.srt'),
+      ];
+      final singleMatched = matchSiblingSubtitles(video, singleVideoSiblings);
+      expect(singleMatched.map((m) => m.entry.name), [
+        '简体中文.srt',
+        'English.srt',
+      ]);
+      expect(singleMatched[0].language, 'zh');
+      expect(singleMatched[1].language, 'en');
+    });
   });
 }
