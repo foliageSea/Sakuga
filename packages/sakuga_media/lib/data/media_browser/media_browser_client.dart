@@ -248,8 +248,16 @@ abstract class MediaBrowserClient implements MediaServerClient {
                   {'Format': 'subrip', 'Method': 'Encode'},
                   {'Format': 'vtt', 'Method': 'Encode'},
                   {'Format': 'webvtt', 'Method': 'Encode'},
+                  {'Format': 'mov_text', 'Method': 'Encode'},
+                  {'Format': 'tx3g', 'Method': 'Encode'},
+                  {'Format': 'smi', 'Method': 'Encode'},
+                  {'Format': 'sami', 'Method': 'Encode'},
                   {'Format': 'pgssub', 'Method': 'Encode'},
+                  {'Format': 'hdmv_pgs_subtitle', 'Method': 'Encode'},
                   {'Format': 'dvdsub', 'Method': 'Encode'},
+                  {'Format': 'dvd_subtitle', 'Method': 'Encode'},
+                  {'Format': 'dvbsub', 'Method': 'Encode'},
+                  {'Format': 'dvb_subtitle', 'Method': 'Encode'},
                 ]
               : const <Map<String, dynamic>>[],
         },
@@ -283,6 +291,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
       startPosition: startPosition,
       initialPosition: startPosition,
       subtitles: _subtitleSources(source, itemId),
+      castSubtitles: _castSubtitleSources(source, itemId),
       session: session,
       playMethod: PlayMethod.transcode,
       mediaSourceId: resolvedSourceId.isEmpty ? null : resolvedSourceId,
@@ -416,6 +425,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
           entry.key.toString(): entry.value.toString(),
     };
     final subtitles = _subtitleSources(source, itemId);
+    final castSubtitles = _castSubtitleSources(source, itemId);
     final playMethod = _canDirectPlay(source)
         ? PlayMethod.directPlay
         : transcodingUrl != null
@@ -447,6 +457,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
         headers: headers,
         startPosition: _durationFromTicks(startTimeTicks),
         subtitles: subtitles,
+        castSubtitles: castSubtitles,
         session: session,
         playMethod: playMethod,
         mediaSourceId: selectableSource,
@@ -472,6 +483,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
         initialPosition: _durationFromTicks(startTimeTicks),
         positionOffset: transcodeOffset,
         subtitles: subtitles,
+        castSubtitles: castSubtitles,
         session: session,
         playMethod: playMethod,
         mediaSourceId: selectableSource,
@@ -493,6 +505,7 @@ abstract class MediaBrowserClient implements MediaServerClient {
         headers: headers,
         startPosition: _durationFromTicks(startTimeTicks),
         subtitles: subtitles,
+        castSubtitles: castSubtitles,
         session: session,
         playMethod: playMethod,
       );
@@ -1374,10 +1387,84 @@ abstract class MediaBrowserClient implements MediaServerClient {
           language: _string(stream['Language']),
           index: index,
           embedded: embedded,
+          codec: _string(stream['Codec']),
         ),
       );
     }
     return subtitles;
+  }
+
+  /// Collects all subtitle tracks from [source] for DLNA casting, including
+  /// embedded text and bitmap tracks (such as PGS, DVDSub, DVBSub, mov_text)
+  /// that the server can burn in via [castPlaybackSource] even when they are
+  /// not delivered as external subtitle URLs.
+  List<SubtitleSource> _castSubtitleSources(
+    Map<String, dynamic> source,
+    String itemId,
+  ) {
+    final subtitles = <SubtitleSource>[];
+    final seenIndexes = <int>{};
+    final seenUrls = <String>{};
+    final sourceId = _string(source['Id']);
+    for (final stream in _streams(source)) {
+      if (stream['Type'] != 'Subtitle') continue;
+      final index = _streamIndex(stream['Index']);
+      final codec = _string(stream['Codec']);
+      final supportsExternal = stream['SupportsExternalStream'] != false;
+      final deliveryMethod = _string(stream['DeliveryMethod']);
+      String url = '';
+      if (supportsExternal &&
+          (deliveryMethod == null || deliveryMethod == 'External')) {
+        final deliveryUrl =
+            externalSubtitlePath(stream, source, itemId) ??
+            _synthesizedTextSubtitlePath(
+              codec: codec,
+              sourceId: sourceId,
+              itemId: itemId,
+              index: index,
+            );
+        if (deliveryUrl != null && deliveryUrl.isNotEmpty) {
+          url = subtitleUrl(deliveryUrl);
+        }
+      }
+      if (url.isEmpty && index == null) continue;
+      if (index != null && !seenIndexes.add(index)) continue;
+      if (url.isNotEmpty && !seenUrls.add(url)) continue;
+      final embedded = switch (stream['IsExternal']) {
+        true => false,
+        false => true,
+        _ => null,
+      };
+      subtitles.add(
+        SubtitleSource(
+          url: url,
+          title: _string(stream['DisplayTitle']) ?? _string(stream['Title']),
+          language: _string(stream['Language']),
+          index: index,
+          embedded: embedded,
+          codec: codec,
+        ),
+      );
+    }
+    return subtitles;
+  }
+
+  static String? _synthesizedTextSubtitlePath({
+    required String? codec,
+    required String? sourceId,
+    required String itemId,
+    required int? index,
+  }) {
+    if (sourceId == null || sourceId.isEmpty || index == null) return null;
+    final format = switch (codec?.toLowerCase()) {
+      'srt' || 'subrip' => 'srt',
+      'vtt' || 'webvtt' => 'vtt',
+      'ass' => 'ass',
+      'ssa' => 'ssa',
+      _ => null,
+    };
+    if (format == null) return null;
+    return '/Videos/${Uri.encodeComponent(itemId)}/${Uri.encodeComponent(sourceId)}/Subtitles/$index/0/Stream.$format?CopyTimestamps=true';
   }
 
   Map<String, dynamic> get _browserDeviceProfile => <String, dynamic>{

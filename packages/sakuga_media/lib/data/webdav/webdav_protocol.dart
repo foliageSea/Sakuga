@@ -317,10 +317,12 @@ String fileStemOf(String name) {
   return name.substring(0, dot);
 }
 
-/// Matches sibling subtitle files for [video] in the same directory.
+/// Matches sibling subtitle files for [video] in the same directory (or a
+/// dedicated `Subs`/`Subtitles` subfolder).
 List<({WebDavEntry entry, String title, String? language})>
 matchSiblingSubtitles(WebDavEntry video, List<WebDavEntry> siblings) {
   final stemLower = video.stem.toLowerCase();
+  final isSingleVideoDir = siblings.where((e) => e.isVideo).length <= 1;
   final matched = <({WebDavEntry entry, String title, String? language})>[];
   for (final candidate in siblings) {
     if (!candidate.isSubtitle) continue;
@@ -329,8 +331,15 @@ matchSiblingSubtitles(WebDavEntry video, List<WebDavEntry> siblings) {
     String? suffix;
     if (subStemLower == stemLower) {
       suffix = '';
-    } else if (subStemLower.startsWith('$stemLower.')) {
-      suffix = subStem.substring(video.stem.length + 1);
+    } else if (subStemLower.startsWith(stemLower) &&
+        subStem.length > video.stem.length &&
+        _isSubtitleSeparator(subStem[video.stem.length])) {
+      suffix = subStem
+          .substring(video.stem.length)
+          .replaceFirst(RegExp(r'^[._\-\s]+'), '')
+          .trim();
+    } else if (isSingleVideoDir) {
+      suffix = subStem.trim();
     } else {
       continue;
     }
@@ -343,22 +352,38 @@ matchSiblingSubtitles(WebDavEntry video, List<WebDavEntry> siblings) {
   return matched;
 }
 
+bool _isSubtitleSeparator(String ch) =>
+    ch == '.' || ch == '_' || ch == '-' || ch == ' ' || ch == '[' || ch == '(';
+
 String? _inferSubtitleLanguage(String suffix) {
   if (suffix.isEmpty) return null;
+  if (RegExp(r'简|繁|中|汉|漢|华|華|双语|雙語').hasMatch(suffix)) {
+    return 'zh';
+  }
   final tokens = suffix
       .toLowerCase()
-      .split(RegExp(r'[._\-\s]+'))
+      .split(RegExp(r'[._\-\s\[\]()]+'))
       .where((t) => t.isNotEmpty);
   for (final token in tokens) {
     switch (token) {
-      case 'zh' || 'chs' || 'cht' || 'sc' || 'tc' || 'chi' || 'zho' || 'cn' ||
-          'hans' || 'hant':
+      case 'zh' ||
+          'chs' ||
+          'cht' ||
+          'sc' ||
+          'tc' ||
+          'chi' ||
+          'zho' ||
+          'cn' ||
+          'cmn' ||
+          'chinese' ||
+          'hans' ||
+          'hant':
         return 'zh';
-      case 'en' || 'eng':
+      case 'en' || 'eng' || 'english':
         return 'en';
-      case 'ja' || 'jp' || 'jpn':
+      case 'ja' || 'jp' || 'jpn' || 'japanese':
         return 'ja';
-      case 'ko' || 'kor':
+      case 'ko' || 'kor' || 'korean':
         return 'ko';
       case 'fr' || 'fra' || 'fre':
         return 'fr';

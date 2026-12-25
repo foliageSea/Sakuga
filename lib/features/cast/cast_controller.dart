@@ -17,6 +17,7 @@ import '../downloads/download_platform.dart';
 import '../home/home_providers.dart';
 import '../library/library_providers.dart';
 import '../player/playback_progress_repository.dart';
+import '../player/subtitles/player_subtitle_selection.dart';
 import 'cast_platform.dart';
 import 'lan_cast_proxy_stub.dart' show LanCastRouteMode;
 import 'lan_cast_proxy_stub.dart'
@@ -948,7 +949,10 @@ class CastController extends Notifier<CastState> {
         ? res.localSubtitlePaths[activeSubIdx]
         : null;
     final subtitleUrl =
-        !subtitleHandledByServer && subtitleLocalPath == null && activeSub != null
+        !subtitleHandledByServer &&
+            subtitleLocalPath == null &&
+            activeSub != null &&
+            activeSub.url.isNotEmpty
         ? normalizeDlnaSubtitleUrl(
             activeSub.url,
             serverType: current.serverType,
@@ -1453,7 +1457,9 @@ class CastController extends Notifier<CastState> {
       item: item,
       seriesId: seriesId,
       episodes: episodes,
-      subtitles: source.subtitles,
+      subtitles: source.castSubtitles.isNotEmpty
+          ? source.castSubtitles
+          : source.subtitles,
       startPosition: pos,
       isOffline: false,
       client: client,
@@ -1462,28 +1468,44 @@ class CastController extends Notifier<CastState> {
     );
   }
 
-  /// Prefers external SRT Chinese subtitles for broad DLNA TV compatibility.
-  int? _pickDefaultSubtitleIndex(List<SubtitleSource> subtitles) {
-    if (subtitles.isEmpty) return null;
-    int? fallbackChinese;
-    int? fallbackSrt;
-    for (var i = 0; i < subtitles.length; i++) {
-      final sub = subtitles[i];
-      final lang = '${sub.language ?? ''} ${sub.title ?? ''}'.toLowerCase();
-      final isChinese =
-          lang.contains('zh') ||
-          lang.contains('chi') ||
-          lang.contains('chs') ||
-          lang.contains('sc') ||
-          lang.contains('简') ||
-          lang.contains('中');
-      final isSrt = sub.url.toLowerCase().contains('.srt');
-      if (isChinese && isSrt) return i;
-      if (isChinese && fallbackChinese == null) fallbackChinese = i;
-      if (isSrt && fallbackSrt == null) fallbackSrt = i;
+  /// Prefers Chinese subtitles (simplified > generic > traditional), breaking
+  /// ties in favor of SRT for broad DLNA TV compatibility.
+  int? _pickDefaultSubtitleIndex(List<SubtitleSource> subtitles) =>
+      pickDefaultCastSubtitleIndex(subtitles);
+}
+
+/// Picks the default subtitle index for DLNA casting.
+///
+/// Prefers Chinese tracks (simplified > generic > traditional), preferring SRT
+/// within the same Chinese tier for broad DLNA renderer compatibility. Falls
+/// back to the first SRT track when no Chinese track is present.
+int? pickDefaultCastSubtitleIndex(List<SubtitleSource> subtitles) {
+  if (subtitles.isEmpty) return null;
+  int? bestChineseIndex;
+  var bestChineseRank = -1;
+  int? fallbackSrt;
+  for (var i = 0; i < subtitles.length; i++) {
+    final sub = subtitles[i];
+    final codec = sub.codec?.trim().toLowerCase();
+    final isSrt =
+        codec == 'srt' ||
+        codec == 'subrip' ||
+        sub.url.toLowerCase().contains('.srt');
+    final tier = chineseSubtitleTier(
+      language: sub.language,
+      title: sub.title,
+    );
+    if (tier != null) {
+      final rank = tier * 2 + (isSrt ? 1 : 0);
+      if (rank > bestChineseRank) {
+        bestChineseRank = rank;
+        bestChineseIndex = i;
+      }
+    } else if (isSrt && fallbackSrt == null) {
+      fallbackSrt = i;
     }
-    return fallbackChinese ?? fallbackSrt;
   }
+  return bestChineseIndex ?? fallbackSrt;
 }
 
 class _ResolvedCastSource {

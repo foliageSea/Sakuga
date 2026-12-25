@@ -147,6 +147,7 @@ class EmbyClient extends MediaBrowserClient {
       initialPosition: source.initialPosition,
       positionOffset: source.positionOffset,
       subtitles: source.subtitles,
+      castSubtitles: source.castSubtitles,
       playMethod: source.playMethod,
       mediaSourceId: source.mediaSourceId,
       audioTracks: source.audioTracks,
