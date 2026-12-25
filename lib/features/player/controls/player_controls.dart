@@ -849,25 +849,71 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
       null => null,
     };
 
-    List<Widget> trailingTools() => [
-      ?chaptersButton(),
+    Widget? moreMenuButton({required bool includeCinemaItems}) {
+      final hasChapters = narrow && widget.chapters.isNotEmpty;
+      final hasDisplayMode = narrow && widget.onDisplayModeChanged != null;
+      final hasScreenshot =
+          (narrow || includeCinemaItems) && widget.onScreenshot != null;
+      if (!hasChapters &&
+          !hasDisplayMode &&
+          !hasScreenshot &&
+          !includeCinemaItems) {
+        return null;
+      }
+      return _PlayerMoreMenu(
+        style: style,
+        chapters: hasChapters ? widget.chapters : const [],
+        position: position,
+        canSeek: _canSeek,
+        onSelectChapter: _commitSeek,
+        displayMode: widget.displayMode,
+        onDisplayModeChanged: hasDisplayMode
+            ? (mode) {
+                _reveal();
+                widget.onDisplayModeChanged!(mode);
+              }
+            : null,
+        playbackEnabled: widget.playbackEnabled,
+        subtitleStyleAvailable:
+            includeCinemaItems && widget.subtitleStyleAvailable,
+        showShortcuts: includeCinemaItems,
+        onScreenshot: hasScreenshot ? widget.onScreenshot : null,
+      );
+    }
+
+    List<Widget> scrollableTrailingTools({bool includeCinemaItems = false}) => [
+      if (!narrow) ?chaptersButton(),
       episodeButton(menu: true),
       speedButton(),
-      ?displayModeButton(),
+      if (!narrow) ?displayModeButton(),
       ...widget.trackActions,
-      ?screenshotButton(),
+      if (!narrow && !includeCinemaItems) ?screenshotButton(),
+      ?moreMenuButton(includeCinemaItems: includeCinemaItems),
+    ];
+
+    List<Widget> allTrailingTools() => [
+      ...scrollableTrailingTools(),
       ?fullscreenButton(),
     ];
 
-    Widget trailingToolsBar(List<Widget> children) => Expanded(
-      child: Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(mainAxisSize: MainAxisSize.min, children: children),
-        ),
-      ),
-    );
+    Widget trailingToolsBar(List<Widget> children, {Widget? pinnedTrailing}) =>
+        Expanded(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: children,
+                  ),
+                ),
+              ),
+              ?pinnedTrailing,
+            ],
+          ),
+        );
 
     switch (style) {
       case PlayerControlStyle.classic:
@@ -903,7 +949,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                         Text(time, style: timeStyle),
                       ],
                       const SizedBox(width: 8),
-                      trailingToolsBar(trailingTools()),
+                      trailingToolsBar(
+                        scrollableTrailingTools(),
+                        pinnedTrailing: fullscreenButton(),
+                      ),
                     ],
                   ),
                 ],
@@ -956,17 +1005,9 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                             Text(time, style: compactTimeStyle),
                           ],
                           const SizedBox(width: 8),
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: trailingTools(),
-                                ),
-                              ),
-                            ),
+                          trailingToolsBar(
+                            scrollableTrailingTools(),
+                            pinnedTrailing: fullscreenButton(),
                           ),
                         ],
                       ),
@@ -1017,19 +1058,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                       if (!narrow) volumeSlider(width: 76),
                       episodeButton(),
                       const SizedBox(width: 8),
-                      trailingToolsBar([
-                        ?chaptersButton(),
-                        episodeButton(menu: true),
-                        speedButton(),
-                        ?displayModeButton(),
-                        ...widget.trackActions,
-                        _CinemaMoreMenu(
-                          style: style,
-                          subtitleStyleAvailable: widget.subtitleStyleAvailable,
-                          onScreenshot: widget.onScreenshot,
-                        ),
-                        ?fullscreenButton(),
-                      ]),
+                      trailingToolsBar(
+                        scrollableTrailingTools(includeCinemaItems: true),
+                        pinnedTrailing: fullscreenButton(),
+                      ),
                     ],
                   ),
                 ],
@@ -1069,7 +1101,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                             episodeButton(),
                             muteButton(),
                             const SizedBox(width: 8),
-                            trailingToolsBar(trailingTools()),
+                            trailingToolsBar(
+                              scrollableTrailingTools(),
+                              pinnedTrailing: fullscreenButton(),
+                            ),
                           ],
                         ),
                       ],
@@ -1093,7 +1128,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                         muteButton(),
                         volumeSlider(width: 64),
                         const _StudioDivider(),
-                        ...trailingTools(),
+                        ...allTrailingTools(),
                       ],
                     ),
             ),
@@ -1189,12 +1224,20 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                             horizontal: 6,
                             vertical: 4,
                           ),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: trailingTools(),
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: scrollableTrailingTools(),
+                                  ),
+                                ),
+                              ),
+                              ?fullscreenButton(),
+                            ],
                           ),
                         ),
                       ),
@@ -1281,26 +1324,86 @@ class _CinemaTransportButton extends StatelessWidget {
   }
 }
 
-class _CinemaMoreMenu extends StatelessWidget {
-  const _CinemaMoreMenu({
+class _PlayerMoreMenu extends StatelessWidget {
+  const _PlayerMoreMenu({
     required this.style,
+    required this.chapters,
+    required this.position,
+    required this.canSeek,
+    required this.onSelectChapter,
+    required this.displayMode,
+    required this.playbackEnabled,
     required this.subtitleStyleAvailable,
+    required this.showShortcuts,
+    this.onDisplayModeChanged,
     this.onScreenshot,
   });
 
   final PlayerControlStyle style;
+  final List<MediaChapter> chapters;
+  final Duration position;
+  final bool canSeek;
+  final Future<void> Function(Duration position) onSelectChapter;
+  final PlayerVideoDisplayMode displayMode;
+  final ValueChanged<PlayerVideoDisplayMode>? onDisplayModeChanged;
+  final bool playbackEnabled;
   final bool subtitleStyleAvailable;
+  final bool showShortcuts;
   final Future<void> Function()? onScreenshot;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final hasActiveDisplayMode =
+        onDisplayModeChanged != null &&
+        displayMode != PlayerVideoDisplayMode.fit;
     return FPopoverMenu(
+      maxHeight: playerPopoverMenuMaxHeight(context),
       menuAnchor: .bottomRight,
       childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
         FItemGroup(
           children: [
+            if (chapters.isNotEmpty)
+              FItem(
+                key: const ValueKey('player-more-chapters'),
+                prefix: const Icon(FLucideIcons.listOrdered, size: 16),
+                title: Text(l.chapters),
+                onPress: !canSeek
+                    ? null
+                    : () {
+                        controller.hide();
+                        unawaited(
+                          showPlayerChaptersDialog(
+                            context,
+                            chapters: chapters,
+                            position: position,
+                            onSelectChapter: onSelectChapter,
+                            enabled: canSeek,
+                          ),
+                        );
+                      },
+              ),
+            if (onDisplayModeChanged case final onMode?)
+              FItem(
+                key: const ValueKey('player-more-display-mode'),
+                prefix: const Icon(FLucideIcons.maximize2, size: 16),
+                title: Text(l.videoDisplayMode),
+                subtitle: Text(displayMode.label(l)),
+                onPress: !playbackEnabled
+                    ? null
+                    : () {
+                        controller.hide();
+                        unawaited(
+                          showPlayerDisplayModeDialog(
+                            context,
+                            mode: displayMode,
+                            onChanged: onMode,
+                            enabled: playbackEnabled,
+                          ),
+                        );
+                      },
+              ),
             if (subtitleStyleAvailable)
               FItem(
                 key: const ValueKey('player-subtitle-style'),
@@ -1311,15 +1414,16 @@ class _CinemaMoreMenu extends StatelessWidget {
                   unawaited(showSubtitleStyleDialog(context));
                 },
               ),
-            FItem(
-              key: const ValueKey('player-shortcuts'),
-              prefix: const Icon(FLucideIcons.keyboard, size: 16),
-              title: Text(l.playbackShortcuts),
-              onPress: () {
-                controller.hide();
-                unawaited(showPlayerShortcutDialog(context));
-              },
-            ),
+            if (showShortcuts)
+              FItem(
+                key: const ValueKey('player-shortcuts'),
+                prefix: const Icon(FLucideIcons.keyboard, size: 16),
+                title: Text(l.playbackShortcuts),
+                onPress: () {
+                  controller.hide();
+                  unawaited(showPlayerShortcutDialog(context));
+                },
+              ),
             if (onScreenshot case final screenshot?)
               FItem(
                 key: const ValueKey('player-screenshot'),
@@ -1337,12 +1441,20 @@ class _CinemaMoreMenu extends StatelessWidget {
           ],
         ),
       ],
-      builder: (context, controller, _) => PlayerControlButton(
+      builder: (context, controller, _) => FButton.icon(
         key: const ValueKey('player-more-menu'),
-        style: style,
-        label: l.moreControls,
-        icon: FLucideIcons.ellipsis,
+        variant: .ghost,
+        size: .sm,
+        style: playerOverlayButtonStyleFor(style),
+        semanticsLabel: l.moreControls,
         onPress: controller.toggle,
+        child: Icon(
+          FLucideIcons.ellipsis,
+          size: 18,
+          color: hasActiveDisplayMode
+              ? context.theme.colors.primary
+              : const Color(0xFFFFFFFF),
+        ),
       ),
     );
   }

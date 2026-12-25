@@ -1419,7 +1419,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   Future<void> _castCurrentItem() async {
     final itemId = _currentItemId.value;
     if (itemId == null || itemId.isEmpty || _exiting || !mounted) return;
-    final resumePosition = _position;
+    final resumePosition = _receivedPlayerPosition
+        ? _position + _positionOffset
+        : _initialPosition;
     final wasPlaying = _playing;
     if (wasPlaying) {
       await _player.pause();

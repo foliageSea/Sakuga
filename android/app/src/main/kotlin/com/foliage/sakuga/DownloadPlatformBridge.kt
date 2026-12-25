@@ -25,6 +25,8 @@ class DownloadPlatformBridge(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var eventSink: EventChannel.EventSink? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var defaultNetwork: Network? = null
 
     init {
         methodChannel.setMethodCallHandler(this)
@@ -94,15 +96,25 @@ class DownloadPlatformBridge(
         if (networkCallback != null) return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                emitEvent("network", currentNetworkType())
+                defaultNetwork = network
+                emitEvent("network", classifyNetwork(network))
             }
 
             override fun onLost(network: Network) {
+                if (defaultNetwork == network) {
+                    defaultNetwork = null
+                }
                 emitEvent("network", currentNetworkType())
             }
 
+            override fun onUnavailable() {
+                defaultNetwork = null
+                emitEvent("network", "none")
+            }
+
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                emitEvent("network", currentNetworkType())
+                defaultNetwork = network
+                emitEvent("network", classifyCapabilities(caps))
             }
         }
         networkCallback = callback
@@ -116,6 +128,7 @@ class DownloadPlatformBridge(
     private fun unregisterNetworkCallback() {
         val cb = networkCallback ?: return
         networkCallback = null
+        defaultNetwork = null
         try {
             connectivity.unregisterNetworkCallback(cb)
         } catch (_: Exception) {
@@ -123,16 +136,72 @@ class DownloadPlatformBridge(
     }
 
     private fun currentNetworkType(): String {
-        val active = connectivity.activeNetwork ?: return "none"
-        val caps = connectivity.getNetworkCapabilities(active) ?: return "none"
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-            return "none"
+        return try {
+            val active = connectivity.activeNetwork ?: defaultNetwork ?: return "none"
+            classifyNetwork(active)
+        } catch (_: Exception) {
+            "unknown"
         }
-        return when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
-            else -> "unknown"
+    }
+
+    private fun classifyNetwork(network: Network): String {
+        return try {
+            val caps = connectivity.getNetworkCapabilities(network) ?: return "none"
+            classifyCapabilities(caps)
+        } catch (_: Exception) {
+            "unknown"
+        }
+    }
+
+    private fun classifyCapabilities(caps: NetworkCapabilities): String {
+        // Wi-Fi and Ethernet are considered online even on LAN-only networks
+        // (e.g. home NAS without public internet or OEMs with delayed validation).
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        ) {
+            return "wifi"
+        }
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            return if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                "cellular"
+            } else {
+                "none"
+            }
+        }
+        // VPNs (Clash, Mihomo, Tailscale, WireGuard, etc.) often omit
+        // NET_CAPABILITY_INTERNET or underlying transport flags on some Android
+        // versions/OEMs. Never treat an active VPN as offline; inspect other
+        // active networks so Wi-Fi-only download rules still work accurately.
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+            return underlyingTransportForVpn()
+        }
+        if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            return "unknown"
+        }
+        return "none"
+    }
+
+    @Suppress("DEPRECATION")
+    private fun underlyingTransportForVpn(): String {
+        return try {
+            var hasCellular = false
+            for (net in connectivity.allNetworks) {
+                val c = connectivity.getNetworkCapabilities(net) ?: continue
+                if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                if (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                ) {
+                    return "wifi"
+                }
+                if (c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                    c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) {
+                    hasCellular = true
+                }
+            }
+            if (hasCellular) "cellular" else "unknown"
+        } catch (_: Exception) {
+            "unknown"
         }
     }
 

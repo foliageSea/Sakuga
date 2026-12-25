@@ -4,8 +4,109 @@ import 'package:forui/forui.dart';
 import '../../../core/settings/settings.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/localization.dart';
+import '../../../shared/responsive_button.dart';
 import 'player_button_style.dart';
 import 'player_style.dart';
+
+const _displayModeGroups = [
+  [
+    PlayerVideoDisplayMode.fit,
+    PlayerVideoDisplayMode.cover,
+    PlayerVideoDisplayMode.stretch,
+  ],
+  [
+    PlayerVideoDisplayMode.ratio16x9,
+    PlayerVideoDisplayMode.ratio4x3,
+    PlayerVideoDisplayMode.ratio21x9,
+  ],
+];
+
+/// Opens a modal dialog to pick the video aspect ratio / scaling mode
+/// (used from the narrow overflow menu).
+Future<void> showPlayerDisplayModeDialog(
+  BuildContext context, {
+  required PlayerVideoDisplayMode mode,
+  required ValueChanged<PlayerVideoDisplayMode> onChanged,
+  bool enabled = true,
+}) async {
+  final l = context.l10n;
+  await showFDialog<void>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    builder: (context, style, animation) => FDialog(
+      constraints: const BoxConstraints(maxWidth: 400, maxHeight: 500),
+      animation: animation,
+      builder: (context, style) {
+        final theme = context.theme;
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l.videoDisplayMode,
+                style: theme.typography.body.lg.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 10,
+                    children: [
+                      for (final group in _displayModeGroups)
+                        FItemGroup(
+                          children: [
+                            for (final value in group)
+                              FItem(
+                                key: ValueKey(
+                                  'player-display-mode-${value.name}',
+                                ),
+                                title: Text(value.label(l)),
+                                subtitle: switch (value.subtitle(l)) {
+                                  final text? => Text(text),
+                                  null => null,
+                                },
+                                selected: mode == value,
+                                suffix: mode == value
+                                    ? const Icon(FLucideIcons.check, size: 16)
+                                    : null,
+                                onPress: !enabled
+                                    ? null
+                                    : () {
+                                        Navigator.of(context).pop();
+                                        if (mode != value) onChanged(value);
+                                      },
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FButton(
+                  builder: responsiveButtonContent,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: .outline,
+                  size: .sm,
+                  onPress: () => Navigator.of(context).pop(),
+                  child: Text(l.cancel),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
 
 /// Video scaling and forced aspect-ratio presets shared by native and web
 /// players.
