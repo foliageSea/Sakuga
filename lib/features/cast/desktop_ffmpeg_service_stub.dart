@@ -1,0 +1,33 @@
+import 'package:sakuga_media/data/media_server/playback_models.dart';
+
+import 'desktop_ffmpeg_models.dart';
+
+export 'desktop_ffmpeg_models.dart';
+
+/// Web stub: desktop FFmpeg/FFprobe integration is unavailable in browsers.
+bool get isDesktopFfmpegSupported => false;
+
+Future<DesktopFfmpegCapabilities?> detectDesktopFfmpeg({
+  String customFfmpegPath = '',
+  bool forceRefresh = false,
+}) async => null;
+
+Future<DesktopMediaProbeResult?> probeDesktopMedia({
+  required String ffprobePath,
+  required String inputUrlOrPath,
+  Map<String, String> headers = const {},
+  Duration timeout = const Duration(seconds: 8),
+}) async => null;
+
+Future<DesktopTranscodeSession> startDesktopCastTranscode({
+  required DesktopFfmpegCapabilities capabilities,
+  required String inputUrlOrPath,
+  Map<String, String> headers = const {},
+  int? audioStreamIndex,
+  SubtitleSource? subtitle,
+  int? subtitleOrdinal,
+  String? externalSubtitleLocalPath,
+  Duration startPosition = Duration.zero,
+}) async {
+  throw UnsupportedError('Desktop FFmpeg transcoding is not supported here.');
+}

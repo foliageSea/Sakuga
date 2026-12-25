@@ -1986,4 +1986,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncErrorGeneric => 'Sync failed; try again later';
+
+  @override
+  String get castTranscodeLabel => 'Transcoding';
+
+  @override
+  String get castFfmpegTitle => 'Desktop Cast Transcoding (FFmpeg)';
+
+  @override
+  String get castFfmpegDescription =>
+      'Uses local FFmpeg/FFprobe to detect embedded tracks and burn in embedded or ASS/SSA subtitles when casting WebDAV, OpenList, or offline files.';
+
+  @override
+  String get castFfmpegEnable => 'Enable local FFmpeg transcoding';
+
+  @override
+  String get castFfmpegPathLabel => 'FFmpeg executable path';
+
+  @override
+  String get castFfmpegPathHint =>
+      'Leave empty to auto-detect from system PATH';
+
+  @override
+  String get castFfmpegBrowse => 'Browse';
+
+  @override
+  String get castFfmpegRedetect => 'Detect';
+
+  @override
+  String get castFfmpegStatusChecking => 'Checking FFmpeg…';
+
+  @override
+  String castFfmpegStatusReady(String version, String encoder) {
+    return 'Ready · $version · Encoder: $encoder';
+  }
+
+  @override
+  String get castFfmpegStatusMissing =>
+      'FFmpeg not found. Install FFmpeg or specify its path below.';
 }

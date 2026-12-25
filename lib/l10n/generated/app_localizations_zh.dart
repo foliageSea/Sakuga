@@ -1912,4 +1912,40 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncErrorGeneric => '同步失败，请稍后重试';
+
+  @override
+  String get castTranscodeLabel => '本地转码';
+
+  @override
+  String get castFfmpegTitle => '桌面端投屏转码（FFmpeg）';
+
+  @override
+  String get castFfmpegDescription =>
+      '使用本机 FFmpeg / FFprobe 探测 WebDAV、OpenList 或离线文件的内嵌音轨与字幕，并实时烧录内嵌字幕及外挂 ASS/SSA 字幕。';
+
+  @override
+  String get castFfmpegEnable => '启用本地 FFmpeg 投屏转码';
+
+  @override
+  String get castFfmpegPathLabel => 'FFmpeg 可执行文件路径';
+
+  @override
+  String get castFfmpegPathHint => '留空则自动从系统 PATH 检测';
+
+  @override
+  String get castFfmpegBrowse => '浏览';
+
+  @override
+  String get castFfmpegRedetect => '重新检测';
+
+  @override
+  String get castFfmpegStatusChecking => '正在检测 FFmpeg…';
+
+  @override
+  String castFfmpegStatusReady(String version, String encoder) {
+    return '已就绪 · $version · 编码器：$encoder';
+  }
+
+  @override
+  String get castFfmpegStatusMissing => '未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。';
 }

@@ -49,6 +49,8 @@ class AppSettings {
     this.tmdbApiBaseUrl = '',
     this.tmdbImageBaseUrl = '',
     this.bangumiAccessToken = '',
+    this.ffmpegPath = '',
+    this.castLocalTranscodeEnabled = true,
   }) : assert(radiusScale >= 0 && radiusScale <= 2),
        assert(fontScale >= 0.8 && fontScale <= 1.2),
        assert(subtitleFontSize >= 16 && subtitleFontSize <= 64),
@@ -91,6 +93,8 @@ class AppSettings {
   final String tmdbApiBaseUrl;
   final String tmdbImageBaseUrl;
   final String bangumiAccessToken;
+  final String ffmpegPath;
+  final bool castLocalTranscodeEnabled;
   Locale? get locale => language == 'system' ? null : Locale(language);
   AppSettings copyWith({
     ThemeMode? themeMode,
@@ -120,6 +124,8 @@ class AppSettings {
     String? tmdbApiBaseUrl,
     String? tmdbImageBaseUrl,
     String? bangumiAccessToken,
+    String? ffmpegPath,
+    bool? castLocalTranscodeEnabled,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
@@ -152,6 +158,9 @@ class AppSettings {
     tmdbApiBaseUrl: tmdbApiBaseUrl ?? this.tmdbApiBaseUrl,
     tmdbImageBaseUrl: tmdbImageBaseUrl ?? this.tmdbImageBaseUrl,
     bangumiAccessToken: bangumiAccessToken ?? this.bangumiAccessToken,
+    ffmpegPath: ffmpegPath ?? this.ffmpegPath,
+    castLocalTranscodeEnabled:
+        castLocalTranscodeEnabled ?? this.castLocalTranscodeEnabled,
   );
   Map<String, Object> toJson() => {
     'theme': themeMode.name,
@@ -181,6 +190,8 @@ class AppSettings {
     'tmdbApiBaseUrl': tmdbApiBaseUrl,
     'tmdbImageBaseUrl': tmdbImageBaseUrl,
     'bangumiAccessToken': bangumiAccessToken,
+    'ffmpegPath': ffmpegPath,
+    'castLocalTranscodeEnabled': castLocalTranscodeEnabled,
   };
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
     themeMode: ThemeMode.values.firstWhere(
@@ -283,6 +294,8 @@ class AppSettings {
     bangumiAccessToken: json['bangumiAccessToken'] is String
         ? json['bangumiAccessToken'] as String
         : '',
+    ffmpegPath: json['ffmpegPath'] is String ? json['ffmpegPath'] as String : '',
+    castLocalTranscodeEnabled: json['castLocalTranscodeEnabled'] != false,
   );
 }
 

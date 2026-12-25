@@ -100,9 +100,34 @@ Future<LanCastMediaTarget> resolveLanCastTarget({
   required Map<String, String> headers,
   required String filenameHint,
   String? localFilePath,
+  String? localHlsDirectoryPath,
+  String localHlsPlaylistName = 'index.m3u8',
   String? subtitleUrl,
   String? subtitleLocalPath,
 }) async {
+  if (localHlsDirectoryPath != null && localHlsDirectoryPath.isNotEmpty) {
+    final localIp = await resolveLocalIpv4ForTarget(targetDeviceHost);
+    if (localIp == null || localIp.isEmpty) {
+      throw const DlnaException('No active LAN IPv4 interface found for relay');
+    }
+    const hlsMime = 'application/vnd.apple.mpegurl';
+    final proxy = await LanCastProxy.start(
+      bindAddress: localIp,
+      upstreamHeaders: const {},
+      filenameHint: localHlsPlaylistName,
+      mimeType: hlsMime,
+      localHlsDirectory: Directory(localHlsDirectoryPath),
+      localHlsPlaylistName: localHlsPlaylistName,
+    );
+    return LanCastMediaTarget(
+      mediaUri: proxy.mediaUri!,
+      mimeType: hlsMime,
+      routeMode: LanCastRouteMode.relay,
+      localHostIp: localIp,
+      close: proxy.close,
+    );
+  }
+
   final sourceUri = Uri.parse(sourceUrl);
   final mimeType = inferDlnaVideoMimeType(
     localFilePath ?? (sourceUri.path.isNotEmpty ? sourceUri.path : filenameHint),
@@ -180,6 +205,8 @@ class LanCastProxy {
     required String mimeType,
     Uri? upstreamMediaUri,
     File? localMediaFile,
+    Directory? localHlsDirectory,
+    String localHlsPlaylistName = 'index.m3u8',
     Uri? upstreamSubtitleUri,
     File? localSubtitleFile,
   }) async {
@@ -188,13 +215,16 @@ class LanCastProxy {
       18,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
-    final safeName = _sanitizeFileName(
-      localMediaFile?.uri.pathSegments.last ??
-          (upstreamMediaUri?.pathSegments.isNotEmpty == true
-              ? upstreamMediaUri!.pathSegments.last
-              : filenameHint),
-      fallbackExt: _extensionForMime(mimeType),
-    );
+    final isLocalHls = localHlsDirectory != null;
+    final safeName = isLocalHls
+        ? _sanitizeFileName(localHlsPlaylistName, fallbackExt: 'm3u8')
+        : _sanitizeFileName(
+            localMediaFile?.uri.pathSegments.last ??
+                (upstreamMediaUri?.pathSegments.isNotEmpty == true
+                    ? upstreamMediaUri!.pathSegments.last
+                    : filenameHint),
+            fallbackExt: _extensionForMime(mimeType),
+          );
     final mediaPath = '/$token/$safeName';
     final tokenPrefix = '/$token/';
     final rootPrefix = '/$token/__root__';
@@ -213,7 +243,8 @@ class LanCastProxy {
     final client = HttpClient()
       ..autoUncompress = false
       ..connectionTimeout = const Duration(seconds: 12);
-    final hasMedia = localMediaFile != null || upstreamMediaUri != null;
+    final hasMedia =
+        isLocalHls || localMediaFile != null || upstreamMediaUri != null;
     final hasSub = localSubtitleFile != null || upstreamSubtitleUri != null;
     final mediaUri = hasMedia
         ? Uri.parse('http://$bindAddress:${server.port}$mediaPath')
@@ -234,6 +265,42 @@ class LanCastProxy {
           'contentFeatures.dlna.org',
           'DLNA.ORG_OP=01;DLNA.ORG_CI=0',
         );
+
+        if (isLocalHls && request.uri.path.startsWith(tokenPrefix)) {
+          final rel = request.uri.path.substring(tokenPrefix.length);
+          if (rel.isEmpty ||
+              rel.contains('/') ||
+              rel.contains('\\') ||
+              rel.contains('..')) {
+            response.statusCode = HttpStatus.notFound;
+            return;
+          }
+          final lower = rel.toLowerCase();
+          if (!lower.endsWith('.m3u8') && !lower.endsWith('.ts')) {
+            response.statusCode = HttpStatus.notFound;
+            return;
+          }
+          final file = File(
+            '${localHlsDirectory.path}${Platform.pathSeparator}$rel',
+          );
+          if (lower.endsWith('.m3u8')) {
+            response.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+            await _serveLocalFile(
+              file,
+              mimeType: 'application/vnd.apple.mpegurl',
+              request: request,
+              response: response,
+            );
+          } else {
+            await _serveLocalFile(
+              file,
+              mimeType: 'video/mp2t',
+              request: request,
+              response: response,
+            );
+          }
+          return;
+        }
 
         if (request.uri.path == mediaPath) {
           if (subtitleUri != null) {

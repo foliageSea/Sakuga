@@ -445,6 +445,13 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                     value: session.mediaHost!,
                   ),
                 ],
+                if (session.localTranscodeLabel != null) ...[
+                  const SizedBox(height: 8),
+                  _DiagRow(
+                    label: l.castTranscodeLabel,
+                    value: session.localTranscodeLabel!,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerRight,

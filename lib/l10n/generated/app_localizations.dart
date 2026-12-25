@@ -3727,6 +3727,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sync failed; try again later'**
   String get syncErrorGeneric;
+
+  /// No description provided for @castTranscodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcoding'**
+  String get castTranscodeLabel;
+
+  /// No description provided for @castFfmpegTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop Cast Transcoding (FFmpeg)'**
+  String get castFfmpegTitle;
+
+  /// No description provided for @castFfmpegDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses local FFmpeg/FFprobe to detect embedded tracks and burn in embedded or ASS/SSA subtitles when casting WebDAV, OpenList, or offline files.'**
+  String get castFfmpegDescription;
+
+  /// No description provided for @castFfmpegEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable local FFmpeg transcoding'**
+  String get castFfmpegEnable;
+
+  /// No description provided for @castFfmpegPathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'FFmpeg executable path'**
+  String get castFfmpegPathLabel;
+
+  /// No description provided for @castFfmpegPathHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to auto-detect from system PATH'**
+  String get castFfmpegPathHint;
+
+  /// No description provided for @castFfmpegBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse'**
+  String get castFfmpegBrowse;
+
+  /// No description provided for @castFfmpegRedetect.
+  ///
+  /// In en, this message translates to:
+  /// **'Detect'**
+  String get castFfmpegRedetect;
+
+  /// No description provided for @castFfmpegStatusChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking FFmpeg…'**
+  String get castFfmpegStatusChecking;
+
+  /// No description provided for @castFfmpegStatusReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready · {version} · Encoder: {encoder}'**
+  String castFfmpegStatusReady(String version, String encoder);
+
+  /// No description provided for @castFfmpegStatusMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'FFmpeg not found. Install FFmpeg or specify its path below.'**
+  String get castFfmpegStatusMissing;
 }
 
 class _AppLocalizationsDelegate
