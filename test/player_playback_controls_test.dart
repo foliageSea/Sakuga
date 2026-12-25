@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
+import 'package:sakuga/data/media_server/media_models.dart';
 import 'package:sakuga/data/media_server/server_profile.dart';
 import 'package:sakuga/features/library/library_providers.dart';
 import 'package:sakuga/features/player/controls/player_controls.dart';
@@ -330,6 +331,141 @@ void main() {
       expect(container.read(settingsProvider).longPressSpeed, 3.0);
 
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'narrow portrait collapses secondary controls into more menu without scrolling',
+    (tester) async {
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = const Size(360 * 3, 800 * 3);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = _FakeController();
+      final itemId = ValueNotifier<String?>('item-1');
+      final switching = ValueNotifier(false);
+      addTearDown(controller.dispose);
+      addTearDown(itemId.dispose);
+      addTearDown(switching.dispose);
+
+      var displayMode = PlayerVideoDisplayMode.fit;
+      var screenshots = 0;
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(MemorySettings()),
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final theme = createAppTheme(
+        const AppSettings(),
+        brightness: Brightness.dark,
+        touch: true,
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              ...FLocalizations.localizationsDelegates,
+            ],
+            builder: (context, child) => FTheme(
+              data: theme,
+              child: FToaster(child: child!),
+            ),
+            home: StatefulBuilder(
+              builder: (context, setState) => PlayerControls(
+                controller: controller,
+                onToggleFullscreen: () async {},
+                onExitFullscreen: () async {},
+                fullscreen: false,
+                header: const Text('Title'),
+                itemId: itemId,
+                switching: switching,
+                onSelectEpisode: (_) async {},
+                onScreenshot: () async => screenshots++,
+                chapters: const [
+                  MediaChapter(name: 'OP', startPosition: Duration.zero),
+                  MediaChapter(
+                    name: 'Part A',
+                    startPosition: Duration(minutes: 2),
+                  ),
+                ],
+                displayMode: displayMode,
+                onDisplayModeChanged: (mode) =>
+                    setState(() => displayMode = mode),
+                trackActions: [
+                  PlayerControlButton(
+                    label: 'Audio',
+                    icon: FLucideIcons.audioLines,
+                    onPress: () {},
+                  ),
+                  PlayerControlButton(
+                    label: 'Subtitles',
+                    icon: FLucideIcons.captions,
+                    onPress: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Secondary buttons are collapsed into the more menu on narrow viewports.
+      expect(find.byKey(const ValueKey('player-chapters')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('player-display-mode-menu')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('player-screenshot')), findsNothing);
+      expect(find.byKey(const ValueKey('player-more-menu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('player-speed-menu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('player-fullscreen')), findsOneWidget);
+
+      // Right-hand scrollable area has zero horizontal overflow on 360dp portrait.
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SingleChildScrollView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, 0);
+
+      // Opening the more menu exposes chapters, display mode, and screenshot.
+      await tester.tap(find.byKey(const ValueKey('player-more-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('player-more-chapters')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('player-more-display-mode')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('player-screenshot')), findsOneWidget);
+
+      // Trigger display mode dialog from the more menu.
+      await tester.tap(find.byKey(const ValueKey('player-more-display-mode')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('player-display-mode-cover')));
+      await tester.pumpAndSettle();
+      expect(displayMode, PlayerVideoDisplayMode.cover);
+
+      // Trigger screenshot from the more menu.
+      await tester.tap(find.byKey(const ValueKey('player-more-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('player-screenshot')));
+      await tester.pumpAndSettle();
+      expect(screenshots, 1);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 5));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
