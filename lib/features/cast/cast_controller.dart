@@ -956,6 +956,80 @@ class CastController extends Notifier<CastState> {
       sourceUrl = Uri.file(res.localMediaPath!).toString();
       headers = const {};
     } else {
+      sourceUrl = res.playbackSource!.url;
+      headers = res.playbackSource!.headers;
+    }
+
+    // Prefer local FFmpeg transcode/remux across all server types (including
+    // Jellyfin/Emby) when enabled and supported locally, offloading transcoding
+    // from the media server. Falls back to Jellyfin/Emby server-side
+    // PlaybackInfo negotiation when local FFmpeg is unavailable or fails.
+    final isMediaBrowser = res.client is MediaBrowserClient;
+    final wantsLocalBurnSubtitle =
+        activeSub != null &&
+        (activeSub.embedded == true ||
+            (activeSub.embedded == false && isAssLikeSubtitle(activeSub)) ||
+            (isMediaBrowser && activeSub.url.isNotEmpty));
+    final wantsLocalRemux =
+        audioChanged || (activeSub == null && hasEmbeddedSubtitles);
+    if ((wantsLocalBurnSubtitle || wantsLocalRemux) &&
+        desktop_ffmpeg.isLocalFfmpegSupported) {
+      final settings = ref.read(settingsProvider);
+      if (settings.castLocalTranscodeEnabled) {
+        final nativeLibDir = await ref
+            .read(castPlatformBridgeProvider)
+            .getNativeLibraryDir();
+        if (isStale()) return;
+        final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
+          customFfmpegPath: settings.ffmpegPath,
+          androidNativeLibDir: nativeLibDir,
+        );
+        if (isStale()) return;
+        final canHandleSub =
+            !wantsLocalBurnSubtitle ||
+            (isBitmapSubtitleCodec(activeSub.codec)
+                ? (caps?.hasOverlayFilter ?? false)
+                : (caps?.hasSubtitlesFilter ?? false));
+        if (caps != null && caps.canTranscode && canHandleSub) {
+          final inputForFfmpeg = res.localMediaPath ?? sourceUrl;
+          final subForFfmpeg = wantsLocalBurnSubtitle ? activeSub : null;
+          final subOrdinal = subForFfmpeg?.index != null
+              ? res.subtitleOrdinals[subForFfmpeg!.index!]
+              : null;
+          final externalSubLocal =
+              wantsLocalBurnSubtitle && activeSubIdx != null
+              ? res.localSubtitlePaths[activeSubIdx]
+              : null;
+          try {
+            localSession = await desktop_ffmpeg.startDesktopCastTranscode(
+              capabilities: caps,
+              inputUrlOrPath: inputForFfmpeg,
+              headers: headers,
+              audioStreamIndex: current.selectedAudioIndex,
+              subtitle: subForFfmpeg,
+              subtitleOrdinal: subOrdinal,
+              externalSubtitleLocalPath: externalSubLocal,
+              startPosition: seekTo,
+            );
+          } catch (_) {
+            localSession = null;
+          }
+          if (isStale()) {
+            if (localSession != null) {
+              unawaited(localSession.close().catchError((_) {}));
+            }
+            return;
+          }
+          if (localSession != null) {
+            res.localTranscodeSession = localSession;
+            res.localTranscodeOffset = seekTo;
+            subtitleHandledByServer = true;
+          }
+        }
+      }
+    }
+
+    if (localSession == null && res.localMediaPath == null) {
       final client = res.client;
       final needsServerSubtitle =
           activeSub?.index != null ||
@@ -1011,76 +1085,6 @@ class CastController extends Notifier<CastState> {
             : parsed;
         sourceUrl = audioAdjusted.toString();
         headers = res.playbackSource!.headers;
-      }
-    }
-
-    // Desktop local FFmpeg transcode/remux for non-MediaBrowser sources
-    // (WebDAV, OpenList, Offline, FnMovie, Ugreen) when switching audio,
-    // disabling embedded subtitles, burning embedded subtitles, or burning
-    // external ASS/SSA subtitles.
-    final isNonMediaBrowser = res.client is! MediaBrowserClient;
-    final wantsLocalBurnSubtitle =
-        activeSub != null &&
-        (activeSub.embedded == true ||
-            (activeSub.embedded == false && isAssLikeSubtitle(activeSub)));
-    final wantsLocalRemux =
-        audioChanged || (activeSub == null && hasEmbeddedSubtitles);
-    if (isNonMediaBrowser &&
-        !subtitleHandledByServer &&
-        (wantsLocalBurnSubtitle || wantsLocalRemux) &&
-        desktop_ffmpeg.isLocalFfmpegSupported) {
-      final settings = ref.read(settingsProvider);
-      if (settings.castLocalTranscodeEnabled) {
-        final nativeLibDir = await ref
-            .read(castPlatformBridgeProvider)
-            .getNativeLibraryDir();
-        if (isStale()) return;
-        final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
-          customFfmpegPath: settings.ffmpegPath,
-          androidNativeLibDir: nativeLibDir,
-        );
-        if (isStale()) return;
-        final canHandleSub =
-            !wantsLocalBurnSubtitle ||
-            (isBitmapSubtitleCodec(activeSub.codec)
-                ? (caps?.hasOverlayFilter ?? false)
-                : (caps?.hasSubtitlesFilter ?? false));
-        if (caps != null && caps.canTranscode && canHandleSub) {
-          final inputForFfmpeg = res.localMediaPath ?? sourceUrl;
-          final subForFfmpeg = wantsLocalBurnSubtitle ? activeSub : null;
-          final subOrdinal = subForFfmpeg?.index != null
-              ? res.subtitleOrdinals[subForFfmpeg!.index!]
-              : null;
-          final externalSubLocal =
-              wantsLocalBurnSubtitle && activeSubIdx != null
-              ? res.localSubtitlePaths[activeSubIdx]
-              : null;
-          try {
-            localSession = await desktop_ffmpeg.startDesktopCastTranscode(
-              capabilities: caps,
-              inputUrlOrPath: inputForFfmpeg,
-              headers: headers,
-              audioStreamIndex: current.selectedAudioIndex,
-              subtitle: subForFfmpeg,
-              subtitleOrdinal: subOrdinal,
-              externalSubtitleLocalPath: externalSubLocal,
-              startPosition: seekTo,
-            );
-          } catch (_) {
-            localSession = null;
-          }
-          if (isStale()) {
-            if (localSession != null) {
-              unawaited(localSession.close().catchError((_) {}));
-            }
-            return;
-          }
-          if (localSession != null) {
-            res.localTranscodeSession = localSession;
-            res.localTranscodeOffset = seekTo;
-            subtitleHandledByServer = true;
-          }
-        }
       }
     }
 

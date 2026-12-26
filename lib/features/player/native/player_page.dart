@@ -1386,6 +1386,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         PlayerSuperResolutionMenu(
           mode: _superResolution.mode,
           enabled: !_exiting && !_superResolution.switching,
+          style: controlStyle,
           onChanged: _setSuperResolution,
         ),
         if (!_offlinePlayback &&
@@ -1398,6 +1399,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               selected: _quality,
               enabled:
                   !_loading && !_switchingQuality && !switching && !_exiting,
+              style: controlStyle,
               onChanged: (quality) => _setQuality(quality, generation),
             ),
           ),
@@ -1541,11 +1543,13 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
     required this.mode,
     required this.onChanged,
     this.enabled = true,
+    this.style = PlayerControlStyle.classic,
     super.key,
   });
 
   final SuperResolutionMode mode;
   final bool enabled;
+  final PlayerControlStyle style;
   final Future<void> Function(SuperResolutionMode mode) onChanged;
 
   static const _groups = <List<SuperResolutionMode>>[
@@ -1589,7 +1593,7 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
     builder: (context, controller, _) => FButton(
       key: const ValueKey('super-resolution-menu'),
       variant: .ghost,
-      style: playerOverlayButtonStyle,
+      style: playerOverlayButtonStyleFor(style),
       size: .sm,
       onPress: enabled ? controller.toggle : null,
       semanticsLabel: context.l10n.superResolution,

@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
 import '../../shared/immersive.dart';
+import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
 import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
@@ -493,9 +494,25 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                         mainAxisSize: MainAxisSize.min,
                         onPress: syncState.syncing
                             ? null
-                            : () => ref
-                                .read(offlineProgressSyncProvider.notifier)
-                                .syncPending(),
+                            : () async {
+                                final result = await ref
+                                    .read(offlineProgressSyncProvider.notifier)
+                                    .syncPending();
+                                if (!context.mounted) return;
+                                if (result.offline) {
+                                  showAppToast(
+                                    context,
+                                    l.downloadOfflineBanner,
+                                    type: AppToastType.error,
+                                  );
+                                } else if (result.failed > 0) {
+                                  showAppToast(
+                                    context,
+                                    l.networkError,
+                                    type: AppToastType.error,
+                                  );
+                                }
+                              },
                         child: Text(l.downloadSyncRetry),
                       ),
                     ],

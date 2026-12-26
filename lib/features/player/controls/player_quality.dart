@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../../../core/settings/settings.dart';
 import '../../../shared/localization.dart';
 import 'player_button_style.dart';
 import 'player_style.dart';
@@ -53,6 +54,7 @@ class PlayerQualityMenu extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.enabled = true,
+    this.style = PlayerControlStyle.classic,
     super.key,
   });
 
@@ -60,6 +62,7 @@ class PlayerQualityMenu extends StatelessWidget {
   final PlaybackQuality? selected;
   final Future<void> Function(PlaybackQuality? quality) onChanged;
   final bool enabled;
+  final PlayerControlStyle style;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +96,7 @@ class PlayerQualityMenu extends StatelessWidget {
       builder: (context, controller, _) => FButton.icon(
         key: const ValueKey('quality-menu'),
         variant: .ghost,
-        style: playerOverlayButtonStyle,
+        style: playerOverlayButtonStyleFor(style),
         size: .sm,
         onPress: enabled ? controller.toggle : null,
         semanticsLabel: l10n.playbackQuality,

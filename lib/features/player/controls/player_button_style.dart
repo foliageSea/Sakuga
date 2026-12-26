@@ -11,25 +11,26 @@ final playerOverlayButtonStyle = playerOverlayButtonStyleFor(
 
 FButtonStyleDelta playerOverlayButtonStyleFor(PlayerControlStyle style) {
   final radius = PlayerStyleSpec.of(style).buttonRadius;
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(radius)),
+  );
   return FButtonStyleDelta.delta(
     decoration: .delta([
       .base(
         .shapeDelta(
           color: const Color(0x00000000),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(radius)),
-          ),
+          shape: shape,
         ),
       ),
       .exact({
         .hovered,
         .pressed,
         .selected,
-      }, .shapeDelta(color: const Color(0x26FFFFFF))),
+      }, .shapeDelta(color: const Color(0x26FFFFFF), shape: shape)),
       .exact({
         .disabled,
         .selected.and(.disabled),
-      }, .shapeDelta(color: const Color(0x00000000))),
+      }, .shapeDelta(color: const Color(0x00000000), shape: shape)),
     ]),
   );
 }
