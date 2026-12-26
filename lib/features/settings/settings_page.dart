@@ -434,21 +434,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 children: [
                   Expanded(
                     child: ExcludeSemantics(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 2,
-                        children: [
-                          Text(
-                            l.downloadWifiOnly,
-                            style: context.theme.typography.body.sm,
-                          ),
-                          Text(
-                            l.downloadWifiOnlyHelp,
-                            style: context.theme.typography.body.xs.copyWith(
-                              color: context.theme.colors.mutedForeground,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        l.downloadWifiOnly,
+                        style: context.theme.typography.body.sm,
                       ),
                     ),
                   ),
