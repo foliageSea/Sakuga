@@ -1225,57 +1225,88 @@ class _WebTrackMenu extends StatelessWidget {
   final bool showSubtitleStyle;
 
   @override
-  Widget build(BuildContext context) => FPopoverMenu(
-    maxHeight: 420,
-    menuAnchor: .bottomRight,
-    childAnchor: .topRight,
-    menuBuilder: (context, controller, _) => [
-      FItemGroup(
-        children: [
-          for (final choice in choices)
-            FItem(
-              key: choice.key,
-              title: Text(
-                choice.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              selected: choice.selected,
-              suffix: choice.selected
-                  ? const Icon(FLucideIcons.check, size: 16)
-                  : null,
-              onPress: !enabled
-                  ? null
-                  : () {
-                      controller.hide();
-                      choice.onSelect();
-                    },
-            ),
-        ],
+  Widget build(BuildContext context) {
+    final menuStyle = context.theme.popoverMenuStyle;
+    final itemGroupStyle = menuStyle.itemGroupStyle;
+    return FPopover(
+      style: menuStyle,
+      popoverClipBehavior: Clip.antiAlias,
+      constraints: FPortalConstraints(
+        minWidth: menuStyle.minWidth,
+        maxWidth: menuStyle.maxWidth,
       ),
-      if (showSubtitleStyle)
-        FItemGroup(
+      popoverAnchor: .bottomRight,
+      childAnchor: .topRight,
+      popoverBuilder: (context, controller) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: playerPopoverMenuMaxHeight(context),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            FItem(
-              key: const ValueKey('subtitle-style'),
-              title: Text(context.l10n.subtitleStyle),
-              prefix: const Icon(FLucideIcons.slidersHorizontal, size: 16),
-              onPress: () {
-                controller.hide();
-                unawaited(showSubtitleStyleDialog(context));
-              },
+            Flexible(
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: FItemGroup(
+                  style: itemGroupStyle,
+                  divider: FItemDivider.full,
+                  children: [
+                    for (final choice in choices)
+                      FItem(
+                        key: choice.key,
+                        title: Text(
+                          choice.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        selected: choice.selected,
+                        suffix: choice.selected
+                            ? const Icon(FLucideIcons.check, size: 16)
+                            : null,
+                        onPress: !enabled
+                            ? null
+                            : () {
+                                controller.hide();
+                                choice.onSelect();
+                              },
+                      ),
+                  ],
+                ),
+              ),
             ),
+            if (showSubtitleStyle) ...[
+              Container(height: 1, color: context.theme.colors.border),
+              FItemGroup(
+                style: itemGroupStyle,
+                children: [
+                  FItem(
+                    key: const ValueKey('subtitle-style'),
+                    title: Text(context.l10n.subtitleStyle),
+                    prefix: const Icon(
+                      FLucideIcons.slidersHorizontal,
+                      size: 16,
+                    ),
+                    onPress: () {
+                      controller.hide();
+                      unawaited(showSubtitleStyleDialog(context));
+                    },
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
-    ],
-    builder: (_, controller, _) => PlayerControlButton(
-      key: controlKey,
-      style: style,
-      label: label,
-      icon: icon,
-      onPress: enabled ? controller.toggle : null,
-    ),
-  );
+      ),
+      builder: (_, controller, _) => PlayerControlButton(
+        key: controlKey,
+        style: style,
+        label: label,
+        icon: icon,
+        onPress: enabled ? controller.toggle : null,
+      ),
+    );
+  }
 }
 
 class _WebTrackChoice {
