@@ -1556,8 +1556,10 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => FPopoverMenu(
-    maxHeight: playerPopoverMenuMaxHeight(context),
+  Widget build(BuildContext context) => PlayerPopoverHold(
+    builder: (context, control) => FPopoverMenu(
+      control: control,
+      maxHeight: playerPopoverMenuMaxHeight(context),
     menuAnchor: .topRight,
     childAnchor: .bottomRight,
     menuBuilder: (context, controller, _) => [
@@ -1613,6 +1615,7 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
         ],
       ),
     ),
+  ),
   );
 
   String _label(BuildContext context, SuperResolutionMode mode) =>
@@ -1694,8 +1697,10 @@ class _SubtitleMenu extends StatelessWidget {
     ];
     final menuStyle = context.theme.popoverMenuStyle;
     final itemGroupStyle = menuStyle.itemGroupStyle;
-    return FPopover(
-      style: menuStyle,
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopover(
+        control: control,
+        style: menuStyle,
       popoverClipBehavior: Clip.antiAlias,
       constraints: FPortalConstraints(
         minWidth: menuStyle.minWidth,
@@ -1786,6 +1791,7 @@ class _SubtitleMenu extends StatelessWidget {
           color: const Color(0xFFFFFFFF),
         ),
       ),
+    ),
     );
   }
 }

@@ -211,8 +211,10 @@ class PlayerDisplayModeMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final active = mode != PlayerVideoDisplayMode.fit;
-    return FPopoverMenu(
-      maxHeight: playerPopoverMenuMaxHeight(context),
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopoverMenu(
+        control: control,
+        maxHeight: playerPopoverMenuMaxHeight(context),
       menuAnchor: .bottomRight,
       childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
@@ -255,6 +257,7 @@ class PlayerDisplayModeMenu extends StatelessWidget {
               : const Color(0xFFFFFFFF),
         ),
       ),
+    ),
     );
   }
 }

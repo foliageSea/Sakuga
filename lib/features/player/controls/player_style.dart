@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
 
 import '../../../core/settings/settings.dart';
 import '../../../l10n/generated/app_localizations.dart';
@@ -327,4 +328,60 @@ double playerPopoverMenuMaxHeight(
       MediaQuery.viewInsetsOf(context).vertical;
   final dynamicMax = math.min(available - 96, available * 0.65);
   return dynamicMax.clamp(math.min(96.0, maxHeight), maxHeight);
+}
+
+/// Keeps the enclosing `PlayerControls` overlay visible while any descendant
+/// popover menu or modal dialog is open, preventing the 3-second auto-hide
+/// timer from interrupting menu interaction.
+class PlayerControlsKeepVisibleScope extends InheritedWidget {
+  const PlayerControlsKeepVisibleScope({
+    required this.onOverlayChanged,
+    required super.child,
+    super.key,
+  });
+
+  final void Function(Object token, bool visible) onOverlayChanged;
+
+  static PlayerControlsKeepVisibleScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PlayerControlsKeepVisibleScope>();
+
+  @override
+  bool updateShouldNotify(PlayerControlsKeepVisibleScope oldWidget) => false;
+}
+
+/// Supplies an [FPopoverControl] that automatically holds the enclosing
+/// `PlayerControls` visible while the popover is open, and releases the hold
+/// on close or widget disposal.
+class PlayerPopoverHold extends StatefulWidget {
+  const PlayerPopoverHold({required this.builder, super.key});
+
+  final Widget Function(BuildContext context, FPopoverControl control) builder;
+
+  @override
+  State<PlayerPopoverHold> createState() => _PlayerPopoverHoldState();
+}
+
+class _PlayerPopoverHoldState extends State<PlayerPopoverHold> {
+  final Object _token = Object();
+  PlayerControlsKeepVisibleScope? _scope;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = PlayerControlsKeepVisibleScope.maybeOf(context);
+  }
+
+  @override
+  void dispose() {
+    _scope?.onOverlayChanged(_token, false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    FPopoverControl.managed(
+      onChange: (shown) => _scope?.onOverlayChanged(_token, shown),
+    ),
+  );
 }

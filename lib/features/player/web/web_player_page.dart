@@ -1228,8 +1228,10 @@ class _WebTrackMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final menuStyle = context.theme.popoverMenuStyle;
     final itemGroupStyle = menuStyle.itemGroupStyle;
-    return FPopover(
-      style: menuStyle,
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopover(
+        control: control,
+        style: menuStyle,
       popoverClipBehavior: Clip.antiAlias,
       constraints: FPortalConstraints(
         minWidth: menuStyle.minWidth,
@@ -1305,6 +1307,7 @@ class _WebTrackMenu extends StatelessWidget {
         icon: icon,
         onPress: enabled ? controller.toggle : null,
       ),
+    ),
     );
   }
 }
@@ -1340,8 +1343,10 @@ class _WebSuperResolutionMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final isWebGpu = backend == WebUpscalerBackend.webgpu;
-    return FPopoverMenu(
-      maxHeight: playerPopoverMenuMaxHeight(context, maxHeight: 320),
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopoverMenu(
+        control: control,
+        maxHeight: playerPopoverMenuMaxHeight(context, maxHeight: 320),
       menuAnchor: .topRight,
       childAnchor: .bottomRight,
       menuBuilder: (context, controller, _) => [
@@ -1400,6 +1405,7 @@ class _WebSuperResolutionMenu extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 

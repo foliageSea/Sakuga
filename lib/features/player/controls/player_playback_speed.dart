@@ -83,8 +83,10 @@ class PlayerSpeedMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final active = !_rateMatches(rate, 1.0);
-    return FPopoverMenu(
-      maxHeight: playerPopoverMenuMaxHeight(context),
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopoverMenu(
+        control: control,
+        maxHeight: playerPopoverMenuMaxHeight(context),
       menuAnchor: .bottomRight,
       childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
@@ -167,6 +169,7 @@ class PlayerSpeedMenu extends StatelessWidget {
           ),
         );
       },
+    ),
     );
   }
 }

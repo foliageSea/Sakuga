@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import '../../../core/settings/settings.dart';
 import '../../../shared/localization.dart';
 import 'player_button_style.dart';
+import 'player_style.dart';
 import 'player_track_format.dart';
 
 class PlayerAudioMenu extends StatelessWidget {
@@ -39,8 +40,10 @@ class PlayerAudioMenu extends StatelessWidget {
       for (var index = 0; index < choices.length; index++)
         formatAudioTrack(context.l10n, choices[index], index - 1),
     ];
-    return FPopoverMenu(
-      maxHeight: 420,
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopoverMenu(
+        control: control,
+        maxHeight: playerPopoverMenuMaxHeight(context),
       menuAnchor: .bottomRight,
       childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
@@ -84,6 +87,7 @@ class PlayerAudioMenu extends StatelessWidget {
           color: Color(0xFFFFFFFF),
         ),
       ),
+    ),
     );
   }
 }
