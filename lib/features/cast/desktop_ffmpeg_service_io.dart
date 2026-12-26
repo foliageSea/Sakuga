@@ -198,7 +198,6 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
           (preparedExternalSubPath == null ||
               preparedExternalSubPath.isEmpty) &&
           subtitle != null &&
-          subtitle.embedded == false &&
           subtitle.url.isNotEmpty) {
         preparedExternalSubPath = await _downloadExternalSubtitle(
           subtitleUrl: subtitle.url,
