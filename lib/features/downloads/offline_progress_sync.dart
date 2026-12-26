@@ -81,20 +81,20 @@ class OfflineProgressSyncNotifier extends Notifier<OfflineProgressSyncState>
     }
   }
 
-  Future<void> syncPending() async {
-    if (state.syncing) return;
+  Future<({int synced, int failed, bool offline})> syncPending() async {
+    if (state.syncing) return (synced: 0, failed: 0, offline: false);
     final PlaybackProgressRepository repo;
     final List<PendingProgressSyncEntry> pending;
     try {
       repo = ref.read(playbackProgressRepositoryProvider);
       pending = await repo.loadPendingSync();
     } catch (_) {
-      return;
+      return (synced: 0, failed: 0, offline: false);
     }
-    if (!ref.mounted) return;
+    if (!ref.mounted) return (synced: 0, failed: 0, offline: false);
     if (pending.isEmpty) {
       state = state.copyWith(pendingEntries: const [], lastFailedCount: 0);
-      return;
+      return (synced: 0, failed: 0, offline: false);
     }
 
     final network = await ref
@@ -102,18 +102,43 @@ class OfflineProgressSyncNotifier extends Notifier<OfflineProgressSyncState>
         .currentNetworkType();
     if (network == DownloadNetworkType.none) {
       state = state.copyWith(pendingEntries: pending);
-      return;
+      return (synced: 0, failed: 0, offline: true);
     }
 
     state = state.copyWith(pendingEntries: pending, syncing: true);
-    final servers = ref.read(serversProvider).value ?? const <ServerProfile>[];
+    final servers =
+        ref.read(serversProvider).value ??
+        await ref
+            .read(serversProvider.future)
+            .catchError((_) => const <ServerProfile>[]);
+    if (!ref.mounted) return (synced: 0, failed: 0, offline: false);
     final byId = {for (final s in servers) s.id: s};
+    var synced = 0;
     var failed = 0;
     var syncedAny = false;
 
     for (final entry in pending) {
-      final server = byId[entry.serverId];
-      if (server == null) continue;
+      var server = byId[entry.serverId];
+      if (server == null && entry.userId.isNotEmpty) {
+        final byUser = servers
+            .where((s) => s.userId == entry.userId)
+            .toList(growable: false);
+        if (byUser.length == 1) {
+          server = byUser.first;
+        }
+      }
+      if (server == null) {
+        // Server was deleted; clear the orphaned pending flag so the banner
+        // does not stay permanently stuck.
+        await repo.markSyncedIfMatches(
+          serverId: entry.serverId,
+          userId: entry.userId,
+          itemId: entry.itemId,
+          positionTicks: entry.positionTicks,
+        );
+        synced++;
+        continue;
+      }
       try {
         final client = ref.read(mediaServerClientProvider(server));
         // Protect newer remote progress from being overwritten by older offline
@@ -149,6 +174,7 @@ class OfflineProgressSyncNotifier extends Notifier<OfflineProgressSyncState>
           itemId: entry.itemId,
           positionTicks: entry.positionTicks,
         );
+        synced++;
         syncedAny = true;
       } catch (error, stack) {
         failed++;
@@ -161,7 +187,7 @@ class OfflineProgressSyncNotifier extends Notifier<OfflineProgressSyncState>
     }
 
     final remaining = await repo.loadPendingSync();
-    if (!ref.mounted) return;
+    if (!ref.mounted) return (synced: synced, failed: failed, offline: false);
     state = OfflineProgressSyncState(
       pendingEntries: remaining,
       syncing: false,
@@ -172,5 +198,6 @@ class OfflineProgressSyncNotifier extends Notifier<OfflineProgressSyncState>
       ref.invalidate(seriesEpisodesProvider);
       ref.invalidate(libraryItemsProvider);
     }
+    return (synced: synced, failed: failed, offline: false);
   }
 }
