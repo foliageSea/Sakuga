@@ -124,8 +124,10 @@ class PlayerChapterButton extends StatelessWidget {
     if (chapters.isEmpty) return const SizedBox.shrink();
     final l = context.l10n;
     final activeIndex = chapterIndexAt(chapters, position);
-    return FPopoverMenu(
-      maxHeight: playerPopoverMenuMaxHeight(context),
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopoverMenu(
+        control: control,
+        maxHeight: playerPopoverMenuMaxHeight(context),
       menuAnchor: .bottomRight,
       childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
@@ -169,6 +171,7 @@ class PlayerChapterButton extends StatelessWidget {
         icon: FLucideIcons.listOrdered,
         onPress: enabled ? controller.toggle : null,
       ),
+    ),
     );
   }
 }

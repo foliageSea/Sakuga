@@ -96,6 +96,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
   bool _hoveringBar = false;
   bool _overlayFocused = false;
   bool _interacting = false;
+  final Set<Object> _overlayHolds = <Object>{};
   final _scrubPosition = ValueNotifier<Duration?>(null);
   Duration? _pendingSeek;
   Timer? _seekTimeout;
@@ -173,6 +174,20 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
     }
   }
 
+  void _setOverlayHold(Object token, bool active) {
+    final changed = active
+        ? _overlayHolds.add(token)
+        : _overlayHolds.remove(token);
+    if (!changed) return;
+    if (active) {
+      _hideTimer?.cancel();
+      _hideTimer = null;
+      if (!_visible && mounted) setState(() => _visible = true);
+    } else if (mounted) {
+      _scheduleHide();
+    }
+  }
+
   void _scheduleHide() {
     _hideTimer?.cancel();
     _hideTimer = null;
@@ -181,6 +196,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
         _pinnedByTouch ||
         _hoveringBar ||
         _overlayFocused ||
+        _overlayHolds.isNotEmpty ||
         _interacting ||
         _scrubPosition.value != null ||
         _pendingSeek != null) {
@@ -431,10 +447,12 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                   child: AnimatedOpacity(
                     opacity: _visible ? 1 : 0,
                     duration: const Duration(milliseconds: 160),
-                    child: Stack(
-                      key: ValueKey('player-style-${controlStyle.name}'),
-                      clipBehavior: Clip.none,
-                      children: [
+                    child: PlayerControlsKeepVisibleScope(
+                      onOverlayChanged: _setOverlayHold,
+                      child: Stack(
+                        key: ValueKey('player-style-${controlStyle.name}'),
+                        clipBehavior: Clip.none,
+                        children: [
                         Positioned(
                           left: 0,
                           right: 0,
@@ -487,6 +505,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls> {
                           ),
                         ),
                       ],
+                    ),
                     ),
                   ),
                 ),
@@ -1357,8 +1376,10 @@ class _PlayerMoreMenu extends StatelessWidget {
     final hasActiveDisplayMode =
         onDisplayModeChanged != null &&
         displayMode != PlayerVideoDisplayMode.fit;
-    return FPopoverMenu(
-      maxHeight: playerPopoverMenuMaxHeight(context),
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopoverMenu(
+        control: control,
+        maxHeight: playerPopoverMenuMaxHeight(context),
       menuAnchor: .bottomRight,
       childAnchor: .topRight,
       menuBuilder: (context, controller, _) => [
@@ -1456,6 +1477,7 @@ class _PlayerMoreMenu extends StatelessWidget {
               : const Color(0xFFFFFFFF),
         ),
       ),
+    ),
     );
   }
 }

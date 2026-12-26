@@ -10,7 +10,6 @@ import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../cast/cast_controller.dart';
-import '../cast/desktop_ffmpeg_models.dart';
 import '../cast/desktop_ffmpeg_service_stub.dart'
     if (dart.library.io) '../cast/desktop_ffmpeg_service_io.dart'
     as desktop_ffmpeg;
@@ -39,7 +38,6 @@ class CastTranscodeSection extends ConsumerStatefulWidget {
 
 class _CastTranscodeSectionState extends ConsumerState<CastTranscodeSection> {
   late final TextEditingController _pathController;
-  DesktopFfmpegCapabilities? _caps;
   bool _checking = false;
 
   @override
@@ -72,16 +70,13 @@ class _CastTranscodeSectionState extends ConsumerState<CastTranscodeSection> {
     final nativeLibDir = await ref
         .read(castPlatformBridgeProvider)
         .getNativeLibraryDir();
-    final caps = await desktop_ffmpeg.detectDesktopFfmpeg(
+    await desktop_ffmpeg.detectDesktopFfmpeg(
       customFfmpegPath: _pathController.text.trim(),
       androidNativeLibDir: nativeLibDir,
       forceRefresh: forceRefresh,
     );
     if (!mounted) return;
-    setState(() {
-      _caps = caps;
-      _checking = false;
-    });
+    setState(() => _checking = false);
   }
 
   Future<void> _savePath(String rawPath) async {
@@ -102,19 +97,6 @@ class _CastTranscodeSectionState extends ConsumerState<CastTranscodeSection> {
     final l = context.l10n;
     final theme = context.theme;
     final allowCustomPath = desktop_ffmpeg.isDesktopFfmpegSupported;
-    final statusText = _checking
-        ? l.castFfmpegStatusChecking
-        : _caps != null
-        ? l.castFfmpegStatusReady(
-            _caps!.version ?? 'ffmpeg',
-            _caps!.preferredVideoEncoder,
-          )
-        : l.castFfmpegStatusMissing;
-    final statusColor = _checking
-        ? theme.colors.mutedForeground
-        : _caps != null
-        ? const Color(0xFF16A34A)
-        : theme.colors.mutedForeground;
 
     return Surface(
       padding: widget.padding,
@@ -147,15 +129,6 @@ class _CastTranscodeSectionState extends ConsumerState<CastTranscodeSection> {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            statusText,
-            key: const ValueKey('settings-cast-ffmpeg-status'),
-            style: theme.typography.body.xs.copyWith(
-              color: statusColor,
-              fontWeight: FontWeight.w500,
-            ),
           ),
           if (allowCustomPath) ...[
             const SizedBox(height: 12),

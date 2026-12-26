@@ -469,4 +469,92 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  testWidgets(
+    'open popover menu pauses control auto-hide and resumes after closing',
+    (tester) async {
+      final controller = _FakeController();
+      final itemId = ValueNotifier<String?>('item-1');
+      final switching = ValueNotifier(false);
+      addTearDown(controller.dispose);
+      addTearDown(itemId.dispose);
+      addTearDown(switching.dispose);
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(MemorySettings()),
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final theme = createAppTheme(
+        const AppSettings(),
+        brightness: Brightness.dark,
+        touch: true,
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              ...FLocalizations.localizationsDelegates,
+            ],
+            builder: (context, child) => FTheme(
+              data: theme,
+              child: FToaster(child: child!),
+            ),
+            home: PlayerControls(
+              controller: controller,
+              onToggleFullscreen: () async {},
+              onExitFullscreen: () async {},
+              fullscreen: false,
+              header: const Text('Title'),
+              itemId: itemId,
+              switching: switching,
+              onSelectEpisode: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Open the speed popover menu.
+      await tester.tap(find.byKey(const ValueKey('player-speed-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('player-speed-2.0')), findsOneWidget);
+
+      // Wait well past the 3-second auto-hide timeout: controls stay visible.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        tester
+            .widget<AnimatedOpacity>(find.byType(AnimatedOpacity).first)
+            .opacity,
+        1.0,
+      );
+      expect(find.byKey(const ValueKey('player-speed-2.0')), findsOneWidget);
+
+      // Selecting an option closes the popover and resumes auto-hide.
+      await tester.tap(find.byKey(const ValueKey('player-speed-2.0')));
+      await tester.pumpAndSettle();
+      expect(controller.rate, 2.0);
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        tester
+            .widget<AnimatedOpacity>(find.byType(AnimatedOpacity).first)
+            .opacity,
+        0.0,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 5));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 }

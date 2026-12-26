@@ -51,4 +51,31 @@ void main() {
       }
     },
   );
+
+  test('touch theme keeps compact button sizing without touch inflation', () {
+    final touchTheme = createAppTheme(
+      const AppSettings(),
+      brightness: Brightness.dark,
+      touch: true,
+    );
+    final desktopTheme = createAppTheme(
+      const AppSettings(),
+      brightness: Brightness.dark,
+      touch: false,
+    );
+    expect(
+      touchTheme.buttonStyles.primary.md.contentStyle.constraints.minHeight,
+      desktopTheme.buttonStyles.primary.md.contentStyle.constraints.minHeight,
+    );
+    expect(
+      touchTheme.buttonStyles.primary.sm.iconContentStyle.constraints.minHeight,
+      desktopTheme
+          .buttonStyles
+          .primary
+          .sm
+          .iconContentStyle
+          .constraints
+          .minHeight,
+    );
+  });
 }

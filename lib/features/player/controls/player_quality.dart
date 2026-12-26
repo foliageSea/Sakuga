@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 
 import '../../../shared/localization.dart';
 import 'player_button_style.dart';
+import 'player_style.dart';
 
 /// A resolution and bitrate cap requested from the server.
 class PlaybackQuality {
@@ -64,8 +65,10 @@ class PlayerQualityMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final choices = <PlaybackQuality?>[null, ...playbackQualityPresets];
-    return FPopoverMenu(
-      maxHeight: 420,
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopoverMenu(
+        control: control,
+        maxHeight: playerPopoverMenuMaxHeight(context),
       menuAnchor: .topRight,
       childAnchor: .bottomRight,
       menuBuilder: (context, controller, _) => [
@@ -100,6 +103,7 @@ class PlayerQualityMenu extends StatelessWidget {
           color: Color(0xFFFFFFFF),
         ),
       ),
+    ),
     );
   }
 }

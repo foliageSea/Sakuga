@@ -53,11 +53,19 @@ FThemeData createAppTheme(
         ),
       );
   // Rebuild component styles from tokens so buttons, fields and overlays update together.
+  // Keep buttons at compact (non-touch) sizing on mobile so action bars and
+  // player controls stay crisp instead of inflating to 44-48dp.
   return FThemeData(
     colors: colors,
     typography: typography,
     style: style,
     touch: touch,
+    buttonStyles: FButtonStyles.inherit(
+      colors: colors,
+      typography: typography,
+      style: style,
+      touch: false,
+    ),
   );
 }
 

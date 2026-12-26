@@ -1556,8 +1556,10 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => FPopoverMenu(
-    maxHeight: playerPopoverMenuMaxHeight(context),
+  Widget build(BuildContext context) => PlayerPopoverHold(
+    builder: (context, control) => FPopoverMenu(
+      control: control,
+      maxHeight: playerPopoverMenuMaxHeight(context),
     menuAnchor: .topRight,
     childAnchor: .bottomRight,
     menuBuilder: (context, controller, _) => [
@@ -1613,6 +1615,7 @@ class PlayerSuperResolutionMenu extends StatelessWidget {
         ],
       ),
     ),
+  ),
   );
 
   String _label(BuildContext context, SuperResolutionMode mode) =>
@@ -1692,50 +1695,87 @@ class _SubtitleMenu extends StatelessWidget {
       for (var index = 0; index < choices.length; index++)
         formatSubtitleTrack(context.l10n, choices[index], index - 1),
     ];
-    return FPopoverMenu(
-      maxHeight: 420,
-      menuAnchor: .bottomRight,
+    final menuStyle = context.theme.popoverMenuStyle;
+    final itemGroupStyle = menuStyle.itemGroupStyle;
+    return PlayerPopoverHold(
+      builder: (context, control) => FPopover(
+        control: control,
+        style: menuStyle,
+      popoverClipBehavior: Clip.antiAlias,
+      constraints: FPortalConstraints(
+        minWidth: menuStyle.minWidth,
+        maxWidth: menuStyle.maxWidth,
+      ),
+      popoverAnchor: .bottomRight,
       childAnchor: .topRight,
-      menuBuilder: (context, controller, _) => [
-        FItemGroup(
-          children: [
-            for (var index = 0; index < choices.length; index++)
-              FItem(
-                key: ValueKey('subtitle-${choices[index].id}'),
-                title: Text(
-                  labels[index].title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: labels[index].details == null
-                    ? null
-                    : Text(labels[index].details!),
-                selected: selected == choices[index],
-                suffix: selected == choices[index]
-                    ? const Icon(FLucideIcons.check, size: 16)
-                    : null,
-                onPress: () {
-                  controller.hide();
-                  unawaited(onChanged(choices[index]));
-                },
+      popoverBuilder: (context, controller) {
+        final trackItems = [
+          for (var index = 0; index < choices.length; index++)
+            FItem(
+              key: ValueKey('subtitle-${choices[index].id}'),
+              title: Text(
+                labels[index].title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
-          ],
-        ),
-        if (showStyle)
-          FItemGroup(
+              subtitle: labels[index].details == null
+                  ? null
+                  : Text(labels[index].details!),
+              selected: selected == choices[index],
+              suffix: selected == choices[index]
+                  ? const Icon(FLucideIcons.check, size: 16)
+                  : null,
+              onPress: () {
+                controller.hide();
+                unawaited(onChanged(choices[index]));
+              },
+            ),
+        ];
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: playerPopoverMenuMaxHeight(context),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FItem(
-                key: const ValueKey('subtitle-style'),
-                title: Text(context.l10n.subtitleStyle),
-                prefix: const Icon(FLucideIcons.slidersHorizontal, size: 16),
-                onPress: () {
-                  controller.hide();
-                  unawaited(showSubtitleStyleDialog(context));
-                },
+              Flexible(
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: FItemGroup(
+                    style: itemGroupStyle,
+                    divider: FItemDivider.full,
+                    children: trackItems,
+                  ),
+                ),
               ),
+              if (showStyle) ...[
+                Container(
+                  height: 1,
+                  color: context.theme.colors.border,
+                ),
+                FItemGroup(
+                  style: itemGroupStyle,
+                  children: [
+                    FItem(
+                      key: const ValueKey('subtitle-style'),
+                      title: Text(context.l10n.subtitleStyle),
+                      prefix: const Icon(
+                        FLucideIcons.slidersHorizontal,
+                        size: 16,
+                      ),
+                      onPress: () {
+                        controller.hide();
+                        unawaited(showSubtitleStyleDialog(context));
+                      },
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
-      ],
+        );
+      },
       builder: (context, controller, _) => FButton.icon(
         key: const ValueKey('subtitle-menu'),
         variant: .ghost,
@@ -1751,6 +1791,7 @@ class _SubtitleMenu extends StatelessWidget {
           color: const Color(0xFFFFFFFF),
         ),
       ),
+    ),
     );
   }
 }
