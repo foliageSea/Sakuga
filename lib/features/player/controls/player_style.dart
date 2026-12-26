@@ -258,9 +258,9 @@ class PlayerHeaderBar extends ConsumerWidget {
                     webFallbackColor: webColor,
                     padding: EdgeInsetsDirectional.fromSTEB(
                       4,
-                      3,
+                      4,
                       title == null ? 4 : 14,
-                      3,
+                      4,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -293,10 +293,7 @@ class PlayerHeaderBar extends ConsumerWidget {
                   blurSigma: blurSigma,
                   color: color,
                   webFallbackColor: webColor,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 3,
-                  ),
+                  padding: const EdgeInsets.all(4),
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
