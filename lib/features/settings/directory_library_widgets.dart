@@ -94,15 +94,8 @@ class DirectoryLibrariesSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        if (libraries.isEmpty)
-          Text(
-            l.directoryLibrariesHelp,
-            style: theme.typography.body.sm.copyWith(
-              color: colors.mutedForeground,
-            ),
-          )
-        else
+        if (libraries.isNotEmpty) ...[
+          const SizedBox(height: 8),
           DecoratedBox(
             decoration: BoxDecoration(
               border: Border.all(color: colors.border),
@@ -146,6 +139,7 @@ class DirectoryLibrariesSection extends StatelessWidget {
               ),
             ),
           ),
+        ],
       ],
     );
   }

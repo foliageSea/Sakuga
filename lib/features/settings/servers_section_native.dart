@@ -1042,17 +1042,6 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     control: .managed(controller: _password),
                     label: Text(l.serverPassword),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _isWebDav
-                        ? l.webdavAccountHelp
-                        : _isOpenList
-                        ? l.openlistAccountHelp
-                        : _isUgreen
-                        ? l.ugreenAccountHelp
-                        : l.serverPasswordHelp,
-                    style: context.theme.typography.body.sm,
-                  ),
                 ] else ...[
                   FTextField.password(
                     style: serverSecretFieldStyle,
@@ -1062,13 +1051,6 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     control: .managed(controller: _apiKey),
                     label: Text(_isOpenList ? l.openlistToken : l.apiKey),
                   ),
-                  if (_isOpenList) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      l.openlistTokenHelp,
-                      style: context.theme.typography.body.sm,
-                    ),
-                  ],
                 ],
                 if (_isDirectoryServer) ...[
                   const SizedBox(height: 12),
@@ -1228,11 +1210,6 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                     enabled: !_saving,
                     control: .managed(controller: _fingerprint),
                     label: Text(l.ugreenFingerprint),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l.ugreenFingerprintHelp,
-                    style: context.theme.typography.body.sm,
                   ),
                   const SizedBox(height: 8),
                   Align(

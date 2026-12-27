@@ -924,16 +924,6 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     control: .managed(controller: _password),
                     label: Text(l.serverPassword),
                   ),
-                  if (_type == MediaServerType.webdav)
-                    Text(
-                      l.webdavAccountHelp,
-                      style: context.theme.typography.body.sm,
-                    )
-                  else if (_type == MediaServerType.openlist)
-                    Text(
-                      l.openlistAccountHelp,
-                      style: context.theme.typography.body.sm,
-                    ),
                   if (widget.existing != null)
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -984,12 +974,7 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                           : l.apiKey,
                     ),
                   ),
-                  if (_type == MediaServerType.openlist)
-                    Text(
-                      l.openlistTokenHelp,
-                      style: context.theme.typography.body.sm,
-                    )
-                  else if (_users.isNotEmpty)
+                  if (_type != MediaServerType.openlist && _users.isNotEmpty)
                     FSelect<String>.rich(
                       key: const ValueKey('gateway-media-user'),
                       label: Text(l.webSelectMediaUser),
@@ -1010,11 +995,6 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                         for (final user in _users)
                           FSelectItem(title: Text(user.name), value: user.id),
                       ],
-                    )
-                  else
-                    Text(
-                      l.webTestForUsers,
-                      style: context.theme.typography.body.sm,
                     ),
                 ],
                 if (_type.supportsDirectoryMetadata) ...[
@@ -1141,10 +1121,6 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                     enabled: !_busy,
                     control: .managed(controller: _fingerprint),
                     label: Text(l.ugreenFingerprint),
-                  ),
-                  Text(
-                    l.ugreenFingerprintHelp,
-                    style: context.theme.typography.body.sm,
                   ),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
