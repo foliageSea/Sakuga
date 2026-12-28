@@ -216,27 +216,24 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
                       child: Text(l.addServer),
                     ),
                   )
-                : Column(
-                    children: [
-                      for (final server in items) ...[
-                        ServerTile(
-                          key: ValueKey(server.id),
-                          server: server,
-                          active: server.id == items.first.id,
-                          switching: server.id == _switchingServerId,
-                          onSwitch: _busy
-                              ? null
-                              : () => _switchServer(server),
-                          onEdit: _busy
-                              ? null
-                              : () => _showEditor(context, ref, server: server),
-                          onDelete: _busy
-                              ? null
-                              : () => _confirmDelete(context, ref, server),
-                        ),
-                        if (server != items.last) const SizedBox(height: 8),
-                      ],
-                    ],
+                : ServerTileList(
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final server = items[index];
+                      return ServerTile(
+                        key: ValueKey(server.id),
+                        server: server,
+                        active: server.id == items.first.id,
+                        switching: server.id == _switchingServerId,
+                        onSwitch: _busy ? null : () => _switchServer(server),
+                        onEdit: _busy
+                            ? null
+                            : () => _showEditor(context, ref, server: server),
+                        onDelete: _busy
+                            ? null
+                            : () => _confirmDelete(context, ref, server),
+                      );
+                    },
                   ),
             loading: () => const LoadingNotice(),
             error: (error, _) => ErrorNotice(
