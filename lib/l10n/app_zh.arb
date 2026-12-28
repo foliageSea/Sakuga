@@ -519,7 +519,7 @@
   "openlistToken": "静态令牌（Token）",
   "openlistTokenHelp": "可在 OpenList / AList 后台「设置 → 其他 → 令牌」获取永久令牌，无需频繁重新登录。",
   "metadataSettingsTitle": "在线元数据刮削（WebDAV / OpenList）",
-  "metadataScrapingEnable": "启用自动匹配元数据",
+  "metadataScrapingEnable": "启用元数据刮削",
   "metadataScrapingEnableHelp": "默认关闭。开启后将清洗后的 WebDAV 文件夹/文件名发送至 Bangumi 或 TMDB 补充海报与简介（本地 NFO 与封面优先）。",
   "metadataSourceMode": "刮削源",
   "metadataSourceAuto": "自动",

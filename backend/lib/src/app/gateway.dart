@@ -631,9 +631,6 @@ class Gateway {
             ? <String, ProgressEntry>{}
             : await _progress.entries(server);
         fence();
-        if (server.profile.isWebDavMetadataEnabled) {
-          _metadata.enqueueWebDavItems(server.profile, page.items);
-        }
         return _restResponse(
           200,
           GatewayCodec.encodePage(
@@ -654,13 +651,6 @@ class Gateway {
         final item = await client.item(user, id);
         final pending = await _progress.entry(server, id);
         fence();
-        if (server.profile.isWebDavMetadataEnabled) {
-          _metadata.enqueueWebDavItems(
-            server.profile,
-            [item],
-            fetchEpisodes: item.type == MediaType.series,
-          );
-        }
         return _restResponse(
           200,
           encode(pending?.apply(item) ?? item, banner: true),

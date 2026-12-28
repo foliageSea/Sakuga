@@ -1547,7 +1547,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get metadataSettingsTitle => '在线元数据刮削（WebDAV / OpenList）';
 
   @override
-  String get metadataScrapingEnable => '启用自动匹配元数据';
+  String get metadataScrapingEnable => '启用元数据刮削';
 
   @override
   String get metadataScrapingEnableHelp =>

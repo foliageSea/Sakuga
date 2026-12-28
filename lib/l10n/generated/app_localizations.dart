@@ -3035,7 +3035,7 @@ abstract class AppLocalizations {
   /// No description provided for @metadataScrapingEnable.
   ///
   /// In en, this message translates to:
-  /// **'Auto-match online metadata'**
+  /// **'Enable metadata scraping'**
   String get metadataScrapingEnable;
 
   /// No description provided for @metadataScrapingEnableHelp.

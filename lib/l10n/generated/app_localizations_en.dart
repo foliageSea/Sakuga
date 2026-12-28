@@ -1611,7 +1611,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataSettingsTitle => 'Online Metadata (WebDAV / OpenList)';
 
   @override
-  String get metadataScrapingEnable => 'Auto-match online metadata';
+  String get metadataScrapingEnable => 'Enable metadata scraping';
 
   @override
   String get metadataScrapingEnableHelp =>

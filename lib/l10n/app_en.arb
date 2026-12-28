@@ -537,7 +537,7 @@
   "openlistToken": "Static Token",
   "openlistTokenHelp": "Copy the permanent token from OpenList / AList Settings → Other → Token to avoid token expiration.",
   "metadataSettingsTitle": "Online Metadata (WebDAV / OpenList)",
-  "metadataScrapingEnable": "Auto-match online metadata",
+  "metadataScrapingEnable": "Enable metadata scraping",
   "metadataScrapingEnableHelp": "Off by default. Sends cleaned WebDAV folder/file names to Bangumi or TMDB to fetch posters and synopses. Local NFO and artwork always take priority.",
   "metadataSourceMode": "Source",
   "metadataSourceAuto": "Auto",

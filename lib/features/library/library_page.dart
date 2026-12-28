@@ -386,7 +386,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         scrapeProgress.running &&
         scrapeProgress.serverId == server.id;
     final scrapeAction =
-        server.type.supportsDirectoryMetadata && data.hasValue
+        server.isWebDavMetadataEnabled && data.hasValue
         ? FTooltip(
             tipBuilder: (_, _) => Text(l.libraryScrapeMetadata),
             child: scrapingThisServer
