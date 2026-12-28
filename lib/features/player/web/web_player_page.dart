@@ -171,7 +171,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
       _emitSuperResolutionEffect(
         previousMode: previousMode,
         nextMode: mode,
-        backend: resolvedBackend,
       );
     } catch (_) {
       if (mounted && !_exiting) _notify(context.l10n.superResolutionError);
@@ -183,7 +182,6 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   void _emitSuperResolutionEffect({
     required WebSuperResolutionMode previousMode,
     required WebSuperResolutionMode nextMode,
-    required WebUpscalerBackend backend,
   }) {
     final l = context.l10n;
     final kind = nextMode == WebSuperResolutionMode.off
@@ -198,11 +196,7 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     };
     final subtitle = kind == SuperResolutionTransitionKind.disabled
         ? l.superResolutionOriginalQuality
-        : _WebSuperResolutionMenu._label(
-            context,
-            nextMode,
-            isWebGpu: backend == WebUpscalerBackend.webgpu,
-          );
+        : _WebSuperResolutionMenu._label(context, nextMode);
     _superResolutionEffect.value = SuperResolutionTransitionEvent(
       id: ++_superResolutionEffectId,
       kind: kind,
@@ -893,10 +887,9 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
                   : const Color(0xFFFFFFFF),
             ),
           ),
-        if (_upscalerBackend != WebUpscalerBackend.none)
+        if (_upscalerBackend == WebUpscalerBackend.webgpu)
           _WebSuperResolutionMenu(
             mode: _superResolutionMode,
-            backend: _upscalerBackend,
             enabled: enabled && !_switchingSuperResolution,
             onChanged: _setSuperResolution,
           ),
@@ -964,22 +957,14 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
     final backend = _upscalerBackend;
     String? shaderSummary;
     var shaderChain = const <String>[];
-    if (mode != WebSuperResolutionMode.off) {
-      if (backend == WebUpscalerBackend.webgpu) {
-        shaderSummary = mode == WebSuperResolutionMode.efficiency
-            ? context.l10n.superResolutionEfficiency
-            : context.l10n.superResolutionQuality;
-        shaderChain = mode == WebSuperResolutionMode.efficiency
-            ? const ['WebGPU · Anime4K Mode A']
-            : const ['WebGPU · Anime4K Mode A+A'];
-      } else if (backend == WebUpscalerBackend.webgl2) {
-        shaderSummary = mode == WebSuperResolutionMode.efficiency
-            ? context.l10n.superResolutionWebGlEfficiency
-            : context.l10n.superResolutionWebGlQuality;
-        shaderChain = mode == WebSuperResolutionMode.efficiency
-            ? const ['WebGL2 · Adaptive Sharpen']
-            : const ['WebGL2 · Edge Boost'];
-      }
+    if (mode != WebSuperResolutionMode.off &&
+        backend == WebUpscalerBackend.webgpu) {
+      shaderSummary = mode == WebSuperResolutionMode.efficiency
+          ? context.l10n.superResolutionEfficiency
+          : context.l10n.superResolutionQuality;
+      shaderChain = mode == WebSuperResolutionMode.efficiency
+          ? const ['WebGPU · Anime4K Mode A']
+          : const ['WebGPU · Anime4K Mode A+A'];
     }
     return PlayerStatsSnapshot(
       playMethod: active?.source.playMethod,
@@ -1374,20 +1359,17 @@ class _WebTrackChoice {
 class _WebSuperResolutionMenu extends StatelessWidget {
   const _WebSuperResolutionMenu({
     required this.mode,
-    required this.backend,
     required this.enabled,
     required this.onChanged,
   });
 
   final WebSuperResolutionMode mode;
-  final WebUpscalerBackend backend;
   final bool enabled;
   final Future<void> Function(WebSuperResolutionMode mode) onChanged;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final isWebGpu = backend == WebUpscalerBackend.webgpu;
     return PlayerPopoverHold(
       builder: (context, control) => FPopoverMenu(
         control: control,
@@ -1400,12 +1382,8 @@ class _WebSuperResolutionMenu extends StatelessWidget {
             for (final value in WebSuperResolutionMode.values)
               FItem(
                 key: ValueKey('web-super-resolution-${value.name}'),
-                title: Text(_label(context, value, isWebGpu: isWebGpu)),
-                subtitle: switch (_subtitle(
-                  context,
-                  value,
-                  isWebGpu: isWebGpu,
-                )) {
+                title: Text(_label(context, value)),
+                subtitle: switch (_subtitle(context, value)) {
                   final text? => Text(text),
                   null => null,
                 },
@@ -1441,7 +1419,7 @@ class _WebSuperResolutionMenu extends StatelessWidget {
             if (mode != WebSuperResolutionMode.off) ...[
               const SizedBox(width: 6),
               Text(
-                _activeLabel(context, mode, isWebGpu: isWebGpu),
+                _activeLabel(context, mode),
                 style: context.theme.typography.body.xs.copyWith(
                   color: const Color(0xFFFFFFFF),
                 ),
@@ -1456,50 +1434,32 @@ class _WebSuperResolutionMenu extends StatelessWidget {
 
   static String _label(
     BuildContext context,
-    WebSuperResolutionMode mode, {
-    required bool isWebGpu,
-  }) => switch (mode) {
+    WebSuperResolutionMode mode,
+  ) => switch (mode) {
     WebSuperResolutionMode.off => context.l10n.superResolutionOff,
-    WebSuperResolutionMode.efficiency =>
-      isWebGpu
-          ? context.l10n.superResolutionEfficiency
-          : context.l10n.superResolutionWebGlEfficiency,
-    WebSuperResolutionMode.quality =>
-      isWebGpu
-          ? context.l10n.superResolutionQuality
-          : context.l10n.superResolutionWebGlQuality,
+    WebSuperResolutionMode.efficiency => context.l10n.superResolutionEfficiency,
+    WebSuperResolutionMode.quality => context.l10n.superResolutionQuality,
   };
 
   static String? _subtitle(
     BuildContext context,
-    WebSuperResolutionMode mode, {
-    required bool isWebGpu,
-  }) => switch (mode) {
+    WebSuperResolutionMode mode,
+  ) => switch (mode) {
     WebSuperResolutionMode.off => null,
     WebSuperResolutionMode.efficiency =>
-      isWebGpu
-          ? context.l10n.superResolutionWebGpuEfficiencySubtitle
-          : context.l10n.superResolutionWebGlEfficiencySubtitle,
+      context.l10n.superResolutionWebGpuEfficiencySubtitle,
     WebSuperResolutionMode.quality =>
-      isWebGpu
-          ? context.l10n.superResolutionWebGpuQualitySubtitle
-          : context.l10n.superResolutionWebGlQualitySubtitle,
+      context.l10n.superResolutionWebGpuQualitySubtitle,
   };
 
   static String _activeLabel(
     BuildContext context,
-    WebSuperResolutionMode mode, {
-    required bool isWebGpu,
-  }) => switch (mode) {
+    WebSuperResolutionMode mode,
+  ) => switch (mode) {
     WebSuperResolutionMode.off => '',
     WebSuperResolutionMode.efficiency =>
-      isWebGpu
-          ? context.l10n.superResolutionEfficiencyActive
-          : context.l10n.superResolutionWebGlEfficiencyActive,
-    WebSuperResolutionMode.quality =>
-      isWebGpu
-          ? context.l10n.superResolutionQualityActive
-          : context.l10n.superResolutionWebGlQualityActive,
+      context.l10n.superResolutionEfficiencyActive,
+    WebSuperResolutionMode.quality => context.l10n.superResolutionQualityActive,
   };
 }
 
