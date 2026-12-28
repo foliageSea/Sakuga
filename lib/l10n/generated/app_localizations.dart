@@ -1358,42 +1358,6 @@ abstract class AppLocalizations {
   /// **'WebGPU · Anime4K high quality'**
   String get superResolutionWebGpuQualitySubtitle;
 
-  /// No description provided for @superResolutionWebGlEfficiency.
-  ///
-  /// In en, this message translates to:
-  /// **'WebGL2 · Efficiency'**
-  String get superResolutionWebGlEfficiency;
-
-  /// No description provided for @superResolutionWebGlQuality.
-  ///
-  /// In en, this message translates to:
-  /// **'WebGL2 · Quality'**
-  String get superResolutionWebGlQuality;
-
-  /// No description provided for @superResolutionWebGlEfficiencySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Adaptive sharpen · Works on HTTP'**
-  String get superResolutionWebGlEfficiencySubtitle;
-
-  /// No description provided for @superResolutionWebGlQualitySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Edge boost · Use HTTPS for WebGPU'**
-  String get superResolutionWebGlQualitySubtitle;
-
-  /// No description provided for @superResolutionWebGlEfficiencyActive.
-  ///
-  /// In en, this message translates to:
-  /// **'WebGL2 · Eff'**
-  String get superResolutionWebGlEfficiencyActive;
-
-  /// No description provided for @superResolutionWebGlQualityActive.
-  ///
-  /// In en, this message translates to:
-  /// **'WebGL2 · HQ'**
-  String get superResolutionWebGlQualityActive;
-
   /// No description provided for @superResolutionEnabled.
   ///
   /// In en, this message translates to:
@@ -3931,6 +3895,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No scrapable items found in this library.'**
   String get libraryScrapeSummaryEmpty;
+
+  /// No description provided for @serverTypeLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Mount'**
+  String get serverTypeLocal;
+
+  /// No description provided for @serverLocalPathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Local directory path'**
+  String get serverLocalPathLabel;
+
+  /// No description provided for @serverLocalPathHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. D:\\Anime or /media'**
+  String get serverLocalPathHint;
+
+  /// No description provided for @serverLocalBrowseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get serverLocalBrowseFolder;
+
+  /// No description provided for @serverLocalGatewayBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway'**
+  String get serverLocalGatewayBadge;
+
+  /// No description provided for @serverLocalGatewayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only read-only directories inside the gateway SAKUGA_MEDIA_ROOTS allowlist can be mounted.'**
+  String get serverLocalGatewayHint;
+
+  /// No description provided for @serverLocalGatewayDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Local mount is disabled on this gateway. Set SAKUGA_MEDIA_ROOTS (e.g. /media) in Docker and mount your media directory read-only.'**
+  String get serverLocalGatewayDisabled;
+
+  /// No description provided for @serverLocalGatewayRootsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed mount roots'**
+  String get serverLocalGatewayRootsLabel;
+
+  /// No description provided for @serverLocalGatewayReadOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This library is hosted on your connected Sakuga Gateway. Manage its path and folders from the gateway Web UI.'**
+  String get serverLocalGatewayReadOnlyHint;
+
+  /// No description provided for @serverLocalNativeOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Device-local mounts only work on this computer and are not synced across devices. Add them on your Docker gateway to share across devices.'**
+  String get serverLocalNativeOnlyHint;
 }
 
 class _AppLocalizationsDelegate

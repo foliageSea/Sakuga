@@ -4,9 +4,19 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 
+import '../../data/media_server/server_profile.dart';
+
 /// Whether the current platform supports offline downloads (all native
 /// platforms: Android, iOS, macOS, Windows, Linux; disabled on Web).
 bool get isOfflineDownloadsSupported => !kIsWeb;
+
+/// Whether offline download actions should be shown for [server].
+/// Device-local mounts are already on local storage, whereas gateway-hosted
+/// local mounts stream over HTTP and support full offline caching.
+bool supportsOfflineDownloadFor(ServerProfile? server) =>
+    isOfflineDownloadsSupported &&
+    server != null &&
+    !server.isDeviceLocalMount;
 
 /// Whether the current platform is Android (uses ForegroundService + StatFs).
 bool get isAndroidDownloadPlatform =>

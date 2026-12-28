@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
+import 'package:sakuga_media/data/local/local_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
@@ -17,6 +18,7 @@ import 'package:shelf/shelf.dart';
 import '../core/http/api_error.dart';
 import '../core/logging.dart' show backendApiLoggerName;
 import '../core/security/security.dart';
+import '../features/cast/cast_service.dart';
 import '../features/media/resources.dart';
 import '../features/metadata/metadata_service.dart';
 import '../features/playback/playback.dart';
@@ -37,6 +39,7 @@ class Gateway {
     this._playback,
     this._metadata,
     this._sync,
+    this._cast,
     this._instanceId,
     this._displayName,
   );
@@ -63,8 +66,10 @@ class Gateway {
     required SiteAuth auth,
     required EncryptedStore store,
     required OutboundPolicy policy,
+    List<String> localMediaRoots = const [],
     String? metadataDatabasePath,
     MetadataService? metadataService,
+    GatewayCastService? castService,
     String? displayName,
     Duration playbackTtl = const Duration(minutes: 30),
     Duration sweepInterval = const Duration(minutes: 1),
@@ -75,6 +80,9 @@ class Gateway {
     }
     final instanceId = await _loadOrCreateInstanceId(store);
     final sanitizedName = sanitizeGatewayDisplayName(displayName);
+    final localPolicy = LocalMediaAccessPolicy(
+      allowedRoots: List.unmodifiable(localMediaRoots),
+    );
     final metadata =
         metadataService ??
         await MetadataService.open(
@@ -83,12 +91,14 @@ class Gateway {
         );
     final resources = ResourceService(
       policy: policy,
+      localPolicy: localPolicy,
       metadataImagePolicy: metadata.imagePolicyFor,
     );
     final directory = await ServerDirectory.open(
       store,
       policy,
       resources,
+      localMediaPolicy: localPolicy,
       metadataStore: metadata.store,
       metadataLanguage: () => metadata.config.language,
     );
@@ -98,6 +108,7 @@ class Gateway {
       directory: directory,
       progress: progress,
       metadata: metadata,
+      gatewayInstanceId: instanceId,
       clock: clock,
     );
     progress.onSaved = sync.recordProgressSaved;
@@ -105,11 +116,20 @@ class Gateway {
       directory: directory,
       progress: progress,
       resources: resources,
-      ownerIsActive: auth.isSessionActive,
+      ownerIsActive: (owner) => owner.startsWith('sync:')
+          ? sync.isTokenIdActive(owner.substring(5))
+          : auth.isSessionActive(owner),
       leaseTtl: playbackTtl,
       sweepInterval: sweepInterval,
       now: clock ?? DateTime.now,
     );
+    final cast =
+        castService ??
+        GatewayCastService(
+          directory: directory,
+          progress: progress,
+          resources: resources,
+        );
     return Gateway._(
       auth,
       directory,
@@ -118,6 +138,7 @@ class Gateway {
       playback,
       metadata,
       sync,
+      cast,
       instanceId,
       sanitizedName,
     );
@@ -130,6 +151,7 @@ class Gateway {
   final PlaybackManager _playback;
   final MetadataService _metadata;
   final SyncService _sync;
+  final GatewayCastService _cast;
   final String _instanceId;
   final String? _displayName;
   final _requests = <Future<void>>{};
@@ -159,10 +181,8 @@ class Gateway {
       final rawPath = request.uri.path;
       if (rawPath.startsWith('/media/')) {
         if (_closed) throw const ApiError(503, 'server');
-        final owner = _auth.sessionId(request);
-        if (owner == null) throw ApiError.siteAuth;
-        _auth.validateOrigin(request);
-        if (await _resources.handle(request, owner: owner)) return;
+        final authResult = await _authenticateRequest(request);
+        if (await _resources.handle(request, owner: authResult.owner)) return;
         throw ApiError.notFound;
       }
       List<String>? segments;
@@ -240,15 +260,29 @@ class Gateway {
     if (path.isNotEmpty && path.first == 'sync') {
       return _handleSync(path, method, request, shelfRequest);
     }
-    final owner = _auth.sessionId(request);
-    if (owner == null) throw ApiError.siteAuth;
-    _auth.validateOrigin(request);
+    final allowBearer =
+        (path.length >= 3 && path[0] == 'servers') ||
+        (path.length >= 2 && path[0] == 'playback');
+    final authResult = allowBearer
+        ? await _authenticateRequest(request)
+        : _authenticateWebOnly(request);
+    final owner = authResult.owner;
+    final isBearer = authResult.isBearer;
     void checkOwner() {
-      if (!_auth.isSessionActive(owner)) throw ApiError.siteAuth;
+      if (isBearer) {
+        if (!_sync.isTokenIdActive(owner.substring(5))) throw ApiError.siteAuth;
+      } else {
+        if (!_auth.isSessionActive(owner)) throw ApiError.siteAuth;
+      }
     }
 
     final query = _Query(request.uri.queryParametersAll);
     switch (path) {
+      case ['local-roots'] when method == 'GET':
+        return _restResponse(200, {
+          'enabled': _directory.localMediaEnabled,
+          'roots': _directory.allowedLocalRoots,
+        });
       case ['servers'] when method == 'GET':
         return _restResponse(
           200,
@@ -364,8 +398,74 @@ class Gateway {
         final preserveManual = query.boolean('preserveManual') ?? false;
         _metadata.clearCache(preserveManual: preserveManual);
         return _restResponse(204);
+      case ['cast', 'discover'] when method == 'POST':
+        checkOwner();
+        final devices = await _cast.discover();
+        checkOwner();
+        return _restResponse(200, {'devices': devices});
+      case ['cast', 'session'] when method == 'GET':
+        checkOwner();
+        return _restResponse(200, await _cast.sessionSnapshot(owner: owner));
+      case ['cast', 'session'] when method == 'POST':
+        final body = await _readRestJson(shelfRequest);
+        checkOwner();
+        final serverId = identifier(str(body, 'serverId') ?? '');
+        final itemId = identifier(str(body, 'itemId', max: 2048) ?? '');
+        final deviceUdn = str(body, 'deviceUdn', max: 512);
+        if (deviceUdn == null || deviceUdn.isEmpty) throw ApiError.invalid;
+        final startMs = number(body, 'startPositionMs', min: 0) ?? 0;
+        final seriesId = str(body, 'seriesId', max: 2048);
+        final server = _directory.server(serverId);
+        _directory.checkCurrent(server);
+        if (!server.configured) throw const ApiError(403, 'auth');
+        return _restResponse(
+          200,
+          await _cast.startSession(
+            owner: owner,
+            server: server,
+            itemId: itemId,
+            deviceUdn: deviceUdn,
+            startPosition: Duration(milliseconds: startMs),
+            seriesId: seriesId,
+          ),
+        );
+      case ['cast', 'session', 'control'] when method == 'POST':
+        final body = await _readRestJson(shelfRequest);
+        checkOwner();
+        final action = str(body, 'action', max: 64);
+        if (action == null || action.isEmpty) throw ApiError.invalid;
+        final positionMs = number(body, 'positionMs', min: 0);
+        final volume = number(body, 'volume', min: 0, max: 100);
+        final muted = flag(body, 'muted');
+        final deviceUdn = str(body, 'deviceUdn', max: 512);
+        final episodeId = str(body, 'episodeId', max: 2048);
+        final audioStreamIndex = number(body, 'audioStreamIndex', min: 0);
+        final subtitleIndex = number(body, 'subtitleIndex', min: 0);
+        final clearSubtitle = flag(body, 'clearSubtitle') ?? false;
+        return _restResponse(
+          200,
+          await _cast.control(
+            owner: owner,
+            action: action,
+            positionMs: positionMs,
+            volume: volume,
+            muted: muted,
+            deviceUdn: deviceUdn,
+            episodeId: episodeId,
+            audioStreamIndex: audioStreamIndex,
+            subtitleIndex: subtitleIndex,
+            clearSubtitle: clearSubtitle,
+          ),
+        );
+      case ['cast', 'session'] when method == 'DELETE':
+        checkOwner();
+        await _cast.stopSession();
+        return _restResponse(204);
       case ['servers', final id, ...final subpath] when subpath.isNotEmpty:
         final server = _directory.server(identifier(id));
+        if (isBearer && server.profile.type != MediaServerType.local) {
+          throw ApiError.siteAuth;
+        }
         if (subpath case ['metadata', 'search'] when method == 'POST') {
           if (!server.profile.type.supportsDirectoryMetadata) {
             throw ApiError.unsupported;
@@ -755,6 +855,23 @@ class Gateway {
     await response.close();
   }
 
+  ({String owner, bool isBearer}) _authenticateWebOnly(HttpRequest request) {
+    final owner = _auth.sessionId(request);
+    if (owner == null) throw ApiError.siteAuth;
+    _auth.validateOrigin(request);
+    return (owner: owner, isBearer: false);
+  }
+
+  Future<({String owner, bool isBearer})> _authenticateRequest(
+    HttpRequest request,
+  ) async {
+    final bearer = await _sync.authenticateBearer(request);
+    if (bearer != null) {
+      return (owner: 'sync:${bearer.id}', isBearer: true);
+    }
+    return _authenticateWebOnly(request);
+  }
+
   Future<Response> _handleSync(
     List<String> path,
     String method,
@@ -815,7 +932,11 @@ class Gateway {
           if (webOwner == null) throw ApiError.siteAuth;
           _auth.validateOrigin(request);
         }
-        await _sync.revokeToken(identifier(tokenId));
+        final id = identifier(tokenId);
+        await _sync.revokeToken(id);
+        final syncOwner = 'sync:$id';
+        _playback.revokeOwner(syncOwner);
+        _resources.revokeOwner(syncOwner);
         return _restResponse(204);
       case ['sync', 'status'] when method == 'GET':
         final bearer = await _sync.authenticateBearer(request);
@@ -855,6 +976,7 @@ class Gateway {
     // before waiting for active handlers (HttpServer.close cannot own them).
     _resources.close();
     await Future.wait(_requests.toList());
+    await _cast.close();
     await _playback.close();
     await _sync.close();
     await _directory.close();

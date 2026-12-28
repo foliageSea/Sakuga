@@ -10,6 +10,7 @@ import 'package:sakuga_media/core/app_exception.dart';
 import 'package:sakuga_media/data/emby/emby_protocol.dart';
 import 'package:sakuga_media/data/fnmovie/fnmovie_protocol.dart';
 import 'package:sakuga_media/data/jellyfin/jellyfin_protocol.dart';
+import 'package:sakuga_media/data/local/local_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/playback_models.dart';
 import 'package:sakuga_media/data/media_server/playback_resource.dart';
@@ -44,6 +45,7 @@ class RegisteredPlayback implements WebDavPlaybackResource {
 class ResourceService {
   ResourceService({
     required this.policy,
+    this.localPolicy = const LocalMediaAccessPolicy(allowedRoots: []),
     this.metadataImagePolicy,
     this.manifestLimit = 2 * 1024 * 1024,
     this.subtitleLimit = 2 * 1024 * 1024,
@@ -58,6 +60,7 @@ class ResourceService {
        assert(maxGroupResources > 0);
 
   final OutboundPolicy policy;
+  final LocalMediaAccessPolicy localPolicy;
   final OutboundPolicy? Function(Uri target)? metadataImagePolicy;
   final int manifestLimit;
   final int subtitleLimit;
@@ -121,6 +124,37 @@ class ResourceService {
         scopeId: profile.id,
       );
     }
+    if (profile.type == MediaServerType.local) {
+      try {
+        final rawUrl = image.url(width: width.clamp(1, 2048));
+        final target = Uri.parse(rawUrl);
+        if (target.scheme != 'file') return null;
+        final canonicalRoot = localPolicy.resolveMountRoot(profile.baseUrl);
+        final file = File.fromUri(target);
+        if (!file.existsSync()) return null;
+        final canonicalFile = file.resolveSymbolicLinksSync();
+        if (!LocalMediaAccessPolicy.isPathWithin(canonicalFile, canonicalRoot)) {
+          return null;
+        }
+        final canonicalUri = Uri.file(canonicalFile);
+        final key = (owner, profile.id, canonicalUri);
+        final existing = _images[key];
+        if (existing != null && _usable(existing)) {
+          return _touch(existing).root.url;
+        }
+        final group = _registerLocal(
+          owner,
+          profile,
+          canonicalRoot,
+          canonicalUri,
+          _ResourceKind.image,
+          imageKey: key,
+        );
+        return group.root.url;
+      } catch (_) {
+        return null;
+      }
+    }
     try {
       final origin = _origin(profile);
       var target = _target(origin, image.url(width: width.clamp(1, 2048)));
@@ -165,8 +199,32 @@ class ResourceService {
   }) {
     _ResourceGroup? created;
     try {
-      final origin = _origin(profile);
       final existing = _resources[source.url];
+      if (existing != null &&
+          identical(existing, existing.group.root) &&
+          existing.group.isLocalFile) {
+        final group = existing.group;
+        if (!_usable(group) ||
+            group.owner != owner ||
+            group.profileId != profile.id ||
+            existing.kind != _ResourceKind.file) {
+          throw const FormatException('Invalid local playback reference');
+        }
+        final subtitles = <SubtitleSource>[];
+        for (final track in source.subtitles.take(128)) {
+          final existingSub = _resources[track.url];
+          if (existingSub != null && identical(existingSub.group, group)) {
+            subtitles.add(track);
+          }
+        }
+        return RegisteredPlayback._(
+          group.root.url,
+          'file',
+          List.unmodifiable(subtitles),
+          () => _remove(group),
+        );
+      }
+      final origin = _origin(profile);
       final _ResourceGroup group;
       if (existing != null && identical(existing, existing.group.root)) {
         group = existing.group;
@@ -365,6 +423,79 @@ class ResourceService {
       throw const AppException(
         FailureKind.invalidData,
         'Unsupported playback resource',
+      );
+    }
+  };
+
+  LocalPlaybackStarter localStarter({
+    required String owner,
+    required ServerProfile profile,
+  }) => ({
+    required mediaFile,
+    required fileExtension,
+    required subtitles,
+    required startPosition,
+  }) async {
+    try {
+      final canonicalRoot = localPolicy.resolveMountRoot(profile.baseUrl);
+      if (!await mediaFile.exists()) {
+        throw const FormatException('Local media file not found');
+      }
+      final canonicalMedia = await mediaFile.resolveSymbolicLinks();
+      if (!LocalMediaAccessPolicy.isPathWithin(canonicalMedia, canonicalRoot)) {
+        throw const FormatException('Local media escapes root');
+      }
+      final group = _registerLocal(
+        owner,
+        profile,
+        canonicalRoot,
+        Uri.file(canonicalMedia),
+        _ResourceKind.file,
+      );
+      final registeredSubtitles = <SubtitleSource>[];
+      for (var i = 0; i < subtitles.length && i < 128; i++) {
+        final track = subtitles[i];
+        try {
+          if (!await track.file.exists()) continue;
+          final canonicalSub = await track.file.resolveSymbolicLinks();
+          if (!LocalMediaAccessPolicy.isPathWithin(
+            canonicalSub,
+            canonicalRoot,
+          )) {
+            continue;
+          }
+          final subUri = Uri.file(canonicalSub);
+          if (_unsupportedSubtitlePath(subUri)) continue;
+          final resource = _childLocal(group, subUri, _ResourceKind.subtitle);
+          registeredSubtitles.add(
+            SubtitleSource(
+              url: resource.url,
+              title: track.title,
+              language: track.language,
+              index: i,
+              embedded: false,
+            ),
+          );
+        } catch (_) {}
+      }
+      final reg = RegisteredPlayback._(
+        group.root.url,
+        'file',
+        List.unmodifiable(registeredSubtitles),
+        () => _remove(group),
+      );
+      return PlaybackSource(
+        url: reg.url,
+        headers: const {},
+        session: _GatewayLocalPlaybackSession(reg),
+        startPosition: startPosition,
+        subtitles: reg.subtitles,
+        playMethod: PlayMethod.directPlay,
+      );
+    } catch (_) {
+      throw const AppException(
+        FailureKind.invalidData,
+        'Unsupported local playback resource',
       );
     }
   };
@@ -653,6 +784,60 @@ class ResourceService {
     return group;
   }
 
+  _ResourceGroup _registerLocal(
+    String owner,
+    ServerProfile profile,
+    String canonicalRoot,
+    Uri target,
+    _ResourceKind kind, {
+    (String, String, Uri)? imageKey,
+  }) {
+    if (_closed || owner.isEmpty) {
+      throw const FormatException('Resource service unavailable');
+    }
+    final now = DateTime.now();
+    while (_groups.isNotEmpty &&
+        (_groups.length >= maxGroups ||
+            now.difference(_groups.values.first.touched) > idleTimeout)) {
+      _remove(_groups.values.first);
+    }
+    final id = _token();
+    final group = _ResourceGroup(
+      id,
+      owner,
+      profile.id,
+      Uri.parse('file:///'),
+      now,
+      headers: const {},
+      imageKey: imageKey,
+      localRootPath: canonicalRoot,
+    );
+    group.root = _childLocal(group, target, kind);
+    _groups[id] = group;
+    if (imageKey != null) _images[imageKey] = group;
+    return group;
+  }
+
+  _Resource _childLocal(_ResourceGroup group, Uri target, _ResourceKind kind) {
+    if (group.revoked || !group.isLocalFile) {
+      throw const FormatException('Expired local media reference');
+    }
+    final previous = group.children[(target, kind)];
+    if (previous != null) return previous;
+    if (group.children.length >= maxGroupResources) {
+      throw const FormatException('Too many media references');
+    }
+    final suffix = switch (kind) {
+      _ResourceKind.subtitle => '.vtt',
+      _ => '',
+    };
+    final url = '/media/${_token()}$suffix';
+    final resource = _Resource(group, target, kind, url);
+    group.children[(target, kind)] = resource;
+    _resources[url] = resource;
+    return resource;
+  }
+
   _Resource _child(_ResourceGroup group, Uri target, _ResourceKind kind) {
     (group.policyOverride ?? policy).requireAllowed(
       target,
@@ -724,6 +909,7 @@ class _ResourceGroup {
     this.pin,
     this.webDavAuth,
     this.policyOverride,
+    this.localRootPath,
   });
   final String id, owner, profileId;
   final Uri origin;
@@ -731,6 +917,8 @@ class _ResourceGroup {
   final String? fnToken, pin;
   final WebDavAuthManager? webDavAuth;
   final OutboundPolicy? policyOverride;
+  final String? localRootPath;
+  bool get isLocalFile => localRootPath != null;
   final Uri? fallback;
   final (String, String, Uri)? imageKey;
   final children = <(Uri, _ResourceKind), _Resource>{};
@@ -797,3 +985,8 @@ bool _unsupportedSubtitlePath(Uri target) => const [
   '.idx',
   '.ttml',
 ].any(target.path.toLowerCase().endsWith);
+
+class _GatewayLocalPlaybackSession implements PlaybackSession {
+  const _GatewayLocalPlaybackSession(this.resource);
+  final RegisteredPlayback resource;
+}

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../core/images/artwork_cache.dart';
+import '../core/images/local_file_image.dart';
 import '../features/downloads/offline_poster_image_stub.dart'
     if (dart.library.io) '../features/downloads/offline_poster_image_io.dart'
     as offline_img;
@@ -600,6 +601,19 @@ class _PosterArtworkLayer extends StatelessWidget {
         : kIsWeb
         ? Image.network(
             background.url,
+            fit: BoxFit.cover,
+            frameBuilder: (_, child, frame, _) {
+              if (frame != null) onSettled?.call();
+              return child;
+            },
+            errorBuilder: (_, _, _) {
+              onSettled?.call();
+              return const SizedBox.expand();
+            },
+          )
+        : localFileImageProvider(background.url) != null
+        ? Image(
+            image: localFileImageProvider(background.url)!,
             fit: BoxFit.cover,
             frameBuilder: (_, child, frame, _) {
               if (frame != null) onSettled?.call();

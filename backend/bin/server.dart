@@ -57,6 +57,14 @@ Future<void> main(List<String> args) async {
         .map((origin) => origin.trim())
         .where((origin) => origin.isNotEmpty)
         .map(Uri.parse);
+    final localMediaRoots = (env['SAKUGA_MEDIA_ROOTS'] ?? '')
+        .split(',')
+        .map((root) => root.trim())
+        .where((root) => root.isNotEmpty)
+        .toList();
+    if (localMediaRoots.isNotEmpty) {
+      _log.info('local_media_roots_enabled count=${localMediaRoots.length}');
+    }
     final allowLoopbackUpstream = _boolEnv(
       env,
       'SAKUGA_ALLOW_LOOPBACK_UPSTREAM',
@@ -110,6 +118,7 @@ Future<void> main(List<String> args) async {
       auth: auth,
       store: store,
       policy: policy,
+      localMediaRoots: localMediaRoots,
       metadataDatabasePath: '$dataDir/metadata.sqlite3',
       displayName: gatewayName,
     );

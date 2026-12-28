@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../core/images/artwork_cache.dart';
+import '../core/images/local_file_image.dart';
 
 /// A remote artwork frame: cached on disk, faded in, with a placeholder behind.
 class MediaImage extends StatelessWidget {
@@ -27,6 +28,17 @@ class MediaImage extends StatelessWidget {
     if (kIsWeb) {
       return Image.network(
         url,
+        fit: fit,
+        gaplessPlayback: true,
+        frameBuilder: (_, child, frame, _) =>
+            frame == null ? MediaPlaceholder(icon: icon) : child,
+        errorBuilder: (_, _, _) => MediaPlaceholder(icon: icon),
+      );
+    }
+    final localProvider = localFileImageProvider(url);
+    if (localProvider != null) {
+      return Image(
+        image: localProvider,
         fit: fit,
         gaplessPlayback: true,
         frameBuilder: (_, child, frame, _) =>

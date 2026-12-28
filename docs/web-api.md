@@ -54,6 +54,18 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | `GET /servers/{id}/metadata/scrape` | 查询当前服务器的批量刮削进度（`running` / `completed` / `total` / `matched` / `cancelled`） |
 | `DELETE /servers/{id}/metadata/scrape` | 取消当前服务器的批量刮削任务，返回 204 |
 
+## 局域网 DLNA 投屏（`/api/v1/cast/*`）
+
+需已登录 Web 会话 Cookie 与合法 `Origin`；DLNA 设备发现与控制仅限私网单播（RFC 1918）设备，媒体中转由网关侧 `LanCastProxy` 与内置 FFmpeg 完成：
+
+| 方法、路径（相对 `/api/v1`） | 说明 |
+| --- | --- |
+| `POST /cast/discover` | 通过 SSDP 扫描局域网 DLNA 渲染器并缓存合法私网设备，返回 `{devices}` |
+| `GET /cast/session` | 返回当前活跃投屏会话快照（`{session, ffmpegAvailable}`） |
+| `POST /cast/session` | 启动投屏 `{serverId, itemId, deviceUdn, startPositionMs?, seriesId?}` |
+| `POST /cast/session/control` | 控制当前投屏（`play` / `pause` / `toggle` / `seek` / `volume` / `mute` / `switchDevice` / `selectEpisode` / `next` / `previous` / `selectAudio` / `selectSubtitle`） |
+| `DELETE /cast/session` | 停止投屏并释放 FFmpeg 转码与局域网代理资源，返回 204 |
+
 ## 原生客户端同步（`/api/v1/sync/*`）
 
 原生端使用独立的设备同步令牌（`Authorization: Bearer <token>`），与 Web 会话 Cookie 隔离：同步令牌仅允许访问 `/api/v1/sync/*`，不能访问 Web 媒体代理或其他接口；服务端在 `EncryptedStore` 中仅存储令牌的 SHA-256 哈希。
@@ -64,4 +76,9 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | `GET /sync/tokens` | Bearer 同步令牌或 Web 会话 | 列出已配对同步设备（`id` / `deviceName` / `createdAtMs` / `lastUsedAtMs` / `current`） |
 | `DELETE /sync/tokens/{tokenId}` | Bearer 同步令牌或 Web 会话 | 吊销指定设备同步令牌，返回 204 |
 | `GET /sync/status` | Bearer 同步令牌 | 返回当前设备信息、网关 `serverVersion` 与服务器／进度／手动绑定统计 |
-| `POST /sync/exchange` | Bearer 同步令牌 | 单次原子增量双向同步（正文上限 2 MiB）：按 `sinceVersion` 交换服务器配置（按规范化 `syncKey` 对齐，凭据默认不传输）、本地进度型服务器（绿联／WebDAV／OpenList）播放进度与 `manual` 手动元数据绑定，冲突按 UTC `updatedAtMs`（Last-Write-Wins）裁决并传播删除墓碑 |
+| `POST /sync/exchange` | Bearer 同步令牌 | 单次原子增量双向同步（正文上限 2 MiB）：按 `sinceVersion` 交换服务器配置（按规范化 `syncKey` 对齐，凭据默认不传输；网关本地挂载自动携带 `gatewayServerId`/`gatewayInstanceId` 下发给 Native 客户端）、本地进度型服务器（绿联／WebDAV／OpenList／本地挂载）播放进度与 `manual` 手动元数据绑定，冲突按 UTC `updatedAtMs`（Last-Write-Wins）裁决并传播删除墓碑 |
+| `GET /local-roots` | 会话 Cookie 或 Bearer 同步令牌 | 返回网关是否启用本地挂载（`SAKUGA_MEDIA_ROOTS`）及已规范化的只读白名单根目录列表 |
+
+### Bearer 同步令牌远程媒体访问
+
+已配对的 Native 客户端可使用 `Authorization: Bearer <sync_token>` 直接访问 `/api/v1/servers/:id/*`、`/api/v1/playback/*`、`/media/*` 及 `/api/v1/servers/:id/metadata/*`，用于远程浏览、播放、离线缓存下载和刮削网关挂载的本地媒体库（管理类写入接口仍仅限 Web 会话 Cookie）。撤销同步令牌会立即吊销其关联的所有播放租约与媒体句柄。

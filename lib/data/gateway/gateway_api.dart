@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/app_exception.dart';
+import '../../features/sync/gateway_sync_service.dart';
 
 /// Error codes are a small gateway vocabulary, not raw upstream messages.
 class GatewayFailure extends AppException {
@@ -32,14 +33,30 @@ class GatewayFailure extends AppException {
 }
 
 class GatewayApi {
-  GatewayApi({required this.client, required this.origin});
+  GatewayApi({required this.client, required this.origin, this.bearerToken});
 
   final http.Client client;
   final Uri origin;
+  final String? bearerToken;
   final _expired = StreamController<void>.broadcast(sync: true);
   Stream<void> get expired => _expired.stream;
   int _sessionRevision = 0;
   bool _closed = false;
+
+  bool get usesBearerAuth => bearerToken != null && bearerToken!.isNotEmpty;
+
+  Map<String, String> get authHeaders => usesBearerAuth
+      ? {'Authorization': 'Bearer $bearerToken'}
+      : const <String, String>{};
+
+  /// Resolves a gateway-relative media path (e.g. `/media/...`) into a full
+  /// URL for native clients (mpv / CachedNetworkImage / DownloadEngine), while
+  /// preserving relative same-origin paths on Web.
+  String resolveMediaUrl(String path) {
+    if (!usesBearerAuth || path.isEmpty) return path;
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    return origin.resolve(path).toString();
+  }
 
   /// An older request must not invalidate a freshly established session.
   void sessionChanged() => _sessionRevision++;
@@ -102,6 +119,9 @@ class GatewayApi {
           http.AbortableRequest(method, uri, abortTrigger: abort.future)
             ..followRedirects = false
             ..headers['Accept'] = 'application/json';
+      if (usesBearerAuth) {
+        request.headers['Authorization'] = 'Bearer $bearerToken';
+      }
       if (rawBody != null) {
         request.headers['Content-Type'] = 'application/json; charset=utf-8';
         request.bodyBytes = rawBody;
@@ -176,6 +196,26 @@ final gatewayApiProvider = Provider<GatewayApi>((ref) {
       host: base.host,
       port: base.hasPort ? base.port : null,
     ),
+  );
+  ref.onDispose(api.close);
+  return api;
+});
+
+/// Native-side authenticated [GatewayApi] backed by the paired Gateway Sync
+/// Bearer token. Returns `null` when Gateway Sync is not connected.
+final nativeSyncGatewayApiProvider = Provider<GatewayApi?>((ref) {
+  final syncConfig = ref.watch(gatewaySyncProvider.select((s) => s.config));
+  if (!syncConfig.isConnected) return null;
+  final origin = Uri.tryParse(syncConfig.gatewayUrl.trim());
+  if (origin == null || !origin.hasScheme || origin.host.isEmpty) return null;
+  final api = GatewayApi(
+    client: http.Client(),
+    origin: Uri(
+      scheme: origin.scheme,
+      host: origin.host,
+      port: origin.hasPort ? origin.port : null,
+    ),
+    bearerToken: syncConfig.accessToken.trim(),
   );
   ref.onDispose(api.close);
   return api;

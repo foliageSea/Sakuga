@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../local/local_media_paths.dart';
 import '../ugreen/ugreen_transport.dart';
 import 'server_profile.dart';
 
@@ -32,7 +33,13 @@ class ServerConfig {
                   'accessToken': server.accessToken,
                   'deviceId': server.deviceId,
                   'remoteServerId': server.remoteServerId,
-                },
+                  if (server.type == MediaServerType.local &&
+                  server.gatewayServerId.isNotEmpty)
+                'gatewayServerId': server.gatewayServerId,
+              if (server.type == MediaServerType.local &&
+                  server.gatewayInstanceId.isNotEmpty)
+                'gatewayInstanceId': server.gatewayInstanceId,
+            },
               } else if (includeCredentials)
                 'apiKey': server.apiKey,
               if (server.type == MediaServerType.ugreen &&
@@ -49,6 +56,12 @@ class ServerConfig {
                   ))
                     lib.toJson(),
                 ],
+              if (server.type == MediaServerType.local &&
+                  server.gatewayServerId.isNotEmpty)
+                'gatewayServerId': server.gatewayServerId,
+              if (server.type == MediaServerType.local &&
+                  server.gatewayInstanceId.isNotEmpty)
+                'gatewayInstanceId': server.gatewayInstanceId,
             },
         ],
       }),
@@ -109,6 +122,12 @@ class ServerConfig {
       directoryLibraries: type.supportsDirectoryBrowsing
           ? _decodeDirectoryLibraries(entry['directoryLibraries'])
           : const [],
+      gatewayServerId: type == MediaServerType.local
+          ? read('gatewayServerId').trim()
+          : '',
+      gatewayInstanceId: type == MediaServerType.local
+          ? read('gatewayInstanceId').trim()
+          : '',
     );
     if (server.apiKey.isNotEmpty &&
         (server.usesAccount ||
@@ -135,6 +154,9 @@ class ServerConfig {
   }
 
   static String _baseUrl(String value, MediaServerType type) {
+    if (type == MediaServerType.local) {
+      return normalizeLocalMountPath(value);
+    }
     final uri = Uri.tryParse(value.trim());
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||

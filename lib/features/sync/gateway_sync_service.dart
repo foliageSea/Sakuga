@@ -139,7 +139,11 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
           if (!cfg.isConnected || !cfg.syncProgress) return;
           final servers = ref.read(serversProvider).value ?? const [];
           final match = servers.where((s) => s.id == serverId).firstOrNull;
-          if (match == null || match.type.syncsPlaybackProgress) return;
+          if (match == null ||
+              match.type.syncsPlaybackProgress ||
+              match.isDeviceLocalMount) {
+            return;
+          }
           scheduleAutoSync(delay: const Duration(seconds: 5));
         });
       }
@@ -343,7 +347,7 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
   // ---------------------------------------------------------------------------
 
   Future<void> onLocalServerUpsert(ServerProfile server) async {
-    if (kIsWeb) return;
+    if (kIsWeb || server.type == MediaServerType.local) return;
     try {
       final store = ref.read(syncLocalStoreProvider);
       if (store == null) return;
@@ -355,7 +359,7 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
   }
 
   Future<void> onLocalServerRemoved(ServerProfile server) async {
-    if (kIsWeb) return;
+    if (kIsWeb || server.type == MediaServerType.local) return;
     try {
       final store = ref.read(syncLocalStoreProvider);
       if (store == null) return;
@@ -376,7 +380,7 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
       if (store == null) return;
       final servers = await ref.read(serversProvider.future);
       final server = servers.where((s) => s.id == serverId).firstOrNull;
-      if (server == null) return;
+      if (server == null || server.isDeviceLocalMount) return;
       await store.recordManualBindingSaved(
         computeServerSyncKey(server),
         normalizedPath,
@@ -399,7 +403,7 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
       if (store == null) return;
       final servers = await ref.read(serversProvider.future);
       final server = servers.where((s) => s.id == serverId).firstOrNull;
-      if (server == null) return;
+      if (server == null || server.isDeviceLocalMount) return;
       await store.recordManualBindingCleared(
         computeServerSyncKey(server),
         normalizedPath,
@@ -479,15 +483,23 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
       final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
 
       // 1. Collect local server changes & tombstones
+      // Device-local mounts never participate in cross-device sync.
+      final syncableServers = [
+        for (final s in currentServers)
+          if (!s.isDeviceLocalMount) s,
+      ];
       final outgoingServers = <SyncServerRecord>[];
       final serverMeta = await localStore.loadServerMeta();
       final currentBySyncKey = <String, ServerProfile>{};
-      for (final s in currentServers) {
+      for (final s in syncableServers) {
         currentBySyncKey[computeServerSyncKey(s)] = s;
       }
 
       if (cfg.syncServers) {
         for (final entry in currentBySyncKey.entries) {
+          // Gateway-hosted local mounts are owned by the gateway; never push
+          // local edits back to the gateway's server table.
+          if (entry.value.type == MediaServerType.local) continue;
           final meta = serverMeta[entry.key];
           final shouldPush = includeAll || meta == null || meta.dirty;
           if (!shouldPush) continue;
@@ -523,10 +535,10 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
         }
       }
 
-      // 2. Collect local playback progress (Ugreen / WebDAV / OpenList / SMB)
+      // 2. Collect local playback progress (Ugreen / WebDAV / OpenList / Gateway Local)
       final collectedProgress = cfg.syncProgress
           ? await localStore.collectLocalProgress(
-              currentServers,
+              syncableServers,
               includeAll: includeAll,
             )
           : const <CollectedProgressSyncItem>[];
@@ -535,7 +547,7 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
       final metadataStore = await ref.read(metadataStoreFutureProvider.future);
       final outgoingBindings = cfg.syncMetadataBindings
           ? await localStore.collectManualBindings(
-              currentServers,
+              syncableServers,
               metadataStore,
               includeAll: includeAll,
             )
@@ -675,7 +687,8 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
 
     for (final remote in remoteRecords) {
       final localIdx = result.indexWhere(
-        (s) => computeServerSyncKey(s) == remote.syncKey,
+        (s) =>
+            !s.isDeviceLocalMount && computeServerSyncKey(s) == remote.syncKey,
       );
       final localTs = localMeta[remote.syncKey]?.updatedAtMs ?? 0;
 

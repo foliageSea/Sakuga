@@ -1,6 +1,5 @@
-// Dual-backend video super-resolution for Sakuga Web:
+// WebGPU video super-resolution for Sakuga Web:
 // - WebGPU + anime4k-webgpu (lazy-loaded) in secure contexts (HTTPS / loopback)
-// - WebGL2 Contrast Adaptive Sharpening fallback on plain HTTP or non-WebGPU browsers
 (function () {
   'use strict';
 
@@ -8,25 +7,6 @@
   var MAX_OUTPUT_EDGE = 3840;
   var backendProbePromise = null;
   var anime4kLoadPromise = null;
-
-  function detectWebGL2() {
-    try {
-      var probe = document.createElement('canvas');
-      var gl = probe.getContext('webgl2', {
-        alpha: false,
-        antialias: false,
-        depth: false,
-        stencil: false,
-        powerPreference: 'high-performance',
-      });
-      if (!gl) return false;
-      var ext = gl.getExtension('WEBGL_lose_context');
-      if (ext) ext.loseContext();
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
 
   function detectBackend() {
     if (backendProbePromise) return backendProbePromise;
@@ -38,10 +18,10 @@
           });
           if (adapter) return 'webgpu';
         } catch (_) {
-          // Fall through to WebGL2 probe.
+          // WebGPU unavailable.
         }
       }
-      return detectWebGL2() ? 'webgl2' : 'none';
+      return 'none';
     })();
     return backendProbePromise;
   }
@@ -354,190 +334,12 @@
     };
   }
 
-  var WEBGL2_VERT = [
-    '#version 300 es',
-    'out vec2 vUv;',
-    'void main() {',
-    '  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);',
-    '  vUv = p * 0.5 + 0.5;',
-    '  gl_Position = vec4(p, 0.0, 1.0);',
-    '}',
-  ].join('\n');
-
-  // Contrast Adaptive Sharpening (CAS-inspired) + optional subtle luma edge
-  // clarity in quality mode. Works in non-secure HTTP contexts via WebGL2.
-  var WEBGL2_FRAG = [
-    '#version 300 es',
-    'precision highp float;',
-    'uniform sampler2D uTex;',
-    'uniform vec2 uTexel;',
-    'uniform float uSharpness;',
-    'uniform float uEdgeBoost;',
-    'in vec2 vUv;',
-    'out vec4 fragColor;',
-    'float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }',
-    'void main() {',
-    '  vec3 e = texture(uTex, vUv).rgb;',
-    '  vec3 b = texture(uTex, vUv + vec2(0.0, -uTexel.y)).rgb;',
-    '  vec3 d = texture(uTex, vUv + vec2(-uTexel.x, 0.0)).rgb;',
-    '  vec3 f = texture(uTex, vUv + vec2(uTexel.x, 0.0)).rgb;',
-    '  vec3 h = texture(uTex, vUv + vec2(0.0, uTexel.y)).rgb;',
-    '  vec3 mn = min(min(min(d, e), min(f, b)), h);',
-    '  vec3 mx = max(max(max(d, e), max(f, b)), h);',
-    '  if (uEdgeBoost > 0.0) {',
-    '    vec3 a = texture(uTex, vUv + vec2(-uTexel.x, -uTexel.y)).rgb;',
-    '    vec3 c = texture(uTex, vUv + vec2(uTexel.x, -uTexel.y)).rgb;',
-    '    vec3 g = texture(uTex, vUv + vec2(-uTexel.x, uTexel.y)).rgb;',
-    '    vec3 i = texture(uTex, vUv + vec2(uTexel.x, uTexel.y)).rgb;',
-    '    vec3 mn2 = min(mn, min(min(a, c), min(g, i)));',
-    '    vec3 mx2 = max(mx, max(max(a, c), max(g, i)));',
-    '    mn = 0.5 * (mn + mn2);',
-    '    mx = 0.5 * (mx + mx2);',
-    '  }',
-    '  vec3 rcpMx = 1.0 / max(mx, vec3(1e-4));',
-    '  vec3 amp = clamp(min(mn, 1.0 - mx) * rcpMx, 0.0, 1.0);',
-    '  amp = sqrt(amp);',
-    '  float peak = -1.0 / mix(8.0, 5.0, uSharpness);',
-    '  vec3 w = amp * peak;',
-    '  vec3 rcpW = 1.0 / (1.0 + 4.0 * w);',
-    '  vec3 outColor = clamp(((b + d + f + h) * w + e) * rcpW, 0.0, 1.0);',
-    '  if (uEdgeBoost > 0.0) {',
-    '    float le = luma(outColor);',
-    '    float avg = 0.25 * (luma(b) + luma(d) + luma(f) + luma(h));',
-    '    float diff = clamp(le - avg, -0.12, 0.12);',
-    '    outColor = clamp(outColor + vec3(diff * uEdgeBoost), 0.0, 1.0);',
-    '  }',
-    '  fragColor = vec4(outColor, 1.0);',
-    '}',
-  ].join('\n');
-
-  function compileShader(gl, type, source) {
-    var shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      var log = gl.getShaderInfoLog(shader);
-      gl.deleteShader(shader);
-      throw new Error('WebGL2 shader compile failed: ' + log);
-    }
-    return shader;
-  }
-
-  function createWebGL2Backend(video, canvas, initialMode, onLost) {
-    var gl = canvas.getContext('webgl2', {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      preserveDrawingBuffer: false,
-      powerPreference: 'high-performance',
-    });
-    if (!gl) throw new Error('WebGL2 unavailable');
-
-    var vs = compileShader(gl, gl.VERTEX_SHADER, WEBGL2_VERT);
-    var fs = compileShader(gl, gl.FRAGMENT_SHADER, WEBGL2_FRAG);
-    var program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      var log = gl.getProgramInfoLog(program);
-      gl.deleteProgram(program);
-      throw new Error('WebGL2 program link failed: ' + log);
-    }
-
-    var vao = gl.createVertexArray();
-    var texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-    var uTex = gl.getUniformLocation(program, 'uTex');
-    var uTexel = gl.getUniformLocation(program, 'uTexel');
-    var uSharpness = gl.getUniformLocation(program, 'uSharpness');
-    var uEdgeBoost = gl.getUniformLocation(program, 'uEdgeBoost');
-
-    var mode = initialMode;
-    var destroyed = false;
-
-    function handleContextLost(event) {
-      event.preventDefault();
-      if (!destroyed && onLost) onLost('webgl2-context-lost');
-    }
-    canvas.addEventListener('webglcontextlost', handleContextLost, false);
-
-    function renderFrame() {
-      if (destroyed || gl.isContextLost()) return false;
-      if (video.readyState < 2) return false;
-      var spec = computeTargetSize(video, canvas);
-      if (!spec) return false;
-      if (canvas.width !== spec.targetW || canvas.height !== spec.targetH) {
-        canvas.width = spec.targetW;
-        canvas.height = spec.targetH;
-      }
-
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.useProgram(program);
-      gl.bindVertexArray(vao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        video
-      );
-      gl.uniform1i(uTex, 0);
-      gl.uniform2f(uTexel, 1.0 / spec.vw, 1.0 / spec.vh);
-      gl.uniform1f(uSharpness, mode === 'quality' ? 0.85 : 0.5);
-      gl.uniform1f(uEdgeBoost, mode === 'quality' ? 0.35 : 0.0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      return true;
-    }
-
-    return {
-      backend: 'webgl2',
-      setMode: function (nextMode) {
-        mode = nextMode;
-      },
-      renderFrame: renderFrame,
-      destroy: function () {
-        if (destroyed) return;
-        destroyed = true;
-        canvas.removeEventListener('webglcontextlost', handleContextLost, false);
-        try {
-          gl.deleteTexture(texture);
-          gl.deleteVertexArray(vao);
-          gl.deleteProgram(program);
-          var ext = gl.getExtension('WEBGL_lose_context');
-          if (ext) ext.loseContext();
-        } catch (_) {}
-      },
-    };
-  }
-
   async function createSession(video, canvas, initialMode, onLost) {
-    var renderer = null;
     var preferred = await detectBackend();
-    if (preferred === 'webgpu') {
-      try {
-        renderer = await createWebGPUBackend(video, canvas, initialMode, onLost);
-      } catch (_) {
-        // Fallback seamlessly to WebGL2 if WebGPU adapter/device/script fails.
-        renderer = createWebGL2Backend(video, canvas, initialMode, onLost);
-      }
-    } else if (preferred === 'webgl2') {
-      renderer = createWebGL2Backend(video, canvas, initialMode, onLost);
-    } else {
-      throw new Error('No GPU backend available');
+    if (preferred !== 'webgpu') {
+      throw new Error('WebGPU unavailable');
     }
+    var renderer = await createWebGPUBackend(video, canvas, initialMode, onLost);
 
     var destroyed = false;
     var rvfcId = null;

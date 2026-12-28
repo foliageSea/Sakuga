@@ -254,6 +254,10 @@ Future<void> _serveResource(
   _Transfer transfer,
 ) async {
   final group = resource.group;
+  if (group.isLocalFile) {
+    await _serveLocalFileResource(service, request, resource, transfer);
+    return;
+  }
   transfer.client =
       (group.policyOverride ?? service.policy).createClient(
           origin: group.origin,
@@ -427,6 +431,144 @@ Future<void> _serveResource(
     }
     source = retry!;
   }
+}
+
+Future<void> _serveLocalFileResource(
+  ResourceService service,
+  HttpRequest request,
+  _Resource resource,
+  _Transfer transfer,
+) async {
+  final group = resource.group;
+  final rootPath = group.localRootPath;
+  if (rootPath == null || resource.target.scheme != 'file') {
+    throw const FormatException('Invalid local resource');
+  }
+  transfer.phase = _MediaPhase.open;
+  final file = File.fromUri(resource.target);
+  if (!await file.exists()) {
+    request.response.statusCode = HttpStatus.notFound;
+    return;
+  }
+  final canonical = await file.resolveSymbolicLinks();
+  if (!LocalMediaAccessPolicy.isPathWithin(canonical, rootPath)) {
+    throw const FormatException('Local file escapes mounted root');
+  }
+  if (service.localPolicy.isRestricted) {
+    final roots = service.localPolicy.resolveAllowedRoots();
+    if (!roots.any((r) => LocalMediaAccessPolicy.isPathWithin(canonical, r))) {
+      throw const FormatException('Local file escapes allowed media roots');
+    }
+  }
+
+  final stat = await file.stat();
+  if (stat.type != FileSystemEntityType.file) {
+    request.response.statusCode = HttpStatus.notFound;
+    return;
+  }
+
+  final response = request.response;
+  final etag = '"${stat.size}-${stat.modified.millisecondsSinceEpoch}"';
+  final lastMod = stat.modified.toUtc();
+
+  if (resource.kind == _ResourceKind.subtitle) {
+    if (stat.size > service.subtitleLimit) {
+      throw const FormatException('Subtitle file too large');
+    }
+    transfer.phase = _MediaPhase.read;
+    final bytes = await file.readAsBytes();
+    transfer.phase = _MediaPhase.validate;
+    final decoded = utf8.decode(bytes, allowMalformed: true).replaceFirst('\ufeff', '');
+    if (decoded.contains('\u0000')) {
+      throw const FormatException('Invalid subtitle document');
+    }
+    final output = utf8.encode(_asVtt(decoded));
+    response.statusCode = HttpStatus.ok;
+    response.headers.set(HttpHeaders.contentTypeHeader, 'text/vtt; charset=utf-8');
+    response.headers.set(_entityTag, etag);
+    response.headers.set(HttpHeaders.lastModifiedHeader, HttpDate.format(lastMod));
+    response.contentLength = output.length;
+    transfer.started = true;
+    if (request.method != 'HEAD') {
+      response.add(output);
+    }
+    return;
+  }
+
+  final total = stat.size;
+  if (request.headers.value(HttpHeaders.ifNoneMatchHeader) == etag) {
+    response.statusCode = HttpStatus.notModified;
+    response.headers.set(_entityTag, etag);
+    response.headers.set(HttpHeaders.lastModifiedHeader, HttpDate.format(lastMod));
+    return;
+  }
+
+  final range = _RequestedRange.parse(request.headers[HttpHeaders.rangeHeader]);
+  int start = 0;
+  int end = total > 0 ? total - 1 : -1;
+  var statusCode = HttpStatus.ok;
+
+  if (range != null) {
+    if (total == 0) {
+      response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */0');
+      return;
+    }
+    if (range.first != null) {
+      start = range.first!;
+      end = range.last != null ? min(range.last!, total - 1) : total - 1;
+    } else if (range.last != null) {
+      final suffix = range.last!;
+      start = max(0, total - suffix);
+      end = total - 1;
+    }
+    if (start < 0 || start >= total || end < start) {
+      response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+      return;
+    }
+    statusCode = HttpStatus.partialContent;
+  }
+
+  final length = total == 0 ? 0 : (end - start + 1);
+  final mime = _localMimeForPath(canonical, resource.kind);
+  response.statusCode = statusCode;
+  response.headers.set(HttpHeaders.contentTypeHeader, mime);
+  response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+  response.headers.set(_entityTag, etag);
+  response.headers.set(HttpHeaders.lastModifiedHeader, HttpDate.format(lastMod));
+  if (statusCode == HttpStatus.partialContent) {
+    response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
+  }
+  response.contentLength = length;
+  transfer.started = true;
+  if (request.method == 'HEAD' || length == 0) {
+    return;
+  }
+  await _sendStream(request, file.openRead(start, end + 1), transfer);
+}
+
+String _localMimeForPath(String path, _ResourceKind kind) {
+  final lower = path.toLowerCase();
+  if (kind == _ResourceKind.image) {
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.avif')) return 'image/avif';
+    if (lower.endsWith('.bmp')) return 'image/bmp';
+    return 'application/octet-stream';
+  }
+  if (lower.endsWith('.mp4') || lower.endsWith('.m4v')) return 'video/mp4';
+  if (lower.endsWith('.mkv')) return 'video/x-matroska';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.ts') || lower.endsWith('.m2ts')) return 'video/mp2t';
+  if (lower.endsWith('.avi')) return 'video/x-msvideo';
+  if (lower.endsWith('.mpeg') || lower.endsWith('.mpg')) return 'video/mpeg';
+  if (lower.endsWith('.ogv')) return 'video/ogg';
+  if (lower.endsWith('.3gp')) return 'video/3gpp';
+  return 'application/octet-stream';
 }
 
 /// dart:io pauses a server connection's read side while HttpResponse is open,

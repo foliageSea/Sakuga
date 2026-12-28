@@ -55,7 +55,7 @@ RUN mkdir /out && dart compile exe bin/server.dart -o /out/sakuga-gateway
 # assets and the API; only the Dart executable is used at runtime.
 FROM debian:trixie-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libsqlite3-0 \
+    && apt-get install -y --no-install-recommends ca-certificates libsqlite3-0 ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -m 0700 -o 10001 -g 10001 /var/lib/sakuga
 COPY --from=backend-build --chmod=0555 /out/sakuga-gateway /usr/local/bin/sakuga-gateway

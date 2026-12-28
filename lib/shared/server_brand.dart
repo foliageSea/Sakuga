@@ -12,6 +12,7 @@ String serverTypeLabel(BuildContext context, MediaServerType type) =>
       MediaServerType.ugreen => context.l10n.serverTypeUgreen,
       MediaServerType.webdav => 'WebDAV',
       MediaServerType.openlist => 'OpenList / AList',
+      MediaServerType.local => context.l10n.serverTypeLocal,
     };
 
 class ServerTypeIcon extends StatelessWidget {
@@ -24,6 +25,9 @@ class ServerTypeIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     if (type == MediaServerType.webdav) {
       return Icon(FLucideIcons.hardDrive, size: size);
+    }
+    if (type == MediaServerType.local) {
+      return Icon(FLucideIcons.folderOpen, size: size);
     }
     final name = type == MediaServerType.fnmovie ? 'fnos' : type.name;
     return Image.asset(

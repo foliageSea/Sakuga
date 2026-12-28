@@ -229,6 +229,9 @@ String _loggedRestPath(List<String>? path) => switch (path) {
     final action && ('search' || 'binding' || 'cache' || 'scrape'),
   ] =>
     'servers/:serverId/metadata/$action',
+  ['local-roots'] => 'local-roots',
+  ['cast', final action && ('discover' || 'session')] => 'cast/$action',
+  ['cast', 'session', 'control'] => 'cast/session/control',
   ['sync', final action && ('tokens' || 'status' || 'exchange')] =>
     'sync/$action',
   ['sync', 'tokens', _] => 'sync/tokens/:tokenId',

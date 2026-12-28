@@ -262,6 +262,7 @@ class SyncService {
     required Map<String, _ServerSyncMeta> serverMeta,
     required Map<String, _ProgressSyncMeta> progressMeta,
     required Map<String, _BindingSyncMeta> bindingMeta,
+    required String gatewayInstanceId,
   }) : _store = store,
        _directory = directory,
        _progress = progress,
@@ -271,7 +272,8 @@ class SyncService {
        _tokens = tokens,
        _serverMeta = serverMeta,
        _progressMeta = progressMeta,
-       _bindingMeta = bindingMeta;
+       _bindingMeta = bindingMeta,
+       _gatewayInstanceId = gatewayInstanceId;
 
   static const _nsMeta = 'sync_meta';
   static const _nsTokens = 'sync_tokens';
@@ -286,6 +288,7 @@ class SyncService {
   final ProgressStore _progress;
   final MetadataService _metadata;
   final DateTime Function() _now;
+  final String _gatewayInstanceId;
   final _queue = SerialQueue();
 
   int _version;
@@ -294,11 +297,14 @@ class SyncService {
   final Map<String, _ProgressSyncMeta> _progressMeta;
   final Map<String, _BindingSyncMeta> _bindingMeta;
 
+  bool isTokenIdActive(String id) => _tokens.containsKey(id);
+
   static Future<SyncService> open({
     required EncryptedStore store,
     required ServerDirectory directory,
     required ProgressStore progress,
     required MetadataService metadata,
+    String gatewayInstanceId = '',
     DateTime Function()? clock,
   }) async {
     final now = clock ?? () => DateTime.now().toUtc();
@@ -356,6 +362,7 @@ class SyncService {
       serverMeta: serverMeta,
       progressMeta: progressMeta,
       bindingMeta: bindingMeta,
+      gatewayInstanceId: gatewayInstanceId,
     );
 
     // Seed metadata for any pre-existing gateway servers, local progress, or
@@ -685,6 +692,12 @@ class SyncService {
     // 1. Merge incoming servers
     if (request.syncServers) {
       for (final incoming in request.servers) {
+        // Gateway is the sole authority for its own local mounts; never allow
+        // remote sync clients to inject, modify, or delete local mounts.
+        if (incoming.syncKey.startsWith('local|') ||
+            incoming.profile?.type == MediaServerType.local) {
+          continue;
+        }
         final existing = _serverMeta[incoming.syncKey];
         final shouldApply =
             existing == null || incoming.updatedAtMs > existing.updatedAtMs;
@@ -872,6 +885,14 @@ class SyncService {
               profile: SyncServerPayload.fromProfile(
                 bound.profile,
                 includeCredentials: request.syncCredentials,
+                overrideGatewayServerId:
+                    bound.profile.type == MediaServerType.local
+                    ? bound.id
+                    : null,
+                overrideGatewayInstanceId:
+                    bound.profile.type == MediaServerType.local
+                    ? _gatewayInstanceId
+                    : null,
               ),
             ),
           );

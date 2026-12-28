@@ -4,7 +4,7 @@ import 'package:web/web.dart' as web;
 
 enum WebSuperResolutionMode { off, efficiency, quality }
 
-enum WebUpscalerBackend { none, webgl2, webgpu }
+enum WebUpscalerBackend { none, webgpu }
 
 @JS('SakugaUpscaler')
 external _SakugaUpscaler? get _upscalerHost;
@@ -37,7 +37,6 @@ extension type _JsUpscalerSession._(JSObject _) implements JSObject {
 
 WebUpscalerBackend _parseBackend(String value) => switch (value) {
   'webgpu' => WebUpscalerBackend.webgpu,
-  'webgl2' => WebUpscalerBackend.webgl2,
   _ => WebUpscalerBackend.none,
 };
 

@@ -1,3 +1,4 @@
+import 'package:sakuga_media/data/local/local_media_client.dart';
 import 'package:sakuga_media/data/metadata/metadata_store.dart';
 
 import '../emby/emby_client.dart';
@@ -33,6 +34,11 @@ MediaServerClient createClient(
     metadataStore: metadataStore,
     metadataLanguage: metadataLanguage,
   ),
+  MediaServerType.local => LocalMediaServerClient(
+    server: server,
+    metadataStore: metadataStore,
+    metadataLanguage: metadataLanguage,
+  ),
 };
 
 ServerProbe createProbe(MediaServerType type) => switch (type) {
@@ -40,6 +46,7 @@ ServerProbe createProbe(MediaServerType type) => switch (type) {
   MediaServerType.emby => EmbyProbe(),
   MediaServerType.webdav => WebDavProbe(),
   MediaServerType.openlist => OpenListProbe(),
+  MediaServerType.local => const LocalMediaProbe(),
   MediaServerType.fnmovie || MediaServerType.ugreen => throw UnsupportedError(
     'Media library requires account login',
   ),

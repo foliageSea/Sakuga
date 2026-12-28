@@ -367,7 +367,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final showSort = server.type.supportsLibraryOptions;
     final showSearchToggle = mobile && !showFilters;
     final searchVisible = _showFilters || (!mobile && !showSort);
-    final manageDirsAction = directoryBrowsing
+    final manageDirsAction =
+        directoryBrowsing && !server.isGatewayHostedLocal
         ? FTooltip(
             tipBuilder: (_, _) => Text(l.directoryLibrariesManage),
             child: FButton.icon(
@@ -384,7 +385,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final scrapingThisServer =
         scrapeProgress != null &&
         scrapeProgress.running &&
-        scrapeProgress.serverId == server.id;
+        (scrapeProgress.serverId == server.id ||
+            (server.isGatewayHostedLocal &&
+                scrapeProgress.serverId == server.gatewayServerId));
     final scrapeAction =
         server.isWebDavMetadataEnabled && data.hasValue
         ? FTooltip(
