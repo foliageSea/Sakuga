@@ -57,11 +57,21 @@ Future<void> main(List<String> args) async {
         .map((origin) => origin.trim())
         .where((origin) => origin.isNotEmpty)
         .map(Uri.parse);
-    final allowLoopback =
+    final allowLoopbackUpstream = _boolEnv(
+      env,
+      'SAKUGA_ALLOW_LOOPBACK_UPSTREAM',
+      defaultValue: false,
+    );
+    final allowDevLoopback =
         (env['SAKUGA_DEV_ALLOW_LOOPBACK'] == '1' ||
             env['SAKUGA_DEV_ALLOW_LOOPBACK'] == 'true') &&
         (host == '127.0.0.1' || host == '::1' || host == 'localhost');
-    if (allowLoopback) {
+    final allowLoopback = allowLoopbackUpstream || allowDevLoopback;
+    if (allowLoopbackUpstream) {
+      _log.warning(
+        'Loopback upstream access enabled (SAKUGA_ALLOW_LOOPBACK_UPSTREAM).',
+      );
+    } else if (allowDevLoopback) {
       _log.warning('Loopback upstream access enabled (dev mode).');
     }
     final policy = OutboundPolicy(
@@ -220,13 +230,20 @@ int _port() {
   return port;
 }
 
-bool _discoveryEnabled(Map<String, String> env) {
-  final raw = env['SAKUGA_DISCOVERY_ENABLED']?.trim().toLowerCase();
-  if (raw == null || raw.isEmpty) return true;
+bool _boolEnv(
+  Map<String, String> env,
+  String key, {
+  required bool defaultValue,
+}) {
+  final raw = env[key]?.trim().toLowerCase();
+  if (raw == null || raw.isEmpty) return defaultValue;
   if (raw == '1' || raw == 'true' || raw == 'yes' || raw == 'on') return true;
   if (raw == '0' || raw == 'false' || raw == 'no' || raw == 'off') return false;
   throw const FormatException();
 }
+
+bool _discoveryEnabled(Map<String, String> env) =>
+    _boolEnv(env, 'SAKUGA_DISCOVERY_ENABLED', defaultValue: true);
 
 int _discoveryPort(Map<String, String> env) {
   final raw = env['SAKUGA_DISCOVERY_PORT']?.trim();

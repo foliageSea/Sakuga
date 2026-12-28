@@ -53,6 +53,7 @@ docker compose up --build -d --wait
 | `SAKUGA_WEB_PORT` | `8080`，只发布在宿主机 IPv4 回环（`127.0.0.1`），映射到容器的 `8080`。页面、API 和媒体共用此端口。 |
 | `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。固定地址时必须与浏览器实际访问的协议、主机及端口一致，不要填路径。也可设置 `*` 启用下述动态模式。HTTPS 时使用 Secure 会话 Cookie。 |
 | `SAKUGA_ALLOWED_ORIGINS` | 未设置或留空（默认）：在网页确认后授权精确 origin。非空：严格模式，只允许部署者指定的 origin，网页不能放宽；例如 `https://jellyfin.example.net,http://192.168.1.22:8096`。用逗号分隔，每项只填协议、主机和端口，不带路径，不支持通配符。媒体服务器部署在子路径下时，在网页填写完整服务地址。 |
+| `SAKUGA_ALLOW_LOOPBACK_UPSTREAM` | 默认 `false`。设为 `true` 时允许网关访问回环地址（`127.0.0.1` / `::1` / `localhost`）上的同机媒体服务器（常见于 `network_mode: host` 同机部署）；仍需经过 origin 授权，且继续拦截 `169.254.x.x` 等其他特殊地址。 |
 | `SAKUGA_DISCOVERY_ENABLED` | 默认 `true`。启用局域网 UDP 自动发现响应（供原生端在连接网关时自动发现）。公网部署可设为 `false` 关闭。 |
 | `SAKUGA_DISCOVERY_PORT` | 默认 `7369`（UDP）。原生客户端局域网发现探测端口。 |
 | `SAKUGA_GATEWAY_NAME` | 可选，网关在局域网发现列表中显示的自定义名称（最多 64 字符）。 |
