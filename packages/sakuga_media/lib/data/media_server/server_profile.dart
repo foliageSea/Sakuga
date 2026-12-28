@@ -1,4 +1,4 @@
-enum MediaServerType { jellyfin, emby, fnmovie, ugreen, webdav, openlist }
+enum MediaServerType { jellyfin, emby, fnmovie, ugreen, openlist, webdav }
 
 /// Per-server online metadata scraping mode for directory-based servers
 /// (WebDAV, OpenList / AList, and future SMB).
