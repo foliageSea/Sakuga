@@ -916,6 +916,58 @@ void main() {
     expect(find.text('New NAS'), findsOneWidget);
   });
 
+  testWidgets(
+    'Web ServersSection shows quick origin authorization warning button',
+    (tester) async {
+      final authorizedOrigins = <String>{};
+      final gateway = api((request) async {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/v1/servers'):
+            return json([
+              {
+                'id': 's1',
+                'name': 'Synced WebDAV',
+                'type': 'webdav',
+                'baseUrl': 'http://192.168.1.50:8080/dav',
+                'username': 'alice',
+                'authMode': 'account',
+                'configured': true,
+                'revision': 1,
+                'userId': 'webdav',
+                if (!authorizedOrigins.contains('http://192.168.1.50:8080'))
+                  'needsOriginAuthorization': true,
+              },
+            ]);
+          case ('POST', '/api/v1/servers/authorize'):
+            final body = jsonDecode(request.body) as Map;
+            final origin = Uri.parse(body['baseUrl'] as String).origin;
+            if (body['confirmedOrigin'] == origin) {
+              authorizedOrigins.add(origin);
+            }
+            return json({
+              'origin': authorizedOrigins.contains(origin) ? null : origin,
+            });
+          default:
+            return json({'error': 'notFound'}, 404);
+        }
+      });
+
+      await openServers(tester, gateway, loadFromGateway: true);
+
+      final warningBtn = find.byKey(
+        const ValueKey('authorize-server-origin-s1'),
+      );
+      expect(warningBtn, findsOneWidget);
+
+      await tap(tester, 'authorize-server-origin-s1');
+      expect(find.text('http://192.168.1.50:8080'), findsOneWidget);
+      await tap(tester, 'confirm-server-origin');
+
+      expect(authorizedOrigins, contains('http://192.168.1.50:8080'));
+      expect(warningBtn, findsNothing);
+    },
+  );
+
   test('late 401 cannot sign a user out of a newer session', () async {
     final oldResponse = Completer<http.Response>();
     final started = Completer<void>();

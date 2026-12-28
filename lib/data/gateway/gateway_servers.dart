@@ -16,11 +16,13 @@ class GatewayServerRecord {
     required this.profile,
     required this.accountMode,
     required this.revision,
+    this.needsOriginAuthorization = false,
   });
 
   final ServerProfile profile;
   final bool accountMode;
   final int revision;
+  final bool needsOriginAuthorization;
 
   factory GatewayServerRecord.fromJson(Object? value) {
     final json = value as Map<String, dynamic>;
@@ -53,6 +55,7 @@ class GatewayServerRecord {
       ),
       accountMode: authMode == 'account',
       revision: json['revision'] as int,
+      needsOriginAuthorization: json['needsOriginAuthorization'] == true,
     );
   }
 }

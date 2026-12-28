@@ -232,6 +232,18 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
     if (mounted && saved == true) ref.invalidate(serversProvider);
   });
 
+  Future<void> _authorizeOrigin(ServerProfile server) => _run(() async {
+    final authorized = await _authorizeServerOrigin(
+      context,
+      ref.read(gatewayServerDirectoryProvider),
+      baseUrl: server.baseUrl,
+      type: server.type,
+    );
+    if (authorized && mounted) {
+      ref.invalidate(serversProvider);
+    }
+  });
+
   Future<void> _switch(ServerProfile server) async {
     if (_busy) return;
     final confirmed = await confirmSwitchServer(context, server);
@@ -403,11 +415,21 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final server = items[index];
+                      final needsOriginAuth =
+                          ref
+                              .read(gatewayServerDirectoryProvider)
+                              .recordFor(server.id)
+                              ?.needsOriginAuthorization ==
+                          true;
                       return ServerTile(
                         key: ValueKey(server.id),
                         server: server,
                         active: server.id == items.first.id,
                         switching: false,
+                        showAuthorizeOrigin: needsOriginAuth,
+                        onAuthorizeOrigin: _busy
+                            ? null
+                            : () => _authorizeOrigin(server),
                         onSwitch: _busy ? null : () => _switch(server),
                         onEdit: _busy ? null : () => _editor(server),
                         onDelete: _busy ? null : () => _remove(server),
