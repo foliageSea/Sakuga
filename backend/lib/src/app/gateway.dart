@@ -412,6 +412,45 @@ class Gateway {
           );
           return _restResponse(204);
         }
+        if (subpath case ['metadata', 'scrape'] when method == 'POST') {
+          if (!server.profile.type.supportsDirectoryMetadata) {
+            throw ApiError.unsupported;
+          }
+          final body = await _readRestJson(shelfRequest);
+          checkOwner();
+          _directory.checkCurrent(server);
+          if (!server.configured) throw const ApiError(403, 'auth');
+          final client = _directory.browser(server).client;
+          if (client is! DirectoryMediaClient) throw ApiError.unsupported;
+          final libraryId = str(body, 'libraryId', max: 2048);
+          final forceRefresh = flag(body, 'forceRefresh') ?? false;
+          final progress = _metadata.startBatchScrape(
+            serverId: server.id,
+            client: client,
+            userId: server.userId,
+            libraryId: libraryId,
+            serverMode: server.profile.webDavMetadataMode,
+            forceRefresh: forceRefresh,
+          );
+          return _restResponse(200, progress.toJson());
+        }
+        if (subpath case ['metadata', 'scrape'] when method == 'GET') {
+          if (!server.profile.type.supportsDirectoryMetadata) {
+            throw ApiError.unsupported;
+          }
+          return _restResponse(
+            200,
+            _metadata.batchScrapeStatus(server.id).toJson(),
+          );
+        }
+        if (subpath case ['metadata', 'scrape'] when method == 'DELETE') {
+          if (!server.profile.type.supportsDirectoryMetadata) {
+            throw ApiError.unsupported;
+          }
+          checkOwner();
+          _metadata.cancelBatchScrape(server.id);
+          return _restResponse(204);
+        }
         if (subpath case ['items', final itemId, 'playback']
             when method == 'POST') {
           final body = await _readRestJson(shelfRequest);
@@ -592,9 +631,6 @@ class Gateway {
             ? <String, ProgressEntry>{}
             : await _progress.entries(server);
         fence();
-        if (server.profile.isWebDavMetadataEnabled) {
-          _metadata.enqueueWebDavItems(server.profile, page.items);
-        }
         return _restResponse(
           200,
           GatewayCodec.encodePage(
@@ -615,13 +651,6 @@ class Gateway {
         final item = await client.item(user, id);
         final pending = await _progress.entry(server, id);
         fence();
-        if (server.profile.isWebDavMetadataEnabled) {
-          _metadata.enqueueWebDavItems(
-            server.profile,
-            [item],
-            fetchEpisodes: item.type == MediaType.series,
-          );
-        }
         return _restResponse(
           200,
           encode(pending?.apply(item) ?? item, banner: true),

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
 
 import '../../core/app_exception.dart';
@@ -74,7 +73,6 @@ final libraryItemProvider = FutureProvider.autoDispose
         if (path != null &&
             path != '/' &&
             (item.type == MediaType.series || item.type == MediaType.movie)) {
-          final scopeToken = Object();
           final norm = WebDavPathCodec.normalizeRelativePath(path);
           late final StreamSubscription<MetadataUpdateEvent> sub;
           sub = queue.updates.listen((event) {
@@ -88,29 +86,7 @@ final libraryItemProvider = FutureProvider.autoDispose
               ref.invalidateSelf();
             }
           });
-          ref.onDispose(() {
-            sub.cancel();
-            queue.cancelScope(scopeToken);
-          });
-          if (item.overview == null ||
-              item.overview!.isEmpty ||
-              item.poster == null) {
-            queue.enqueue(
-              serverId: library.client.server.id,
-              normalizedPath: norm,
-              isDirectory: codec.isFolderId(query.itemId),
-              mediaKind: item.type == MediaType.series
-                  ? MetadataMediaKind.series
-                  : MetadataMediaKind.movie,
-              displayName: item.name,
-              enabledOverride: true,
-              sourceModeOverride: metadataSourceModeFor(
-                library.client.server.webDavMetadataMode,
-              ),
-              fetchEpisodes: item.type == MediaType.series,
-              scopeToken: scopeToken,
-            );
-          }
+          ref.onDispose(sub.cancel);
         }
       }
       return ref
@@ -158,7 +134,6 @@ final seriesEpisodesProvider = FutureProvider.autoDispose
         final codec = WebDavPathCodec();
         final path = codec.decode(query.seriesId);
         if (path != null && path != '/') {
-          final scopeToken = Object();
           final norm = WebDavPathCodec.normalizeRelativePath(path);
           late final StreamSubscription<MetadataUpdateEvent> sub;
           sub = queue.updates.listen((event) {
@@ -172,22 +147,7 @@ final seriesEpisodesProvider = FutureProvider.autoDispose
               ref.invalidateSelf();
             }
           });
-          ref.onDispose(() {
-            sub.cancel();
-            queue.cancelScope(scopeToken);
-          });
-          queue.enqueue(
-            serverId: client.server.id,
-            normalizedPath: norm,
-            isDirectory: true,
-            mediaKind: MetadataMediaKind.series,
-            enabledOverride: true,
-            sourceModeOverride: metadataSourceModeFor(
-              client.server.webDavMetadataMode,
-            ),
-            fetchEpisodes: true,
-            scopeToken: scopeToken,
-          );
+          ref.onDispose(sub.cancel);
         }
       }
       final episodes = await client

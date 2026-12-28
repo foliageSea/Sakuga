@@ -25,6 +25,9 @@ import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
 import '../detail/detail_page.dart';
 import '../home/home_providers.dart';
+import '../metadata/metadata_batch_scrape_controller.dart';
+import '../metadata/metadata_batch_scrape_dialog.dart';
+import '../metadata/metadata_scrape_icon.dart';
 import '../settings/directory_library_widgets.dart';
 import 'library_filters.dart';
 import 'library_providers.dart';
@@ -377,6 +380,60 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             ),
           )
         : null;
+    final scrapeProgress = ref.watch(metadataBatchScrapeProvider);
+    final scrapingThisServer =
+        scrapeProgress != null &&
+        scrapeProgress.running &&
+        scrapeProgress.serverId == server.id;
+    final scrapeAction =
+        server.isWebDavMetadataEnabled && data.hasValue
+        ? FTooltip(
+            tipBuilder: (_, _) => Text(l.libraryScrapeMetadata),
+            child: scrapingThisServer
+                ? FButton(
+                    key: const ValueKey('library-scrape-metadata'),
+                    builder: responsiveButtonContent,
+                    variant: .outline,
+                    size: .sm,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: FCircularProgress(),
+                    ),
+                    onPress: () => unawaited(
+                      _openMetadataScrapeDialog(
+                        data.requireValue,
+                        libraryId: activeViewId,
+                        scopeLabel: _folderStack.isNotEmpty
+                            ? _folderStack.last.name
+                            : selectedRootView?.name,
+                      ),
+                    ),
+                    child: Text(
+                      scrapeProgress.total > 0
+                          ? '${scrapeProgress.completed}/${scrapeProgress.total}'
+                          : '…',
+                    ),
+                  )
+                : FButton.icon(
+                    key: const ValueKey('library-scrape-metadata'),
+                    variant: .ghost,
+                    size: .sm,
+                    semanticsLabel: l.libraryScrapeMetadata,
+                    onPress: () => unawaited(
+                      _openMetadataScrapeDialog(
+                        data.requireValue,
+                        libraryId: activeViewId,
+                        scopeLabel: _folderStack.isNotEmpty
+                            ? _folderStack.last.name
+                            : selectedRootView?.name,
+                      ),
+                    ),
+                    child: const MetadataScrapeIcon(),
+                  ),
+          )
+        : null;
     final filterToolbar = showFilters || showSort || showSearchToggle
         ? LibraryToolbar(
             showFilters: showFilters,
@@ -397,16 +454,20 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             onClear: _clearFilters,
           )
         : null;
-    final toolbar = manageDirsAction != null && filterToolbar != null
-        ? Row(
+    final toolbarItems = <Widget>[
+      ?manageDirsAction,
+      ?filterToolbar,
+      ?scrapeAction,
+    ];
+    final toolbar = toolbarItems.isEmpty
+        ? null
+        : toolbarItems.length == 1
+        ? toolbarItems.single
+        : Row(
             mainAxisSize: MainAxisSize.min,
-            children: [
-              manageDirsAction,
-              const SizedBox(width: 4),
-              filterToolbar,
-            ],
-          )
-        : (manageDirsAction ?? filterToolbar);
+            spacing: 4,
+            children: toolbarItems,
+          );
 
     final content = NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
@@ -517,6 +578,18 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       child: page,
     );
   }
+
+  Future<void> _openMetadataScrapeDialog(
+    LibraryData library, {
+    String? libraryId,
+    String? scopeLabel,
+  }) => showMetadataBatchScrapeDialog(
+    context,
+    client: library.client,
+    userId: library.userId,
+    libraryId: libraryId,
+    scopeLabel: scopeLabel,
+  );
 
   bool _onScroll(ScrollNotification notification) {
     if (_searchTerm.isNotEmpty) return false;

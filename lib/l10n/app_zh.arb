@@ -519,7 +519,7 @@
   "openlistToken": "静态令牌（Token）",
   "openlistTokenHelp": "可在 OpenList / AList 后台「设置 → 其他 → 令牌」获取永久令牌，无需频繁重新登录。",
   "metadataSettingsTitle": "在线元数据刮削（WebDAV / OpenList）",
-  "metadataScrapingEnable": "启用自动匹配元数据",
+  "metadataScrapingEnable": "启用元数据刮削",
   "metadataScrapingEnableHelp": "默认关闭。开启后将清洗后的 WebDAV 文件夹/文件名发送至 Bangumi 或 TMDB 补充海报与简介（本地 NFO 与封面优先）。",
   "metadataSourceMode": "刮削源",
   "metadataSourceAuto": "自动",
@@ -664,5 +664,46 @@
     }
   },
   "castFfmpegStatusMissing": "未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。",
-  "externalLinks": "相关链接"
+  "externalLinks": "相关链接",
+  "libraryScrapeMetadata": "刮削元数据",
+  "libraryScrapeMetadataCancel": "正在刮削元数据（点击取消）",
+  "libraryScrapeDone": "刮削完成：已匹配 {matched} / {total}",
+  "@libraryScrapeDone": {
+    "placeholders": {
+      "matched": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "libraryScrapeCancelled": "已取消刮削",
+  "libraryScrapeFailed": "刮削失败，请检查网络或设置",
+  "libraryScrapeModeMissingTitle": "仅刮削缺失项",
+  "libraryScrapeModeMissingDesc": "跳过已有元数据的影片，仅补充未刮削或匹配失败的条目。",
+  "libraryScrapeModeFullTitle": "全量重新刮削",
+  "libraryScrapeModeFullDesc": "重新拉取所有影片的元数据，已手动锁定的匹配会保留。",
+  "libraryScrapeStartAction": "开始刮削",
+  "libraryScrapeScanning": "正在扫描媒体库目录…",
+  "libraryScrapeProgress": "正在刮削 {completed} / {total}",
+  "@libraryScrapeProgress": {
+    "placeholders": {
+      "completed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "libraryScrapeStats": "已匹配 {matched} · 已跳过 {skipped}",
+  "@libraryScrapeStats": {
+    "placeholders": {
+      "matched": { "type": "int" },
+      "skipped": { "type": "int" }
+    }
+  },
+  "libraryScrapeCurrentItem": "正在处理：{name}",
+  "@libraryScrapeCurrentItem": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "libraryScrapeRunInBackground": "后台运行",
+  "libraryScrapeStopAction": "停止刮削",
+  "libraryScrapeAgainAction": "再次刮削",
+  "libraryScrapeSummaryEmpty": "当前媒体库中没有可刮削的影片。"
 }

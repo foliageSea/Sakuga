@@ -537,7 +537,7 @@
   "openlistToken": "Static Token",
   "openlistTokenHelp": "Copy the permanent token from OpenList / AList Settings → Other → Token to avoid token expiration.",
   "metadataSettingsTitle": "Online Metadata (WebDAV / OpenList)",
-  "metadataScrapingEnable": "Auto-match online metadata",
+  "metadataScrapingEnable": "Enable metadata scraping",
   "metadataScrapingEnableHelp": "Off by default. Sends cleaned WebDAV folder/file names to Bangumi or TMDB to fetch posters and synopses. Local NFO and artwork always take priority.",
   "metadataSourceMode": "Source",
   "metadataSourceAuto": "Auto",
@@ -682,5 +682,46 @@
     }
   },
   "castFfmpegStatusMissing": "FFmpeg not found. Install FFmpeg or specify its path below.",
-  "externalLinks": "Related Links"
+  "externalLinks": "Related Links",
+  "libraryScrapeMetadata": "Scrape metadata",
+  "libraryScrapeMetadataCancel": "Scraping metadata (tap to cancel)",
+  "libraryScrapeDone": "Scrape complete: {matched} / {total} matched",
+  "@libraryScrapeDone": {
+    "placeholders": {
+      "matched": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "libraryScrapeCancelled": "Metadata scraping cancelled",
+  "libraryScrapeFailed": "Metadata scraping failed",
+  "libraryScrapeModeMissingTitle": "Scrape missing only",
+  "libraryScrapeModeMissingDesc": "Skip items that already have metadata and only fill missing or unmatched ones.",
+  "libraryScrapeModeFullTitle": "Full rescrape",
+  "libraryScrapeModeFullDesc": "Re-fetch metadata for all items while keeping manual matches.",
+  "libraryScrapeStartAction": "Start Scraping",
+  "libraryScrapeScanning": "Scanning library directories…",
+  "libraryScrapeProgress": "Scraping {completed} / {total}",
+  "@libraryScrapeProgress": {
+    "placeholders": {
+      "completed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "libraryScrapeStats": "Matched {matched} · Skipped {skipped}",
+  "@libraryScrapeStats": {
+    "placeholders": {
+      "matched": { "type": "int" },
+      "skipped": { "type": "int" }
+    }
+  },
+  "libraryScrapeCurrentItem": "Processing: {name}",
+  "@libraryScrapeCurrentItem": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "libraryScrapeRunInBackground": "Run in background",
+  "libraryScrapeStopAction": "Stop",
+  "libraryScrapeAgainAction": "Scrape again",
+  "libraryScrapeSummaryEmpty": "No scrapable items found in this library."
 }

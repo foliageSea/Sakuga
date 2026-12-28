@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
 
 import '../../core/app_exception.dart';
@@ -214,40 +213,6 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
       sub.cancel();
       queue.cancelScope(scopeToken);
     });
-    _enqueueWebDavItems(queue, server, initialItems, scopeToken);
-  }
-
-  void _enqueueWebDavItems(
-    MetadataScrapeQueue queue,
-    ServerProfile server,
-    List<MediaItem> items,
-    Object scopeToken,
-  ) {
-    if (!server.isWebDavMetadataEnabled) return;
-    final mode = metadataSourceModeFor(server.webDavMetadataMode);
-    for (final item in items) {
-      if (item.type != MediaType.series && item.type != MediaType.movie) {
-        continue;
-      }
-      // Skip items that already have full local metadata + poster.
-      if (item.poster != null && item.overview != null && item.overview!.isNotEmpty) {
-        continue;
-      }
-      final path = _codec.decode(item.id);
-      if (path == null || path == '/') continue;
-      queue.enqueue(
-        serverId: server.id,
-        normalizedPath: path,
-        isDirectory: _codec.isFolderId(item.id),
-        mediaKind: item.type == MediaType.series
-            ? MetadataMediaKind.series
-            : MetadataMediaKind.movie,
-        displayName: item.name,
-        enabledOverride: true,
-        sourceModeOverride: mode,
-        scopeToken: scopeToken,
-      );
-    }
   }
 
   /// Appends the next page.
@@ -284,14 +249,6 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
           moreAvailable: page.hasMore,
         ),
       );
-      if (data.client.server.isWebDavMetadataEnabled) {
-        _enqueueWebDavItems(
-          ref.read(metadataScrapeQueueProvider),
-          data.client.server,
-          page.items,
-          this,
-        );
-      }
     } catch (error, stackTrace) {
       if (!ref.mounted || !identical(state.value, loading)) return;
       log.warning('Failed to load more items', error, stackTrace);
