@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/webdav/webdav_protocol.dart';
 
+import '../../data/gateway/gateway_api.dart';
 import '../../data/gateway/gateway_metadata.dart';
 import '../cast/cast_controller.dart';
 import '../cast/cast_device_sheet.dart';
@@ -741,7 +742,9 @@ class _Hero extends StatelessWidget {
             if ((!pending &&
                     userId != null &&
                     (item.type == MediaType.movie || seriesDetail)) ||
-                (isOfflineDownloadsSupported && !pending && userId != null) ||
+                (supportsOfflineDownloadFor(client.server) &&
+                    !pending &&
+                    userId != null) ||
                 (isDlnaCastSupported &&
                     !pending &&
                     userId != null &&
@@ -781,7 +784,7 @@ class _Hero extends StatelessWidget {
                       displayName: detailItemTitle(context, item),
                     ),
                   ],
-                  if (isOfflineDownloadsSupported &&
+                  if (supportsOfflineDownloadFor(client.server) &&
                       !pending &&
                       userId != null) ...[
                     const SizedBox(width: 8),
@@ -894,7 +897,7 @@ class _Hero extends StatelessWidget {
                             client.server.type.supportsDirectoryMetadata &&
                             (item.type == MediaType.movie || seriesDetail);
                         final showDownloads =
-                            isOfflineDownloadsSupported &&
+                            supportsOfflineDownloadFor(client.server) &&
                             !pending &&
                             userId != null;
                         final showCast =
@@ -1819,7 +1822,7 @@ class _EpisodesState extends ConsumerState<_Episodes> {
               children: [_SectionTitle(l.episodes), ?count],
             ),
           ),
-          if (isOfflineDownloadsSupported && hasEpisodes && server != null)
+          if (supportsOfflineDownloadFor(server) && hasEpisodes && server != null)
             FButton(
               key: const ValueKey('detail-episodes-batch-download'),
               variant: .ghost,
@@ -2085,7 +2088,7 @@ class _EpisodeCard extends ConsumerWidget {
           ? (_) => _showContextMenu(context, ref)
           : null,
       posterAction:
-          isOfflineDownloadsSupported && server != null && userId != null
+          supportsOfflineDownloadFor(server) && server != null && userId != null
           ? EpisodeDownloadBadge(
               server: server!,
               userId: userId!,
@@ -2498,8 +2501,17 @@ class _WebDavMetadataMatchButton extends ConsumerWidget {
         final seasonNumber = item.type == MediaType.season
             ? item.indexNumber
             : null;
-        if (kIsWeb) {
-          final gateway = ref.read(gatewayMetadataClientProvider);
+        if (kIsWeb || server.isGatewayHostedLocal) {
+          final gateway = kIsWeb
+              ? ref.read(gatewayMetadataClientProvider)
+              : switch (ref.read(nativeSyncGatewayApiProvider)) {
+                  final api? => GatewayMetadataClient(api),
+                  null => null,
+                };
+          if (gateway == null) return;
+          final targetServerId = server.isGatewayHostedLocal
+              ? server.gatewayServerId
+              : server.id;
           await showMetadataMatchDialog(
             context,
             serverId: server.id,
@@ -2509,18 +2521,18 @@ class _WebDavMetadataMatchButton extends ConsumerWidget {
             displayName: displayName,
             seasonNumber: seasonNumber,
             searchOverride: (query, {required kind, provider}) => gateway.search(
-              server.id,
+              targetServerId,
               query,
               kind: kind,
               provider: provider,
             ),
             applyOverride: (cand) => gateway.setManualBinding(
-              server.id,
+              targetServerId,
               path,
               cand,
               seasonNumber: seasonNumber,
             ),
-            clearOverride: () => gateway.clearBinding(server.id, path),
+            clearOverride: () => gateway.clearBinding(targetServerId, path),
           );
           return;
         }

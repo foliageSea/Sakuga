@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../local/local_media_paths.dart';
 import '../media_server/server_profile.dart';
 import '../metadata/metadata_models.dart';
 import '../ugreen/ugreen_transport.dart';
@@ -12,6 +13,9 @@ const syncExchangeMaxBytes = 2 * 1024 * 1024;
 /// exact same logical identity key.
 String normalizeSyncBaseUrl(String baseUrl, MediaServerType type) {
   final trimmed = baseUrl.trim();
+  if (type == MediaServerType.local) {
+    return canonicalLocalSyncPath(trimmed);
+  }
   final uri = Uri.tryParse(trimmed);
   if (uri == null ||
       (uri.scheme != 'http' && uri.scheme != 'https') ||
@@ -53,6 +57,8 @@ String effectiveLocalProgressUserId(ServerProfile server) =>
     switch (server.type) {
       MediaServerType.webdav =>
         server.userId.isEmpty ? 'webdav' : server.userId,
+      MediaServerType.local =>
+        server.userId.isEmpty ? 'local' : server.userId,
       MediaServerType.openlist =>
         server.userId.isNotEmpty ? server.userId : 'openlist',
       MediaServerType.fnmovie =>
@@ -76,6 +82,8 @@ class SyncServerPayload {
     this.certificateFingerprint = '',
     this.webDavMetadataMode = WebDavMetadataMode.off,
     this.directoryLibraries = const [],
+    this.gatewayServerId = '',
+    this.gatewayInstanceId = '',
   });
 
   final String name;
@@ -91,6 +99,8 @@ class SyncServerPayload {
   final String certificateFingerprint;
   final WebDavMetadataMode webDavMetadataMode;
   final List<DirectoryLibrary> directoryLibraries;
+  final String gatewayServerId;
+  final String gatewayInstanceId;
 
   bool get hasCredentials =>
       usesAccount ? accessToken.isNotEmpty : apiKey.isNotEmpty;
@@ -98,6 +108,8 @@ class SyncServerPayload {
   factory SyncServerPayload.fromProfile(
     ServerProfile server, {
     required bool includeCredentials,
+    String? overrideGatewayServerId,
+    String? overrideGatewayInstanceId,
   }) {
     final normalizedUrl = normalizeSyncBaseUrl(server.baseUrl, server.type);
     final account = server.usesAccount;
@@ -125,6 +137,12 @@ class SyncServerPayload {
       directoryLibraries: server.type.supportsDirectoryBrowsing
           ? DirectoryLibrary.normalizeList(server.directoryLibraries)
           : const [],
+      gatewayServerId: server.type == MediaServerType.local
+          ? (overrideGatewayServerId ?? server.gatewayServerId).trim()
+          : '',
+      gatewayInstanceId: server.type == MediaServerType.local
+          ? (overrideGatewayInstanceId ?? server.gatewayInstanceId).trim()
+          : '',
     );
   }
 
@@ -139,6 +157,8 @@ class SyncServerPayload {
     certificateFingerprint: certificateFingerprint,
     webDavMetadataMode: webDavMetadataMode,
     directoryLibraries: directoryLibraries,
+    gatewayServerId: gatewayServerId,
+    gatewayInstanceId: gatewayInstanceId,
   );
 
   /// Converts to a [ServerProfile], optionally preserving credentials from an
@@ -181,6 +201,12 @@ class SyncServerPayload {
             : (keepCreds && existing.userId.isNotEmpty
                   ? existing.userId
                   : 'webdav'),
+      MediaServerType.local =>
+        userId.isNotEmpty
+            ? userId
+            : (keepCreds && existing.userId.isNotEmpty
+                  ? existing.userId
+                  : 'local'),
       _ =>
         usesAccount
             ? (userId.isNotEmpty
@@ -209,6 +235,16 @@ class SyncServerPayload {
       directoryLibraries: type.supportsDirectoryBrowsing
           ? directoryLibraries
           : const [],
+      gatewayServerId: type == MediaServerType.local
+          ? (gatewayServerId.isNotEmpty
+                ? gatewayServerId
+                : (existing?.gatewayServerId ?? ''))
+          : '',
+      gatewayInstanceId: type == MediaServerType.local
+          ? (gatewayInstanceId.isNotEmpty
+                ? gatewayInstanceId
+                : (existing?.gatewayInstanceId ?? ''))
+          : '',
     );
   }
 
@@ -236,6 +272,10 @@ class SyncServerPayload {
         for (final lib in DirectoryLibrary.normalizeList(directoryLibraries))
           lib.toJson(),
       ],
+    if (type == MediaServerType.local && gatewayServerId.isNotEmpty)
+      'gatewayServerId': gatewayServerId,
+    if (type == MediaServerType.local && gatewayInstanceId.isNotEmpty)
+      'gatewayInstanceId': gatewayInstanceId,
   };
 
   factory SyncServerPayload.fromJson(Map<String, dynamic> json) {
@@ -329,6 +369,12 @@ class SyncServerPayload {
       certificateFingerprint: fingerprint,
       webDavMetadataMode: metaMode,
       directoryLibraries: DirectoryLibrary.normalizeList(libs),
+      gatewayServerId: type == MediaServerType.local
+          ? readStr('gatewayServerId', max: 128).trim()
+          : '',
+      gatewayInstanceId: type == MediaServerType.local
+          ? readStr('gatewayInstanceId', max: 128).trim()
+          : '',
     );
   }
 }

@@ -122,6 +122,23 @@ class GatewayServerDirectory {
 
   GatewayServerRecord? recordFor(String id) => _records[id];
 
+  Future<({bool enabled, List<String> roots})> fetchLocalRoots() async {
+    final result = await api.request('GET', ['local-roots']);
+    if (result case {
+      'enabled': final bool enabled,
+      'roots': final List rawRoots,
+    }) {
+      return (
+        enabled: enabled,
+        roots: [
+          for (final r in rawRoots)
+            if (r is String && r.isNotEmpty) r,
+        ],
+      );
+    }
+    return (enabled: false, roots: const <String>[]);
+  }
+
   Future<List<ServerProfile>> load() async {
     final result = await api.request('GET', ['servers']);
     if (result is! List) throw const GatewayFailure('invalidData');

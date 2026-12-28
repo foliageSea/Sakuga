@@ -2008,4 +2008,37 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryScrapeSummaryEmpty => '当前媒体库中没有可刮削的影片。';
+
+  @override
+  String get serverTypeLocal => '本地挂载';
+
+  @override
+  String get serverLocalPathLabel => '本地目录路径';
+
+  @override
+  String get serverLocalPathHint => '例如 D:\\Anime 或 /media';
+
+  @override
+  String get serverLocalBrowseFolder => '选择文件夹';
+
+  @override
+  String get serverLocalGatewayBadge => '网关';
+
+  @override
+  String get serverLocalGatewayHint => '仅可挂载网关 SAKUGA_MEDIA_ROOTS 白名单内的只读目录。';
+
+  @override
+  String get serverLocalGatewayDisabled =>
+      '网关未启用本地挂载。请在 Docker 配置中设置 SAKUGA_MEDIA_ROOTS（如 /media）并只读挂载媒体目录。';
+
+  @override
+  String get serverLocalGatewayRootsLabel => '可用挂载根目录';
+
+  @override
+  String get serverLocalGatewayReadOnlyHint =>
+      '此媒体库挂载在已连接的 Sakuga 网关上，路径和目录请在网关 Web 端管理。';
+
+  @override
+  String get serverLocalNativeOnlyHint =>
+      '本机挂载目录仅在当前电脑有效，不会跨设备同步；如需多端共享，请在 Docker 网关中添加。';
 }

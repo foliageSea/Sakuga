@@ -1,4 +1,4 @@
-enum MediaServerType { jellyfin, emby, fnmovie, ugreen, openlist, webdav }
+enum MediaServerType { jellyfin, emby, fnmovie, ugreen, openlist, webdav, local }
 
 /// Per-server online metadata scraping mode for directory-based servers
 /// (WebDAV, OpenList / AList, and future SMB).
@@ -99,7 +99,10 @@ extension MediaServerCapabilities on MediaServerType {
   bool get syncsPlaybackProgress =>
       this != MediaServerType.ugreen && !supportsDirectoryBrowsing;
   bool get supportsDirectoryBrowsing =>
-      this == MediaServerType.webdav || this == MediaServerType.openlist;
+      this == MediaServerType.webdav ||
+      this == MediaServerType.openlist ||
+      this == MediaServerType.local;
+  bool get isLocalMount => this == MediaServerType.local;
   bool get supportsDirectoryMetadata => supportsDirectoryBrowsing;
   bool get supportsApiKeyAuth =>
       this == MediaServerType.jellyfin || this == MediaServerType.openlist;
@@ -121,6 +124,8 @@ class ServerProfile {
     this.certificateFingerprint = '',
     this.webDavMetadataMode = WebDavMetadataMode.off,
     this.directoryLibraries = const [],
+    this.gatewayServerId = '',
+    this.gatewayInstanceId = '',
   });
 
   final String id;
@@ -137,6 +142,22 @@ class ServerProfile {
   final String certificateFingerprint;
   final WebDavMetadataMode webDavMetadataMode;
   final List<DirectoryLibrary> directoryLibraries;
+
+  /// Non-empty on native clients when this `MediaServerType.local` server is
+  /// mounted on the connected Sakuga Gateway rather than on the local device.
+  final String gatewayServerId;
+
+  /// Instance ID of the gateway hosting this mounted local library.
+  final String gatewayInstanceId;
+
+  /// True when this server is a gateway-hosted local mount accessed remotely
+  /// from a native client via the gateway API.
+  bool get isGatewayHostedLocal =>
+      type == MediaServerType.local && gatewayServerId.isNotEmpty;
+
+  /// True when this server points directly to a directory on the current host.
+  bool get isDeviceLocalMount =>
+      type == MediaServerType.local && gatewayServerId.isEmpty;
 
   bool get isWebDavMetadataEnabled =>
       type.supportsDirectoryMetadata &&
@@ -165,6 +186,8 @@ class ServerProfile {
     String? certificateFingerprint,
     WebDavMetadataMode? webDavMetadataMode,
     List<DirectoryLibrary>? directoryLibraries,
+    String? gatewayServerId,
+    String? gatewayInstanceId,
   }) => ServerProfile(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -180,6 +203,8 @@ class ServerProfile {
         certificateFingerprint ?? this.certificateFingerprint,
     webDavMetadataMode: webDavMetadataMode ?? this.webDavMetadataMode,
     directoryLibraries: directoryLibraries ?? this.directoryLibraries,
+    gatewayServerId: gatewayServerId ?? this.gatewayServerId,
+    gatewayInstanceId: gatewayInstanceId ?? this.gatewayInstanceId,
   );
 
   Map<String, Object> toJson() => {
@@ -198,6 +223,10 @@ class ServerProfile {
         for (final lib in DirectoryLibrary.normalizeList(directoryLibraries))
           lib.toJson(),
       ],
+    if (type == MediaServerType.local && gatewayServerId.isNotEmpty)
+      'gatewayServerId': gatewayServerId,
+    if (type == MediaServerType.local && gatewayInstanceId.isNotEmpty)
+      'gatewayInstanceId': gatewayInstanceId,
     if (usesAccount) ...{
       'accessToken': accessToken,
       'userId': userId,
@@ -233,5 +262,7 @@ class ServerProfile {
                 .map(DirectoryLibrary.fromJson),
           )
         : const [],
+    gatewayServerId: json['gatewayServerId'] as String? ?? '',
+    gatewayInstanceId: json['gatewayInstanceId'] as String? ?? '',
   );
 }

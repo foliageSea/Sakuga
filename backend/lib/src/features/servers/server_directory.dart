@@ -11,6 +11,8 @@ import 'package:sakuga_media/data/fnmovie/fnmovie_auth.dart';
 import 'package:sakuga_media/data/fnmovie/fnmovie_client.dart';
 import 'package:sakuga_media/data/jellyfin/jellyfin_auth.dart';
 import 'package:sakuga_media/data/jellyfin/jellyfin_client.dart';
+import 'package:sakuga_media/data/local/local_media_client.dart';
+import 'package:sakuga_media/data/local/local_media_paths.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/media_server_client.dart';
 import 'package:sakuga_media/data/media_server/server_config.dart';
@@ -49,7 +51,7 @@ class BoundServer {
   String get id => profile.id;
   String get authMode => profile.usesAccount ? 'account' : 'apiKey';
   bool get configured => switch (profile.type) {
-    MediaServerType.webdav => true,
+    MediaServerType.webdav || MediaServerType.local => true,
     MediaServerType.openlist =>
       profile.usesAccount
           ? (profile.username.isEmpty || profile.accessToken.isNotEmpty) &&
@@ -110,10 +112,10 @@ class BoundServer {
 }
 
 class AdapterScope {
-  AdapterScope(this.client, this._dio);
+  AdapterScope(this.client, [this._dio]);
   final MediaServerClient client;
-  final Dio _dio;
-  void close() => _dio.close(force: true);
+  final Dio? _dio;
+  void close() => _dio?.close(force: true);
 }
 
 class ServerDirectory {
@@ -122,15 +124,22 @@ class ServerDirectory {
     this._policy,
     this._resources,
     this._servers, {
+    LocalMediaAccessPolicy localMediaPolicy = const LocalMediaAccessPolicy(
+      allowedRoots: [],
+    ),
     MetadataStore? metadataStore,
     String Function()? metadataLanguage,
-  }) : _metadataStore = metadataStore,
+  }) : _localMediaPolicy = localMediaPolicy,
+       _metadataStore = metadataStore,
        _metadataLanguage = metadataLanguage;
 
   static Future<ServerDirectory> open(
     EncryptedStore store,
     OutboundPolicy policy,
     ResourceService resources, {
+    LocalMediaAccessPolicy localMediaPolicy = const LocalMediaAccessPolicy(
+      allowedRoots: [],
+    ),
     MetadataStore? metadataStore,
     String Function()? metadataLanguage,
   }) async {
@@ -140,6 +149,7 @@ class ServerDirectory {
       policy,
       resources,
       saved.map((id, value) => MapEntry(id, BoundServer.fromStorage(value))),
+      localMediaPolicy: localMediaPolicy,
       metadataStore: metadataStore,
       metadataLanguage: metadataLanguage,
     );
@@ -157,9 +167,13 @@ class ServerDirectory {
   final EncryptedStore _store;
   final OutboundPolicy _policy;
   final ResourceService _resources;
+  final LocalMediaAccessPolicy _localMediaPolicy;
   final MetadataStore? _metadataStore;
   final String Function()? _metadataLanguage;
   final Map<String, BoundServer> _servers;
+
+  bool get localMediaEnabled => _localMediaPolicy.hasAllowedRoots;
+  List<String> get allowedLocalRoots => _localMediaPolicy.resolveAllowedRoots();
   final _browsers = <String, AdapterScope>{};
   static const _originsNamespace = 'authorizedOrigins';
   static const _maxWebOrigins = 128;
@@ -216,8 +230,22 @@ class ServerDirectory {
     String? mediaSourceId,
     int? audioStreamIndex,
   }) {
+    if (profile.type == MediaServerType.local) {
+      return AdapterScope(
+        LocalMediaServerClient(
+          server: profile,
+          policy: _localMediaPolicy,
+          startPlayback: owner == null
+              ? null
+              : _resources.localStarter(owner: owner, profile: profile),
+          metadataStore: _metadataStore,
+          metadataLanguage: _metadataLanguage?.call() ?? 'zh-CN',
+        ),
+      );
+    }
     final dio = _dio(profile);
     return AdapterScope(switch (profile.type) {
+      MediaServerType.local => throw StateError('unreachable'),
       MediaServerType.jellyfin => JellyfinClient(
         server: profile,
         dio: dio,
@@ -312,6 +340,7 @@ class ServerDirectory {
   }
 
   bool needsOriginAuthorization(BoundServer server) {
+    if (server.profile.type == MediaServerType.local) return false;
     try {
       final target = Uri.parse(server.profile.baseUrl);
       return _policy.originRequiringAuthorization(target) != null;
@@ -326,6 +355,7 @@ class ServerDirectory {
   }) async {
     checkOwner();
     final type = _serverType(str(input, 'type'));
+    if (type == MediaServerType.local) return null;
     final target = Uri.parse(
       _baseUrl(str(input, 'baseUrl', max: 2048) ?? '', type),
     );
@@ -493,12 +523,19 @@ class ServerDirectory {
           throw ApiError.invalid;
         }
         final baseUrl = _baseUrl(raw.baseUrl, raw.type);
-        _policy.requireAllowed(Uri.parse(baseUrl));
+        if (raw.type == MediaServerType.local) {
+          _localMediaPolicy.resolveMountRoot(baseUrl);
+        } else {
+          _policy.requireAllowed(Uri.parse(baseUrl));
+        }
         final id = newToken();
         final deviceId = raw.deviceId.isNotEmpty ? raw.deviceId : newToken();
         final String profileUserId;
         final String boundUserId;
         switch (raw.type) {
+          case MediaServerType.local:
+            profileUserId = 'local';
+            boundUserId = 'local';
           case MediaServerType.webdav:
             profileUserId = 'webdav';
             boundUserId = 'webdav';
@@ -614,6 +651,8 @@ class ServerDirectory {
     final String profileUserId;
     final String boundUserId;
     switch (rawProfile.type) {
+      case MediaServerType.local:
+        throw ApiError.unsupported;
       case MediaServerType.webdav:
         profileUserId = rawProfile.userId.isNotEmpty
             ? rawProfile.userId
@@ -706,7 +745,11 @@ class ServerDirectory {
       str(input, 'baseUrl', max: 2048) ?? previous?.baseUrl ?? '',
       type,
     );
-    _policy.requireAllowed(Uri.parse(baseUrl));
+    if (type == MediaServerType.local) {
+      _localMediaPolicy.resolveMountRoot(baseUrl);
+    } else {
+      _policy.requireAllowed(Uri.parse(baseUrl));
+    }
     final name = (str(input, 'name') ?? previous?.name ?? '').trim();
     if (name.isEmpty && !test) throw ApiError.invalid;
     final mode = str(input, 'authMode') ?? prior?.authMode ?? 'account';
@@ -799,14 +842,18 @@ class ServerDirectory {
       accessToken: type == MediaServerType.webdav
           ? (password ?? (same ? previous.accessToken : ''))
           : (account && same ? previous.accessToken : ''),
-      userId: type == MediaServerType.webdav
+      userId: type == MediaServerType.local
+          ? 'local'
+          : type == MediaServerType.webdav
           ? 'webdav'
           : (type == MediaServerType.openlist && account && username.isEmpty)
           ? (same && previous.userId.isNotEmpty ? previous.userId : 'openlist')
           : (account && same ? previous.userId : ''),
       remoteServerId: same ? previous.remoteServerId : '',
     );
-    if (type == MediaServerType.webdav) {
+    if (type == MediaServerType.local) {
+      // Verified below via LocalMediaServerClient.users() within allowed roots.
+    } else if (type == MediaServerType.webdav) {
       // Verified below via WebDavClient.users() -> PROPFIND probe.
     } else if (type == MediaServerType.openlist &&
         account &&
@@ -917,7 +964,8 @@ class ServerDirectory {
         ),
         MediaServerType.fnmovie ||
         MediaServerType.webdav ||
-        MediaServerType.openlist => throw StateError('unreachable'),
+        MediaServerType.openlist ||
+        MediaServerType.local => throw StateError('unreachable'),
       };
       return profile.copyWith(
         accessToken: result.accessToken,
@@ -958,6 +1006,13 @@ class ServerDirectory {
       (throw ApiError.invalid);
 
   static String _baseUrl(String raw, MediaServerType type) {
+    if (type == MediaServerType.local) {
+      try {
+        return normalizeLocalMountPath(raw);
+      } on FormatException {
+        throw ApiError.invalid;
+      }
+    }
     if (type == MediaServerType.ugreen) return normalizeUgreenBaseUrl(raw);
     final url = Uri.parse(normalizeBaseUrl(raw));
     if (url.authority.contains('@') ||

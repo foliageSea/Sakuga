@@ -267,6 +267,15 @@ class ServerTile extends StatelessWidget {
                         softWrap: false,
                       ),
                     ),
+                    if (server.isGatewayHostedLocal)
+                      FBadge(
+                        variant: .outline,
+                        child: Text(
+                          l.serverLocalGatewayBadge,
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
                     Expanded(
                       child: Text(
                         stripBaseUrlScheme(server.baseUrl),

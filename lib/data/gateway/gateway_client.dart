@@ -35,9 +35,78 @@ class GatewayMediaServerClient implements MediaServerClient {
   final ServerProfile server;
 
   @override
-  bool get isConfigured => server.userId.isNotEmpty;
+  bool get isConfigured => server.userId.isNotEmpty || server.isGatewayHostedLocal;
 
-  List<String> _path(List<String> rest) => ['servers', server.id, ...rest];
+  String get _gatewayServerId =>
+      server.gatewayServerId.isNotEmpty ? server.gatewayServerId : server.id;
+
+  List<String> _path(List<String> rest) => ['servers', _gatewayServerId, ...rest];
+
+  MediaImageResource? _decorateImage(MediaImageResource? image) {
+    if (image == null || !api.usesBearerAuth) return image;
+    final resolved = api.resolveMediaUrl(image.urlTemplate);
+    final resolvedLarge = image.largeUrl == null
+        ? null
+        : api.resolveMediaUrl(image.largeUrl!);
+    return MediaImageResource(
+      urlTemplate: resolved,
+      largeUrl: resolvedLarge,
+      cacheKey: image.cacheKey,
+      headers: {...image.headers, ...api.authHeaders},
+    );
+  }
+
+  MediaItem _decorateItem(MediaItem item) {
+    if (!api.usesBearerAuth) return item;
+    return MediaItem(
+      id: item.id,
+      name: item.name,
+      type: item.type,
+      poster: _decorateImage(item.poster),
+      seriesPoster: _decorateImage(item.seriesPoster),
+      backdrop: _decorateImage(item.backdrop),
+      logo: _decorateImage(item.logo),
+      seriesId: item.seriesId,
+      seriesName: item.seriesName,
+      seasonId: item.seasonId,
+      indexNumber: item.indexNumber,
+      parentIndexNumber: item.parentIndexNumber,
+      played: item.played,
+      playbackPosition: item.playbackPosition,
+      lastPlayedAt: item.lastPlayedAt,
+      reportedPlayedPercentage: item.reportedPlayedPercentage,
+      primaryImageAspectRatio: item.primaryImageAspectRatio,
+      overview: item.overview,
+      genres: item.genres,
+      studios: item.studios,
+      people: [
+        for (final p in item.people)
+          MediaPerson(
+            id: p.id,
+            name: p.name,
+            role: p.role,
+            type: p.type,
+            image: _decorateImage(p.image),
+          ),
+      ],
+      officialRating: item.officialRating,
+      communityRating: item.communityRating,
+      productionYear: item.productionYear,
+      runtime: item.runtime,
+      childCount: item.childCount,
+      recursiveItemCount: item.recursiveItemCount,
+      chapters: [
+        for (final c in item.chapters)
+          MediaChapter(
+            startPosition: c.startPosition,
+            name: c.name,
+            image: _decorateImage(c.image),
+          ),
+      ],
+      trickplay: item.trickplay,
+      externalLinks: item.externalLinks,
+    );
+  }
 
   Future<T> _get<T>(
     List<String> path,
@@ -88,7 +157,16 @@ class GatewayMediaServerClient implements MediaServerClient {
     bool descending = false,
   }) => _get(
     ['libraries', parentId, 'items'],
-    (value) => GatewayCodec.decodePage(value as Map<String, dynamic>),
+    (value) {
+      final page = GatewayCodec.decodePage(value as Map<String, dynamic>);
+      if (!api.usesBearerAuth) return page;
+      return MediaItemsPage(
+        items: page.items.map(_decorateItem).toList(),
+        totalRecordCount: page.totalRecordCount,
+        hasMore: page.hasMore,
+        nextStartIndex: page.nextStartIndex,
+      );
+    },
     query: {
       'startIndex': '$startIndex',
       'limit': '$limit',
@@ -102,17 +180,22 @@ class GatewayMediaServerClient implements MediaServerClient {
   );
 
   @override
-  Future<MediaItem> item(String userId, String itemId) => _get([
-    'items',
-    itemId,
-  ], (value) => GatewayCodec.decodeItem(value as Map<String, dynamic>));
+  Future<MediaItem> item(String userId, String itemId) => _get(
+    ['items', itemId],
+    (value) => _decorateItem(
+      GatewayCodec.decodeItem(value as Map<String, dynamic>),
+    ),
+  );
 
   Future<List<MediaItem>> _items(
     List<String> path, {
     Map<String, dynamic>? query,
   }) => _get(
     path,
-    (value) => _maps(value, GatewayCodec.decodeItem),
+    (value) => _maps(
+      value,
+      (map) => _decorateItem(GatewayCodec.decodeItem(map)),
+    ),
     query: query,
   );
 
@@ -211,8 +294,10 @@ class GatewayMediaServerClient implements MediaServerClient {
           throw const GatewayFailure('unsupported');
         }
         return PlaybackSource(
-          url: GatewayCodec.mediaPath(json['url'] as String),
-          headers: const {},
+          url: api.resolveMediaUrl(
+            GatewayCodec.mediaPath(json['url'] as String),
+          ),
+          headers: api.authHeaders,
           session: GatewayPlaybackSession(
             id: json['sessionId'] as String,
             format: format,
@@ -232,7 +317,9 @@ class GatewayMediaServerClient implements MediaServerClient {
           subtitles: _maps(
             json['subtitles'],
             (subtitle) => SubtitleSource(
-              url: GatewayCodec.mediaPath(subtitle['url'] as String),
+              url: api.resolveMediaUrl(
+                GatewayCodec.mediaPath(subtitle['url'] as String),
+              ),
               title: subtitle['title'] as String?,
               language: subtitle['language'] as String?,
               index: _streamIndex(subtitle['index']),

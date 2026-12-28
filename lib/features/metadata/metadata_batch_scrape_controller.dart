@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/metadata/metadata_batch_scraper.dart';
 
+import '../../data/gateway/gateway_api.dart';
 import '../../data/gateway/gateway_metadata.dart';
 import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/server_profile.dart';
@@ -49,10 +50,20 @@ class MetadataBatchScrapeController extends Notifier<MetadataScrapeProgress?> {
     _pollTimer?.cancel();
     _pollTimer = null;
 
-    if (kIsWeb) {
+    if (kIsWeb || server.isGatewayHostedLocal) {
+      final gateway = kIsWeb
+          ? ref.read(gatewayMetadataClientProvider)
+          : switch (ref.read(nativeSyncGatewayApiProvider)) {
+              final api? => GatewayMetadataClient(api),
+              null => null,
+            };
+      if (gateway == null) return null;
       return _startWeb(
         epoch: epoch,
-        serverId: server.id,
+        gateway: gateway,
+        serverId: server.isGatewayHostedLocal
+            ? server.gatewayServerId
+            : server.id,
         libraryId: libraryId,
         forceRefresh: forceRefresh,
       );
@@ -92,13 +103,16 @@ class MetadataBatchScrapeController extends Notifier<MetadataScrapeProgress?> {
     return finalProgress;
   }
 
+  GatewayMetadataClient? _activeGateway;
+
   Future<MetadataScrapeProgress?> _startWeb({
     required int epoch,
+    required GatewayMetadataClient gateway,
     required String serverId,
     String? libraryId,
     required bool forceRefresh,
   }) async {
-    final gateway = ref.read(gatewayMetadataClientProvider);
+    _activeGateway = gateway;
     state = MetadataScrapeProgress(serverId: serverId, running: true);
     final completer = Completer<MetadataScrapeProgress?>();
 
@@ -167,11 +181,10 @@ class MetadataBatchScrapeController extends Notifier<MetadataScrapeProgress?> {
     _cancelled = true;
     _pollTimer?.cancel();
     _pollTimer = null;
-    if (kIsWeb) {
+    if (kIsWeb || _activeGateway != null) {
       try {
-        await ref
-            .read(gatewayMetadataClientProvider)
-            .cancelScrape(current.serverId);
+        final gateway = _activeGateway ?? ref.read(gatewayMetadataClientProvider);
+        await gateway?.cancelScrape(current.serverId);
       } catch (_) {}
     }
     if (!ref.mounted) return;

@@ -2085,4 +2085,38 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get libraryScrapeSummaryEmpty =>
       'No scrapable items found in this library.';
+
+  @override
+  String get serverTypeLocal => 'Local Mount';
+
+  @override
+  String get serverLocalPathLabel => 'Local directory path';
+
+  @override
+  String get serverLocalPathHint => 'e.g. D:\\Anime or /media';
+
+  @override
+  String get serverLocalBrowseFolder => 'Choose folder';
+
+  @override
+  String get serverLocalGatewayBadge => 'Gateway';
+
+  @override
+  String get serverLocalGatewayHint =>
+      'Only read-only directories inside the gateway SAKUGA_MEDIA_ROOTS allowlist can be mounted.';
+
+  @override
+  String get serverLocalGatewayDisabled =>
+      'Local mount is disabled on this gateway. Set SAKUGA_MEDIA_ROOTS (e.g. /media) in Docker and mount your media directory read-only.';
+
+  @override
+  String get serverLocalGatewayRootsLabel => 'Allowed mount roots';
+
+  @override
+  String get serverLocalGatewayReadOnlyHint =>
+      'This library is hosted on your connected Sakuga Gateway. Manage its path and folders from the gateway Web UI.';
+
+  @override
+  String get serverLocalNativeOnlyHint =>
+      'Device-local mounts only work on this computer and are not synced across devices. Add them on your Docker gateway to share across devices.';
 }

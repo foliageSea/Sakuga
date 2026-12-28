@@ -717,5 +717,15 @@
   "libraryScrapeRunInBackground": "Run in background",
   "libraryScrapeStopAction": "Stop",
   "libraryScrapeAgainAction": "Scrape again",
-  "libraryScrapeSummaryEmpty": "No scrapable items found in this library."
+  "libraryScrapeSummaryEmpty": "No scrapable items found in this library.",
+  "serverTypeLocal": "Local Mount",
+  "serverLocalPathLabel": "Local directory path",
+  "serverLocalPathHint": "e.g. D:\\Anime or /media",
+  "serverLocalBrowseFolder": "Choose folder",
+  "serverLocalGatewayBadge": "Gateway",
+  "serverLocalGatewayHint": "Only read-only directories inside the gateway SAKUGA_MEDIA_ROOTS allowlist can be mounted.",
+  "serverLocalGatewayDisabled": "Local mount is disabled on this gateway. Set SAKUGA_MEDIA_ROOTS (e.g. /media) in Docker and mount your media directory read-only.",
+  "serverLocalGatewayRootsLabel": "Allowed mount roots",
+  "serverLocalGatewayReadOnlyHint": "This library is hosted on your connected Sakuga Gateway. Manage its path and folders from the gateway Web UI.",
+  "serverLocalNativeOnlyHint": "Device-local mounts only work on this computer and are not synced across devices. Add them on your Docker gateway to share across devices."
 }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
+import 'package:sakuga_media/data/local/local_media_paths.dart';
 
 import '../../core/app_exception.dart';
 import '../../data/emby/emby_auth.dart';
@@ -361,6 +363,8 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
   bool get _isUgreen => _type == MediaServerType.ugreen;
   bool get _isWebDav => _type == MediaServerType.webdav;
   bool get _isOpenList => _type == MediaServerType.openlist;
+  bool get _isLocal => _type == MediaServerType.local;
+  bool get _isGatewayHostedLocal => widget.server?.isGatewayHostedLocal == true;
   bool get _isDirectoryServer => _type.supportsDirectoryMetadata;
   late bool _secure;
   late bool _account;
@@ -383,7 +387,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     final server = widget.server;
     _name = TextEditingController(text: server?.name ?? '');
     _url = TextEditingController(
-      text: stripBaseUrlScheme(server?.baseUrl ?? ''),
+      text: server?.type == MediaServerType.local
+          ? (server?.baseUrl ?? '')
+          : stripBaseUrlScheme(server?.baseUrl ?? ''),
     );
     _apiKey = TextEditingController(text: server?.apiKey ?? '');
     _username = TextEditingController(text: server?.username ?? '');
@@ -508,13 +514,28 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     );
   }
 
+  Future<void> _browseLocalFolder() async {
+    if (_busy || _saving || !_isLocal || _isGatewayHostedLocal) return;
+    final selected = await getDirectoryPath(
+      initialDirectory: _url.text.trim().isEmpty ? null : _url.text.trim(),
+    );
+    if (selected == null || selected.trim().isEmpty || !mounted) return;
+    final trimmed = selected.trim();
+    _url.text = trimmed;
+    if (_name.text.trim().isEmpty) {
+      _name.text = localMountDefaultName(trimmed);
+    }
+  }
+
   Future<void> _pickDirectories() async {
-    if (_busy || !_isDirectoryServer) return;
+    if (_busy || !_isDirectoryServer || _isGatewayHostedLocal) return;
     _testToast?.dismiss();
     final l = context.l10n;
     final String baseUrl;
     try {
-      baseUrl = composeBaseUrl(_url.text, secure: _secure);
+      baseUrl = _isLocal
+          ? normalizeLocalMountPath(_url.text)
+          : composeBaseUrl(_url.text, secure: _secure);
     } on FormatException {
       setState(() => _error = l.serverUrlInvalid);
       return;
@@ -558,12 +579,16 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         baseUrl: baseUrl,
         type: _type,
         apiKey: account ? '' : _apiKey.text.trim(),
-        accessToken: _isWebDav
+        accessToken: _isLocal
+            ? ''
+            : _isWebDav
             ? (password.isNotEmpty
                   ? password
                   : (!identityChanged ? old.accessToken : ''))
             : (account && !identityChanged ? old.accessToken : ''),
-        userId: _isWebDav
+        userId: _isLocal
+            ? 'local'
+            : _isWebDav
             ? 'webdav'
             : (account && !identityChanged ? old.userId : ''),
         username: account ? username : '',
@@ -646,6 +671,31 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
       reportFailure(l.serverNameRequired);
       return;
     }
+    if (_isGatewayHostedLocal) {
+      final old = widget.server!;
+      if (save) {
+        final updated = old.copyWith(name: _name.text.trim());
+        await ref
+            .read(serversProvider.notifier)
+            .upsert(updated, replacingId: old.id);
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _busy = true;
+        _saving = false;
+        _error = null;
+      });
+      try {
+        await ref.read(mediaServerFactoryProvider).createClient(old).users();
+        if (mounted) _showTestToast(l.connectedServer);
+      } catch (error) {
+        if (mounted) reportFailure(failureMessage(context, error));
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
     String baseUrl;
     var fingerprint = '';
     if (_isUgreen) {
@@ -657,7 +707,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
       }
     }
     try {
-      baseUrl = _isUgreen
+      baseUrl = _isLocal
+          ? normalizeLocalMountPath(_url.text)
+          : _isUgreen
           ? normalizeUgreenBaseUrl(_url.text)
           : composeBaseUrl(_url.text, secure: _secure);
     } on FormatException {
@@ -666,9 +718,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
     }
     final revision = _revision;
     final old = widget.server;
-    final username = _username.text.trim();
-    final password = _password.text;
-    final account = _account;
+    final username = _isLocal ? '' : _username.text.trim();
+    final password = _isLocal ? '' : _password.text;
+    final account = _isLocal ? true : _account;
     final identityChanged =
         old == null ||
         _identityReset ||
@@ -677,7 +729,9 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         old.baseUrl != baseUrl ||
         (_isUgreen && old.certificateFingerprint != fingerprint) ||
         (account && old.username != username);
-    final needsLogin = _isWebDav
+    final needsLogin = _isLocal
+        ? (identityChanged || _sessionRejected)
+        : _isWebDav
         ? (identityChanged || _sessionRejected || password.isNotEmpty)
         : _isOpenList
         ? (account &&
@@ -715,12 +769,16 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
         baseUrl: baseUrl,
         type: _type,
         apiKey: account ? '' : _apiKey.text.trim(),
-        accessToken: _isWebDav
+        accessToken: _isLocal
+            ? ''
+            : _isWebDav
             ? (password.isNotEmpty
                   ? password
                   : (!identityChanged ? old.accessToken : ''))
             : (account && !identityChanged ? old.accessToken : ''),
-        userId: _isWebDav
+        userId: _isLocal
+            ? 'local'
+            : _isWebDav
             ? 'webdav'
             : (account && !identityChanged ? old.userId : ''),
         username: account ? username : '',
@@ -741,7 +799,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
             webDavMetadataMode: profile.webDavMetadataMode,
             directoryLibraries: profile.directoryLibraries,
           );
-        } else if (_isWebDav) {
+        } else if (_isWebDav || _isLocal) {
           await ref
               .read(mediaServerFactoryProvider)
               .createClient(profile)
@@ -970,7 +1028,10 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
               children: [
                 ServerTypeField(
                   value: _type,
-                  onChanged: _busy ? null : _selectServerType,
+                  allowLocalMount: isDesktopLocalMountSupported,
+                  onChanged: _busy || _isGatewayHostedLocal
+                      ? null
+                      : _selectServerType,
                 ),
                 if (_type.supportsApiKeyAuth) ...[
                   const SizedBox(height: 12),
@@ -1008,48 +1069,83 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                   label: Text(l.serverName),
                 ),
                 const SizedBox(height: 12),
-                FTextField(
-                  key: const ValueKey('server-url'),
-                  enabled: !_saving,
-                  control: .managed(controller: _url),
-                  label: Text(l.serverUrl),
-                  hint: switch (_type) {
-                    MediaServerType.ugreen => '192.168.1.2:9443',
-                    MediaServerType.fnmovie => '192.168.1.2',
-                    MediaServerType.webdav => '192.168.1.2:5244/dav',
-                    MediaServerType.openlist => '192.168.1.2:5244',
-                    _ => '192.168.1.2:8096',
-                  },
-                  keyboardType: TextInputType.url,
-                ),
-                const SizedBox(height: 12),
-                if (_account) ...[
+                if (_isLocal) ...[
                   FTextField(
-                    key: const ValueKey('server-username'),
-                    enabled: !_saving,
-                    control: .managed(controller: _username),
-                    label: Text(l.serverUsername),
+                    key: const ValueKey('server-url'),
+                    enabled: !_saving && !_isGatewayHostedLocal,
+                    control: .managed(controller: _url),
+                    label: Text(l.serverLocalPathLabel),
+                    hint: l.serverLocalPathHint,
                   ),
-                  const SizedBox(height: 12),
-                  FTextField.password(
-                    style: serverSecretFieldStyle,
-                    suffixBuilder: buildServerSecretToggle,
-                    key: const ValueKey('server-password'),
-                    enabled: !_saving,
-                    control: .managed(controller: _password),
-                    label: Text(l.serverPassword),
+                  if (!_isGatewayHostedLocal) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FButton(
+                        key: const ValueKey('server-local-browse'),
+                        builder: responsiveButtonContent,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: .outline,
+                        size: .sm,
+                        prefix: const Icon(FLucideIcons.folderOpen, size: 15),
+                        onPress: _busy || _saving ? null : _browseLocalFolder,
+                        child: Text(l.serverLocalBrowseFolder),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    _isGatewayHostedLocal
+                        ? l.serverLocalGatewayReadOnlyHint
+                        : l.serverLocalNativeOnlyHint,
+                    style: context.theme.typography.body.xs.copyWith(
+                      color: context.theme.colors.mutedForeground,
+                    ),
                   ),
                 ] else ...[
-                  FTextField.password(
-                    style: serverSecretFieldStyle,
-                    suffixBuilder: buildServerSecretToggle,
-                    key: const ValueKey('server-api-key'),
+                  FTextField(
+                    key: const ValueKey('server-url'),
                     enabled: !_saving,
-                    control: .managed(controller: _apiKey),
-                    label: Text(_isOpenList ? l.openlistToken : l.apiKey),
+                    control: .managed(controller: _url),
+                    label: Text(l.serverUrl),
+                    hint: switch (_type) {
+                      MediaServerType.ugreen => '192.168.1.2:9443',
+                      MediaServerType.fnmovie => '192.168.1.2',
+                      MediaServerType.webdav => '192.168.1.2:5244/dav',
+                      MediaServerType.openlist => '192.168.1.2:5244',
+                      _ => '192.168.1.2:8096',
+                    },
+                    keyboardType: TextInputType.url,
                   ),
+                  const SizedBox(height: 12),
+                  if (_account) ...[
+                    FTextField(
+                      key: const ValueKey('server-username'),
+                      enabled: !_saving,
+                      control: .managed(controller: _username),
+                      label: Text(l.serverUsername),
+                    ),
+                    const SizedBox(height: 12),
+                    FTextField.password(
+                      style: serverSecretFieldStyle,
+                      suffixBuilder: buildServerSecretToggle,
+                      key: const ValueKey('server-password'),
+                      enabled: !_saving,
+                      control: .managed(controller: _password),
+                      label: Text(l.serverPassword),
+                    ),
+                  ] else ...[
+                    FTextField.password(
+                      style: serverSecretFieldStyle,
+                      suffixBuilder: buildServerSecretToggle,
+                      key: const ValueKey('server-api-key'),
+                      enabled: !_saving,
+                      control: .managed(controller: _apiKey),
+                      label: Text(_isOpenList ? l.openlistToken : l.apiKey),
+                    ),
+                  ],
                 ],
-                if (_isDirectoryServer) ...[
+                if (_isDirectoryServer && !_isGatewayHostedLocal) ...[
                   const SizedBox(height: 12),
                   DirectoryLibrariesSection(
                     libraries: _directoryLibraries,
@@ -1238,7 +1334,7 @@ class _ServerEditorState extends ConsumerState<_ServerEditor> {
                       child: Text(l.ugreenRelogin),
                     ),
                   ],
-                ] else
+                ] else if (!_isLocal)
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     excludeFromSemantics: true,

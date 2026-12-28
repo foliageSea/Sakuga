@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
+import 'package:sakuga_media/data/local/local_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
@@ -65,6 +66,7 @@ class Gateway {
     required SiteAuth auth,
     required EncryptedStore store,
     required OutboundPolicy policy,
+    List<String> localMediaRoots = const [],
     String? metadataDatabasePath,
     MetadataService? metadataService,
     GatewayCastService? castService,
@@ -78,6 +80,9 @@ class Gateway {
     }
     final instanceId = await _loadOrCreateInstanceId(store);
     final sanitizedName = sanitizeGatewayDisplayName(displayName);
+    final localPolicy = LocalMediaAccessPolicy(
+      allowedRoots: List.unmodifiable(localMediaRoots),
+    );
     final metadata =
         metadataService ??
         await MetadataService.open(
@@ -86,12 +91,14 @@ class Gateway {
         );
     final resources = ResourceService(
       policy: policy,
+      localPolicy: localPolicy,
       metadataImagePolicy: metadata.imagePolicyFor,
     );
     final directory = await ServerDirectory.open(
       store,
       policy,
       resources,
+      localMediaPolicy: localPolicy,
       metadataStore: metadata.store,
       metadataLanguage: () => metadata.config.language,
     );
@@ -101,6 +108,7 @@ class Gateway {
       directory: directory,
       progress: progress,
       metadata: metadata,
+      gatewayInstanceId: instanceId,
       clock: clock,
     );
     progress.onSaved = sync.recordProgressSaved;
@@ -108,7 +116,9 @@ class Gateway {
       directory: directory,
       progress: progress,
       resources: resources,
-      ownerIsActive: auth.isSessionActive,
+      ownerIsActive: (owner) => owner.startsWith('sync:')
+          ? sync.isTokenIdActive(owner.substring(5))
+          : auth.isSessionActive(owner),
       leaseTtl: playbackTtl,
       sweepInterval: sweepInterval,
       now: clock ?? DateTime.now,
@@ -171,10 +181,8 @@ class Gateway {
       final rawPath = request.uri.path;
       if (rawPath.startsWith('/media/')) {
         if (_closed) throw const ApiError(503, 'server');
-        final owner = _auth.sessionId(request);
-        if (owner == null) throw ApiError.siteAuth;
-        _auth.validateOrigin(request);
-        if (await _resources.handle(request, owner: owner)) return;
+        final authResult = await _authenticateRequest(request);
+        if (await _resources.handle(request, owner: authResult.owner)) return;
         throw ApiError.notFound;
       }
       List<String>? segments;
@@ -252,15 +260,29 @@ class Gateway {
     if (path.isNotEmpty && path.first == 'sync') {
       return _handleSync(path, method, request, shelfRequest);
     }
-    final owner = _auth.sessionId(request);
-    if (owner == null) throw ApiError.siteAuth;
-    _auth.validateOrigin(request);
+    final allowBearer =
+        (path.length >= 3 && path[0] == 'servers') ||
+        (path.length >= 2 && path[0] == 'playback');
+    final authResult = allowBearer
+        ? await _authenticateRequest(request)
+        : _authenticateWebOnly(request);
+    final owner = authResult.owner;
+    final isBearer = authResult.isBearer;
     void checkOwner() {
-      if (!_auth.isSessionActive(owner)) throw ApiError.siteAuth;
+      if (isBearer) {
+        if (!_sync.isTokenIdActive(owner.substring(5))) throw ApiError.siteAuth;
+      } else {
+        if (!_auth.isSessionActive(owner)) throw ApiError.siteAuth;
+      }
     }
 
     final query = _Query(request.uri.queryParametersAll);
     switch (path) {
+      case ['local-roots'] when method == 'GET':
+        return _restResponse(200, {
+          'enabled': _directory.localMediaEnabled,
+          'roots': _directory.allowedLocalRoots,
+        });
       case ['servers'] when method == 'GET':
         return _restResponse(
           200,
@@ -441,6 +463,9 @@ class Gateway {
         return _restResponse(204);
       case ['servers', final id, ...final subpath] when subpath.isNotEmpty:
         final server = _directory.server(identifier(id));
+        if (isBearer && server.profile.type != MediaServerType.local) {
+          throw ApiError.siteAuth;
+        }
         if (subpath case ['metadata', 'search'] when method == 'POST') {
           if (!server.profile.type.supportsDirectoryMetadata) {
             throw ApiError.unsupported;
@@ -830,6 +855,23 @@ class Gateway {
     await response.close();
   }
 
+  ({String owner, bool isBearer}) _authenticateWebOnly(HttpRequest request) {
+    final owner = _auth.sessionId(request);
+    if (owner == null) throw ApiError.siteAuth;
+    _auth.validateOrigin(request);
+    return (owner: owner, isBearer: false);
+  }
+
+  Future<({String owner, bool isBearer})> _authenticateRequest(
+    HttpRequest request,
+  ) async {
+    final bearer = await _sync.authenticateBearer(request);
+    if (bearer != null) {
+      return (owner: 'sync:${bearer.id}', isBearer: true);
+    }
+    return _authenticateWebOnly(request);
+  }
+
   Future<Response> _handleSync(
     List<String> path,
     String method,
@@ -890,7 +932,11 @@ class Gateway {
           if (webOwner == null) throw ApiError.siteAuth;
           _auth.validateOrigin(request);
         }
-        await _sync.revokeToken(identifier(tokenId));
+        final id = identifier(tokenId);
+        await _sync.revokeToken(id);
+        final syncOwner = 'sync:$id';
+        _playback.revokeOwner(syncOwner);
+        _resources.revokeOwner(syncOwner);
         return _restResponse(204);
       case ['sync', 'status'] when method == 'GET':
         final bearer = await _sync.authenticateBearer(request);

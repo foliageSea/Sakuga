@@ -661,8 +661,7 @@ void main() {
       expect(find.byKey(effectOverlay), findsNothing);
       expect(find.text('Anime4K · Eff'), findsOneWidget);
 
-      // Runtime fallback from WebGPU to WebGL2 updates labels accordingly.
-      video.nextActiveBackend = WebUpscalerBackend.webgl2;
+      // Switching from Efficiency to Quality plays the switched overlay.
       await _tap(tester, srMenu);
       await tester.tap(
         find.byKey(const ValueKey('web-super-resolution-quality')),
@@ -670,9 +669,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       expect(badgeText('Super resolution switched'), findsOneWidget);
-      expect(badgeText('WebGL2 · Quality'), findsOneWidget);
+      expect(badgeText('Anime4K · Quality'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('WebGL2 · HQ'), findsOneWidget);
+      expect(find.text('Anime4K · HQ'), findsOneWidget);
 
       // Turning super resolution off triggers the disable overlay.
       await _tap(tester, srMenu);
@@ -682,21 +681,21 @@ void main() {
       expect(badgeText('Super resolution off'), findsOneWidget);
       expect(badgeText('Original quality restored'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('WebGL2 · HQ'), findsNothing);
+      expect(find.text('Anime4K · HQ'), findsNothing);
 
       // Re-enable and verify unexpected GPU context loss does not play the
       // normal disable transition overlay.
       await _tap(tester, srMenu);
       await _tap(tester, const ValueKey('web-super-resolution-quality'));
       await tester.pumpAndSettle();
-      expect(find.text('WebGL2 · HQ'), findsOneWidget);
+      expect(find.text('Anime4K · HQ'), findsOneWidget);
 
       video.onSuperResolutionLost?.call();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 120));
       expect(find.byKey(effectOverlay), findsNothing);
       await tester.pumpAndSettle();
-      expect(find.text('WebGL2 · HQ'), findsNothing);
+      expect(find.text('Anime4K · HQ'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     },

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sakuga_media/data/local/local_media_paths.dart';
 
 import '../../data/gateway/gateway_api.dart';
 import '../../data/gateway/gateway_metadata.dart';
@@ -486,8 +487,13 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
   bool _busy = false;
   bool _pickingDirectories = false;
   bool _relogin = false;
+  bool _localRootsLoaded = false;
+  bool _localRootsEnabled = false;
+  List<String> _localRoots = const [];
   String? _error;
   FToasterEntry? _testToast;
+
+  bool get _isLocal => _type == MediaServerType.local;
 
   @override
   void dispose() {
@@ -544,6 +550,33 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
         setState(() => _clearTest(users: true));
       });
     }
+    if (_isLocal) {
+      _loadLocalRoots();
+    }
+  }
+
+  Future<void> _loadLocalRoots() async {
+    if (_localRootsLoaded) return;
+    try {
+      final info = await ref
+          .read(gatewayServerDirectoryProvider)
+          .fetchLocalRoots();
+      if (!mounted) return;
+      setState(() {
+        _localRootsLoaded = true;
+        _localRootsEnabled = info.enabled;
+        _localRoots = info.roots;
+        if (_isLocal && _url.text.trim().isEmpty && info.roots.isNotEmpty) {
+          _url.text = info.roots.first;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _localRootsLoaded = true;
+        _localRootsEnabled = false;
+      });
+    }
   }
 
   String _failure(Object error) {
@@ -563,16 +596,19 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
     final original = widget.existing;
     final name = _name.text.trim();
     final address = _url.text.trim();
-    final username = _account ? _username.text.trim() : '';
+    final username = _isLocal ? '' : (_account ? _username.text.trim() : '');
     final fingerprint = _type == MediaServerType.ugreen
         ? _fingerprint.text.trim()
         : null;
     String? error;
-    if (save && name.isEmpty) {
+    if (_isLocal && _localRootsLoaded && !_localRootsEnabled) {
+      error = l.serverLocalGatewayDisabled;
+    } else if (save && name.isEmpty) {
       error = l.serverNameRequired;
     } else if (address.isEmpty) {
       error = l.serverUrlInvalid;
-    } else if (_account &&
+    } else if (!_isLocal &&
+        _account &&
         !_type.allowsAnonymousAccount &&
         username.isEmpty) {
       error = l.serverUsernameRequired;
@@ -614,8 +650,9 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
       directoryLibraries: _type.supportsDirectoryBrowsing
           ? _directoryLibraries
           : const [],
-      password:
-          _account && (!sameIdentity || _relogin || _password.text.isNotEmpty)
+      password: !_isLocal &&
+              _account &&
+              (!sameIdentity || _relogin || _password.text.isNotEmpty)
           ? _password.text
           : null,
       apiKey: !_account && _apiKey.text.trim().isNotEmpty
@@ -633,13 +670,15 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
     GatewayServerDirectory directory, {
     required String baseUrl,
     required MediaServerType type,
-  }) => _authorizeServerOrigin(
-    context,
-    directory,
-    baseUrl: baseUrl,
-    type: type,
-    isActive: () => _editorIsCurrent,
-  );
+  }) => type == MediaServerType.local
+      ? Future.value(true)
+      : _authorizeServerOrigin(
+          context,
+          directory,
+          baseUrl: baseUrl,
+          type: type,
+          isActive: () => _editorIsCurrent,
+        );
 
   Future<void> _pickDirectories() async {
     if (_busy || !_type.supportsDirectoryBrowsing) return;
@@ -871,6 +910,14 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                             _type = type;
                             _account = true;
                             _directoryLibraries = const [];
+                            if (type == MediaServerType.local) {
+                              if (!_localRootsLoaded) {
+                                _loadLocalRoots();
+                              } else if (_url.text.trim().isEmpty &&
+                                  _localRoots.isNotEmpty) {
+                                _url.text = _localRoots.first;
+                              }
+                            }
                             _clearTest(users: true);
                           });
                         },
@@ -918,106 +965,176 @@ class _GatewayEditorState extends ConsumerState<_GatewayEditor> {
                   control: .managed(controller: _name),
                   label: Text(l.serverName),
                 ),
-                FTextField(
-                  key: const ValueKey('server-url'),
-                  enabled: !_busy,
-                  control: .managed(controller: _url),
-                  label: Text(l.serverUrl),
-                  keyboardType: TextInputType.url,
-                  hint: switch (_type) {
-                    MediaServerType.ugreen => 'https://nas:9443',
-                    MediaServerType.webdav => 'http://nas:5244/dav',
-                    MediaServerType.openlist => 'http://nas:5244',
-                    _ => 'http://nas:8096',
-                  },
-                ),
-                if (_account) ...[
-                  FTextField(
-                    key: const ValueKey('server-username'),
-                    enabled: !_busy,
-                    control: .managed(controller: _username),
-                    label: Text(l.serverUsername),
-                  ),
-                  FTextField.password(
-                    style: serverSecretFieldStyle,
-                    suffixBuilder: buildServerSecretToggle,
-                    key: const ValueKey('server-password'),
-                    enabled: !_busy,
-                    control: .managed(controller: _password),
-                    label: Text(l.serverPassword),
-                  ),
-                  if (widget.existing != null)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      onTap: _busy
-                          ? null
-                          : () => setState(() {
-                              _relogin = !_relogin;
-                              _clearTest();
-                            }),
-                      child: Row(
-                        spacing: 12,
+                if (_isLocal) ...[
+                  if (_localRootsLoaded && !_localRootsEnabled)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0x22F59E0B),
+                        border: Border.all(
+                          color: const Color(0x66F59E0B),
+                        ),
+                        borderRadius: context.theme.style.borderRadius.md,
+                      ),
+                      child: Text(
+                        l.serverLocalGatewayDisabled,
+                        style: context.theme.typography.body.sm,
+                      ),
+                    )
+                  else ...[
+                    FTextField(
+                      key: const ValueKey('server-url'),
+                      enabled: !_busy,
+                      control: .managed(controller: _url),
+                      label: Text(l.serverLocalPathLabel),
+                      hint: _localRoots.isNotEmpty
+                          ? _localRoots.first
+                          : l.serverLocalPathHint,
+                    ),
+                    if (_localRoots.isNotEmpty) ...[
+                      Text(
+                        l.serverLocalGatewayRootsLabel,
+                        style: context.theme.typography.body.xs.copyWith(
+                          color: context.theme.colors.mutedForeground,
+                        ),
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          Expanded(
-                            child: ExcludeSemantics(
-                              child: Text(
-                                l.ugreenRelogin,
-                                style: context.theme.typography.body.sm,
-                              ),
+                          for (final root in _localRoots)
+                            FButton(
+                              variant: _url.text.trim() == root
+                                  ? .secondary
+                                  : .outline,
+                              size: .sm,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: _busy
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _url.text = root;
+                                        if (_name.text.trim().isEmpty) {
+                                          _name.text =
+                                              localMountDefaultName(root);
+                                        }
+                                        _clearTest();
+                                      });
+                                    },
+                              child: Text(root),
                             ),
-                          ),
-                          Transform.scale(
-                            scale: 0.75,
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: FSwitch(
-                              semanticsLabel: l.ugreenRelogin,
-                              value: _relogin,
-                              enabled: !_busy,
-                              onChange: (value) => setState(() {
-                                _relogin = value;
-                                _clearTest();
-                              }),
-                            ),
-                          ),
                         ],
                       ),
-                    ),
-                ] else ...[
-                  FTextField.password(
-                    style: serverSecretFieldStyle,
-                    suffixBuilder: buildServerSecretToggle,
-                    key: const ValueKey('server-api-key'),
-                    enabled: !_busy,
-                    control: .managed(controller: _apiKey),
-                    label: Text(
-                      _type == MediaServerType.openlist
-                          ? l.openlistToken
-                          : l.apiKey,
-                    ),
-                  ),
-                  if (_type != MediaServerType.openlist && _users.isNotEmpty)
-                    FSelect<String>.rich(
-                      key: const ValueKey('gateway-media-user'),
-                      label: Text(l.webSelectMediaUser),
-                      enabled: !_busy,
-                      format: (id) => _users
-                          .firstWhere(
-                            (user) => user.id == id,
-                            orElse: () => MediaUser(id: id, name: id),
-                          )
-                          .name,
-                      control: .lifted(
-                        value: _userId,
-                        onChange: (id) {
-                          if (id != null) setState(() => _userId = id);
-                        },
+                    ],
+                    Text(
+                      l.serverLocalGatewayHint,
+                      style: context.theme.typography.body.xs.copyWith(
+                        color: context.theme.colors.mutedForeground,
                       ),
-                      children: [
-                        for (final user in _users)
-                          FSelectItem(title: Text(user.name), value: user.id),
-                      ],
                     ),
+                  ],
+                ] else ...[
+                  FTextField(
+                    key: const ValueKey('server-url'),
+                    enabled: !_busy,
+                    control: .managed(controller: _url),
+                    label: Text(l.serverUrl),
+                    keyboardType: TextInputType.url,
+                    hint: switch (_type) {
+                      MediaServerType.ugreen => 'https://nas:9443',
+                      MediaServerType.webdav => 'http://nas:5244/dav',
+                      MediaServerType.openlist => 'http://nas:5244',
+                      _ => 'http://nas:8096',
+                    },
+                  ),
+                  if (_account) ...[
+                    FTextField(
+                      key: const ValueKey('server-username'),
+                      enabled: !_busy,
+                      control: .managed(controller: _username),
+                      label: Text(l.serverUsername),
+                    ),
+                    FTextField.password(
+                      style: serverSecretFieldStyle,
+                      suffixBuilder: buildServerSecretToggle,
+                      key: const ValueKey('server-password'),
+                      enabled: !_busy,
+                      control: .managed(controller: _password),
+                      label: Text(l.serverPassword),
+                    ),
+                    if (widget.existing != null)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: _busy
+                            ? null
+                            : () => setState(() {
+                                _relogin = !_relogin;
+                                _clearTest();
+                              }),
+                        child: Row(
+                          spacing: 12,
+                          children: [
+                            Expanded(
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  l.ugreenRelogin,
+                                  style: context.theme.typography.body.sm,
+                                ),
+                              ),
+                            ),
+                            Transform.scale(
+                              scale: 0.75,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: FSwitch(
+                                semanticsLabel: l.ugreenRelogin,
+                                value: _relogin,
+                                enabled: !_busy,
+                                onChange: (value) => setState(() {
+                                  _relogin = value;
+                                  _clearTest();
+                                }),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ] else ...[
+                    FTextField.password(
+                      style: serverSecretFieldStyle,
+                      suffixBuilder: buildServerSecretToggle,
+                      key: const ValueKey('server-api-key'),
+                      enabled: !_busy,
+                      control: .managed(controller: _apiKey),
+                      label: Text(
+                        _type == MediaServerType.openlist
+                            ? l.openlistToken
+                            : l.apiKey,
+                      ),
+                    ),
+                    if (_type != MediaServerType.openlist && _users.isNotEmpty)
+                      FSelect<String>.rich(
+                        key: const ValueKey('gateway-media-user'),
+                        label: Text(l.webSelectMediaUser),
+                        enabled: !_busy,
+                        format: (id) => _users
+                            .firstWhere(
+                              (user) => user.id == id,
+                              orElse: () => MediaUser(id: id, name: id),
+                            )
+                            .name,
+                        control: .lifted(
+                          value: _userId,
+                          onChange: (id) {
+                            if (id != null) setState(() => _userId = id);
+                          },
+                        ),
+                        children: [
+                          for (final user in _users)
+                            FSelectItem(title: Text(user.name), value: user.id),
+                        ],
+                      ),
+                  ],
                 ],
                 if (_type.supportsDirectoryMetadata) ...[
                   DirectoryLibrariesSection(

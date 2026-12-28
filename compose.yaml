@@ -26,9 +26,14 @@ services:
       # SAKUGA_DISCOVERY_ENABLED: "true"
       # SAKUGA_DISCOVERY_PORT: "7369"
       # SAKUGA_GATEWAY_NAME: "Home NAS"
+      # Optional: allow read-only local media mount directories inside the
+      # container (comma-separated, disabled by default):
+      # SAKUGA_MEDIA_ROOTS: "/media"
     secrets: [sakuga_key, sakuga_password]
     volumes:
       - sakuga_data:/var/lib/sakuga
+      # Mount host media directories read-only when enabling SAKUGA_MEDIA_ROOTS:
+      # - /path/to/media:/media:ro
     # The image supplies the native Dart health check.
     read_only: true
     tmpfs:
