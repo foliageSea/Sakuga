@@ -65,7 +65,7 @@ class BoundServer {
       profile.accessToken.isNotEmpty && userId.isNotEmpty,
   };
 
-  JsonObject toPublicJson() => {
+  JsonObject toPublicJson({bool needsOriginAuthorization = false}) => {
     'id': id,
     'name': profile.name,
     'type': profile.type.name,
@@ -75,6 +75,7 @@ class BoundServer {
     'configured': configured,
     'revision': revision,
     'userId': userId,
+    if (needsOriginAuthorization) 'needsOriginAuthorization': true,
     if (profile.type == MediaServerType.ugreen)
       'certificateFingerprint': profile.certificateFingerprint,
     if (profile.type.supportsDirectoryMetadata)
@@ -308,6 +309,15 @@ class ServerDirectory {
           },
         ),
       );
+  }
+
+  bool needsOriginAuthorization(BoundServer server) {
+    try {
+      final target = Uri.parse(server.profile.baseUrl);
+      return _policy.originRequiringAuthorization(target) != null;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<String?> authorizeOrigin(

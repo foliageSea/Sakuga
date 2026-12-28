@@ -252,7 +252,15 @@ class Gateway {
       case ['servers'] when method == 'GET':
         return _restResponse(
           200,
-          _directory.servers.map((v) => v.toPublicJson()).toList(),
+          _directory.servers
+              .map(
+                (v) => v.toPublicJson(
+                  needsOriginAuthorization: _directory.needsOriginAuthorization(
+                    v,
+                  ),
+                ),
+              )
+              .toList(),
         );
       case ['servers'] when method == 'POST':
         final saved = await _directory.save(

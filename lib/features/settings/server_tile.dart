@@ -126,6 +126,8 @@ class ServerTile extends StatelessWidget {
     required this.onSwitch,
     required this.onEdit,
     required this.onDelete,
+    this.showAuthorizeOrigin = false,
+    this.onAuthorizeOrigin,
   });
 
   final ServerProfile server;
@@ -134,6 +136,8 @@ class ServerTile extends StatelessWidget {
   final VoidCallback? onSwitch;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final bool showAuthorizeOrigin;
+  final VoidCallback? onAuthorizeOrigin;
 
   @override
   Widget build(BuildContext context) {
@@ -199,6 +203,27 @@ class ServerTile extends StatelessWidget {
                     const SizedBox(width: 6),
                     const FCircularProgress.loader(),
                   ],
+                  if (showAuthorizeOrigin)
+                    FTooltip(
+                      tipBuilder: (context, controller) =>
+                          Text(l.webAuthorizeOriginAllow),
+                      child: FButton.icon(
+                        key: ValueKey('authorize-server-origin-${server.id}'),
+                        variant: .ghost,
+                        size: .sm,
+                        onPress: onAuthorizeOrigin,
+                        semanticsLabel: l.webAuthorizeOriginAllow,
+                        child: Icon(
+                          FLucideIcons.triangleAlert,
+                          size: 15,
+                          color: onAuthorizeOrigin == null
+                              ? null
+                              : colors.brightness == Brightness.dark
+                              ? const Color(0xFFFACC15)
+                              : const Color(0xFFD97706),
+                        ),
+                      ),
+                    ),
                   FTooltip(
                     tipBuilder: (context, controller) => Text(l.editServer),
                     child: FButton.icon(
