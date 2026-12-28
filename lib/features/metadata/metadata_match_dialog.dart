@@ -320,6 +320,7 @@ class _MetadataMatchDialogContentState
               _FilterChip(
                 key: const ValueKey('metadata-filter-bangumi'),
                 label: 'Bangumi',
+                iconAsset: 'assets/icons/metadata/bangumi.png',
                 selected: _providerFilter == MetadataProviderKind.bangumi,
                 onTap: () {
                   setState(
@@ -332,6 +333,7 @@ class _MetadataMatchDialogContentState
                 _FilterChip(
                   key: const ValueKey('metadata-filter-tmdb'),
                   label: 'TMDB',
+                  iconAsset: 'assets/icons/metadata/tmdb.png',
                   selected: _providerFilter == MetadataProviderKind.tmdb,
                   onTap: () {
                     setState(
@@ -414,10 +416,12 @@ class _FilterChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.iconAsset,
     super.key,
   });
 
   final String label;
+  final String? iconAsset;
   final bool selected;
   final VoidCallback onTap;
 
@@ -427,6 +431,18 @@ class _FilterChip extends StatelessWidget {
     size: .sm,
     variant: selected ? .primary : .outline,
     mainAxisSize: MainAxisSize.min,
+    prefix: iconAsset == null
+        ? null
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: Image.asset(
+              iconAsset!,
+              width: 14,
+              height: 14,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
     onPress: onTap,
     child: Text(label),
   );

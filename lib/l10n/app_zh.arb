@@ -643,6 +643,10 @@
   "syncErrorNetwork": "无法连接到网关，请检查网络或地址",
   "syncErrorTimeout": "连接网关超时",
   "syncErrorGeneric": "同步失败，请稍后重试",
+  "syncDiscoverTitle": "局域网网关",
+  "syncDiscoverScanning": "正在扫描局域网网关…",
+  "syncDiscoverEmpty": "未发现局域网网关。请确认在同一局域网，Docker 部署需启用 network_mode: host，或直接手动输入地址。",
+  "syncDiscoverRescan": "重新扫描",
   "castTranscodeLabel": "本地转码",
   "castFfmpegTitle": "本地投屏转码（FFmpeg）",
   "castFfmpegDescription": "使用本机 FFmpeg / FFprobe 探测 WebDAV、OpenList 或离线文件的内嵌音轨与字幕，并实时烧录内嵌字幕及外挂 ASS/SSA 字幕。",
@@ -659,5 +663,6 @@
       "encoder": { "type": "String" }
     }
   },
-  "castFfmpegStatusMissing": "未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。"
+  "castFfmpegStatusMissing": "未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。",
+  "externalLinks": "相关链接"
 }

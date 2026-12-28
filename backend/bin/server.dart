@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:logging/logging.dart';
+import 'package:sakuga_backend/src/app/discovery_responder.dart';
 import 'package:sakuga_backend/src/app/gateway.dart';
 import 'package:sakuga_backend/src/app/web_host.dart';
 import 'package:sakuga_backend/src/core/logging.dart';
 import 'package:sakuga_backend/src/core/security/security.dart';
+import 'package:sakuga_media/data/sync/gateway_discovery_models.dart';
 
 final _log = Logger('sakuga.backend.Server');
 
@@ -36,12 +38,16 @@ Future<void> main(List<String> args) async {
   EncryptedStore? store;
   Gateway? gateway;
   HttpServer? server;
+  GatewayDiscoveryResponder? discovery;
   final signals = <StreamSubscription<ProcessSignal>>[];
   try {
     final publicOrigin = env['SAKUGA_PUBLIC_ORIGIN'];
     if (publicOrigin == null) throw const FormatException();
     final origin = publicOrigin == '*' ? null : Uri.parse(publicOrigin);
     final port = _port();
+    final discoveryEnabled = _discoveryEnabled(env);
+    final discoveryPort = _discoveryPort(env);
+    final gatewayName = env['SAKUGA_GATEWAY_NAME'];
     final webRoot = env['SAKUGA_WEB_ROOT'];
     final host = env['SAKUGA_HOST'] ?? '0.0.0.0';
     final dataDir = env['SAKUGA_DATA_DIR'] ?? '/var/lib/sakuga';
@@ -51,11 +57,21 @@ Future<void> main(List<String> args) async {
         .map((origin) => origin.trim())
         .where((origin) => origin.isNotEmpty)
         .map(Uri.parse);
-    final allowLoopback =
+    final allowLoopbackUpstream = _boolEnv(
+      env,
+      'SAKUGA_ALLOW_LOOPBACK_UPSTREAM',
+      defaultValue: false,
+    );
+    final allowDevLoopback =
         (env['SAKUGA_DEV_ALLOW_LOOPBACK'] == '1' ||
             env['SAKUGA_DEV_ALLOW_LOOPBACK'] == 'true') &&
         (host == '127.0.0.1' || host == '::1' || host == 'localhost');
-    if (allowLoopback) {
+    final allowLoopback = allowLoopbackUpstream || allowDevLoopback;
+    if (allowLoopbackUpstream) {
+      _log.warning(
+        'Loopback upstream access enabled (SAKUGA_ALLOW_LOOPBACK_UPSTREAM).',
+      );
+    } else if (allowDevLoopback) {
       _log.warning('Loopback upstream access enabled (dev mode).');
     }
     final policy = OutboundPolicy(
@@ -95,6 +111,7 @@ Future<void> main(List<String> args) async {
       store: store,
       policy: policy,
       metadataDatabasePath: '$dataDir/metadata.sqlite3',
+      displayName: gatewayName,
     );
     stage = _StartupStage.bind;
     server = await HttpServer.bind(host, port);
@@ -104,6 +121,20 @@ Future<void> main(List<String> args) async {
     server.defaultResponseHeaders
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('Referrer-Policy', 'no-referrer');
+    if (discoveryEnabled) {
+      try {
+        discovery = await GatewayDiscoveryResponder.bind(
+          instanceId: gateway.instanceId,
+          httpPort: port,
+          displayName: gateway.displayName,
+          publicOrigin: origin?.origin,
+          discoveryPort: discoveryPort,
+        );
+        _log.info('discovery_listening udp_port=${discovery.port}');
+      } catch (_) {
+        _log.warning('discovery_bind_failed udp_port=$discoveryPort');
+      }
+    }
     final handle = gateway.handle;
     final dispatch = web == null
         ? handle
@@ -138,6 +169,10 @@ Future<void> main(List<String> args) async {
   } finally {
     for (final subscription in signals) {
       await _cleanup('signal', subscription.cancel);
+    }
+    if (discovery != null) {
+      final boundDiscovery = discovery;
+      await _cleanup('discovery', boundDiscovery.close);
     }
     if (server != null) {
       final boundServer = server;
@@ -191,6 +226,29 @@ Future<void> _cleanup(String component, Future<void> Function() close) async {
 
 int _port() {
   final port = int.parse(Platform.environment['SAKUGA_PORT'] ?? '8080');
+  if (port < 1 || port > 65535) throw const FormatException();
+  return port;
+}
+
+bool _boolEnv(
+  Map<String, String> env,
+  String key, {
+  required bool defaultValue,
+}) {
+  final raw = env[key]?.trim().toLowerCase();
+  if (raw == null || raw.isEmpty) return defaultValue;
+  if (raw == '1' || raw == 'true' || raw == 'yes' || raw == 'on') return true;
+  if (raw == '0' || raw == 'false' || raw == 'no' || raw == 'off') return false;
+  throw const FormatException();
+}
+
+bool _discoveryEnabled(Map<String, String> env) =>
+    _boolEnv(env, 'SAKUGA_DISCOVERY_ENABLED', defaultValue: true);
+
+int _discoveryPort(Map<String, String> env) {
+  final raw = env['SAKUGA_DISCOVERY_PORT']?.trim();
+  if (raw == null || raw.isEmpty) return gatewayDiscoveryDefaultPort;
+  final port = int.parse(raw);
   if (port < 1 || port > 65535) throw const FormatException();
   return port;
 }

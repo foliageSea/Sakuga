@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sakuga_media/data/sync/gateway_discovery_models.dart';
 import 'package:sakuga_media/data/sync/sync_models.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/localization.dart';
 import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart';
+import '../sync/gateway_discovery.dart';
 import '../sync/gateway_sync_client.dart';
 import '../sync/gateway_sync_service.dart';
 import '../sync/sync_config.dart';
@@ -130,15 +134,7 @@ class _NativeGatewaySyncCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
               children: [
-                Text(
-                  config.gatewayUrl,
-                  key: const ValueKey('gateway-sync-url'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+                _GatewayUrlLink(url: config.gatewayUrl),
                 Text(
                   config.lastSyncedAtMs != null
                       ? l.syncLastSyncedAt(
@@ -327,6 +323,68 @@ class _NativeGatewaySyncCard extends ConsumerWidget {
   }
 }
 
+class _GatewayUrlLink extends StatefulWidget {
+  const _GatewayUrlLink({required this.url});
+
+  final String url;
+
+  @override
+  State<_GatewayUrlLink> createState() => _GatewayUrlLinkState();
+}
+
+class _GatewayUrlLinkState extends State<_GatewayUrlLink> {
+  bool _hovered = false;
+
+  void _open() {
+    final uri = Uri.tryParse(widget.url);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return;
+    unawaited(openDocumentation(context, widget.url));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    return Semantics(
+      link: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _open,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Flexible(
+                child: Text(
+                  widget.url,
+                  key: const ValueKey('gateway-sync-url'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.body.sm.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: _hovered ? colors.primary : null,
+                    decoration: _hovered ? TextDecoration.underline : null,
+                    decorationColor: colors.primary,
+                  ),
+                ),
+              ),
+              Icon(
+                FLucideIcons.externalLink,
+                size: 13,
+                color: _hovered ? colors.primary : colors.mutedForeground,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SyncToggleRow extends StatelessWidget {
   const _SyncToggleRow({
     required this.switchKey,
@@ -383,28 +441,101 @@ class _ConnectGatewayDialog extends StatefulWidget {
 class _ConnectGatewayDialogState extends State<_ConnectGatewayDialog> {
   final _urlController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
   late final TextEditingController _deviceController;
   bool _submitting = false;
+  bool _scanning = false;
+  bool _hasScanned = false;
+  int _discoveryEpoch = 0;
+  List<DiscoveredGateway> _discovered = const [];
+  GatewayDiscoverySession? _discoverySession;
   GatewaySyncErrorKind? _error;
 
   @override
   void initState() {
     super.initState();
     _deviceController = TextEditingController(text: defaultSyncDeviceName());
+    _urlController.addListener(_onUrlChanged);
+    final discovery = widget.ref.read(gatewayDiscoveryServiceProvider);
+    if (discovery.isSupported) {
+      _startDiscovery();
+    }
+  }
+
+  void _onUrlChanged() {
+    if (_discovered.isNotEmpty && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _startDiscovery() {
+    final discovery = widget.ref.read(gatewayDiscoveryServiceProvider);
+    if (!discovery.isSupported || _submitting) return;
+    _discoverySession?.cancel();
+    final epoch = ++_discoveryEpoch;
+    setState(() {
+      _scanning = true;
+      _discovered = const [];
+    });
+    final session = discovery.startDiscovery(
+      onFound: (gateway) {
+        if (!mounted || epoch != _discoveryEpoch) return;
+        setState(() {
+          final merged = [
+            for (final existing in _discovered)
+              if (existing.id != gateway.id) existing,
+            gateway,
+          ]..sort(
+            (a, b) => a.displayName.toLowerCase().compareTo(
+              b.displayName.toLowerCase(),
+            ),
+          );
+          _discovered = merged;
+        });
+      },
+    );
+    _discoverySession = session;
+    unawaited(
+      session.done.then((results) {
+        if (!mounted || epoch != _discoveryEpoch) return;
+        setState(() {
+          _discovered = results;
+          _scanning = false;
+          _hasScanned = true;
+        });
+      }),
+    );
+  }
+
+  void _selectDiscoveredGateway(DiscoveredGateway gateway) {
+    if (_submitting) return;
+    _urlController.value = TextEditingValue(
+      text: gateway.url,
+      selection: TextSelection.collapsed(offset: gateway.url.length),
+    );
+    _passwordFocusNode.requestFocus();
   }
 
   @override
   void dispose() {
+    _discoveryEpoch += 1;
+    _discoverySession?.cancel();
+    _discoverySession = null;
+    _urlController.removeListener(_onUrlChanged);
     _urlController.dispose();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     _deviceController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_submitting) return;
+    _discoveryEpoch += 1;
+    _discoverySession?.cancel();
     setState(() {
       _submitting = true;
+      _scanning = false;
       _error = null;
     });
     try {
@@ -435,6 +566,12 @@ class _ConnectGatewayDialogState extends State<_ConnectGatewayDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = context.theme;
+    final colors = theme.colors;
+    final supportsDiscovery = widget.ref
+        .read(gatewayDiscoveryServiceProvider)
+        .isSupported;
+    final currentUrl = _urlController.text.trim();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -457,10 +594,99 @@ class _ConnectGatewayDialogState extends State<_ConnectGatewayDialog> {
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.next,
           ),
+          if (supportsDiscovery) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const ValueKey('sync-gateway-discovery-section'),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: colors.secondary.withValues(alpha: 0.35),
+                borderRadius: theme.style.borderRadius.md,
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Icon(
+                        FLucideIcons.radar,
+                        size: 14,
+                        color: colors.mutedForeground,
+                      ),
+                      Expanded(
+                        child: Text(
+                          l.syncDiscoverTitle,
+                          style: theme.typography.body.xs.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ),
+                      FButton.icon(
+                        key: const ValueKey('sync-gateway-discovery-rescan'),
+                        variant: .outline,
+                        size: .sm,
+                        semanticsLabel: l.syncDiscoverRescan,
+                        onPress: (_scanning || _submitting)
+                            ? null
+                            : _startDiscovery,
+                        child: _scanning
+                            ? const SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: FCircularProgress(),
+                              )
+                            : const Icon(FLucideIcons.refreshCw, size: 13),
+                      ),
+                    ],
+                  ),
+                  if (_discovered.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 6,
+                      children: [
+                        for (final gateway in _discovered)
+                          _DiscoveredGatewayTile(
+                            gateway: gateway,
+                            selected: currentUrl == gateway.url,
+                            enabled: !_submitting,
+                            onTap: () => _selectDiscoveredGateway(gateway),
+                          ),
+                      ],
+                    ),
+                  ] else if (_scanning) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l.syncDiscoverScanning,
+                      key: const ValueKey('sync-gateway-discovery-scanning'),
+                      style: theme.typography.body.xs.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                  ] else if (_hasScanned) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l.syncDiscoverEmpty,
+                      key: const ValueKey('sync-gateway-discovery-empty'),
+                      style: theme.typography.body.xs.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           FTextField.password(
             key: const ValueKey('sync-site-password-field'),
             label: Text(l.syncSitePasswordLabel),
+            focusNode: _passwordFocusNode,
             enabled: !_submitting,
             style: serverSecretFieldStyle,
             suffixBuilder: buildServerSecretToggle,
@@ -507,6 +733,88 @@ class _ConnectGatewayDialogState extends State<_ConnectGatewayDialog> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DiscoveredGatewayTile extends StatelessWidget {
+  const _DiscoveredGatewayTile({
+    required this.gateway,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final DiscoveredGateway gateway;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        key: ValueKey('sync-discovered-gateway-${gateway.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: selected
+                ? colors.primary.withValues(alpha: 0.10)
+                : colors.foreground.withValues(alpha: 0.04),
+            borderRadius: theme.style.borderRadius.md,
+            border: Border.all(
+              color: selected ? colors.primary : colors.border,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              spacing: 10,
+              children: [
+                Icon(
+                  FLucideIcons.server,
+                  size: 16,
+                  color: selected ? colors.primary : colors.foreground,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        gateway.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.body.sm.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        gateway.url,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.body.xs.copyWith(
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (selected)
+                  Icon(
+                    FLucideIcons.check,
+                    size: 16,
+                    color: colors.primary,
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

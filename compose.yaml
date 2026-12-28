@@ -8,6 +8,8 @@ services:
       dockerfile: Dockerfile
     ports:
       - "127.0.0.1:${SAKUGA_WEB_PORT:-8080}:8080"
+    # To enable LAN auto-discovery from native Sakuga clients (UDP 7369),
+    # switch to `network_mode: host` and remove `ports:` above.
     environment:
       SAKUGA_HOST: 0.0.0.0
       SAKUGA_PORT: "8080"
@@ -17,6 +19,13 @@ services:
       SAKUGA_PASSWORD_FILE: /run/secrets/sakuga_password
       SAKUGA_PUBLIC_ORIGIN: "${SAKUGA_PUBLIC_ORIGIN:-http://127.0.0.1:${SAKUGA_WEB_PORT:-8080}}"
       SAKUGA_ALLOWED_ORIGINS: "${SAKUGA_ALLOWED_ORIGINS:-}"
+      # Optional: allow loopback upstream servers (127.0.0.1 / localhost), e.g.
+      # co-hosted media servers when running with `network_mode: host`:
+      # SAKUGA_ALLOW_LOOPBACK_UPSTREAM: "true"
+      # Optional LAN discovery settings (defaults: enabled=true, port=7369):
+      # SAKUGA_DISCOVERY_ENABLED: "true"
+      # SAKUGA_DISCOVERY_PORT: "7369"
+      # SAKUGA_GATEWAY_NAME: "Home NAS"
     secrets: [sakuga_key, sakuga_password]
     volumes:
       - sakuga_data:/var/lib/sakuga

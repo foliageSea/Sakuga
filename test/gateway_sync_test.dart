@@ -19,6 +19,7 @@ import 'package:sakuga/features/player/playback_progress_repository.dart';
 import 'package:sakuga/features/player/sqlite_playback_progress_repository.dart';
 import 'package:sakuga/features/settings/settings_page.dart'
     show packageInfoProvider;
+import 'package:sakuga/features/sync/gateway_discovery.dart';
 import 'package:sakuga/features/sync/gateway_sync_client.dart';
 import 'package:sakuga/features/sync/gateway_sync_service.dart';
 import 'package:sakuga/features/sync/sync_config.dart';
@@ -26,6 +27,7 @@ import 'package:sakuga/features/sync/sync_local_store_io.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/metadata/sqlite_metadata_store.dart';
+import 'package:sakuga_media/data/sync/gateway_discovery_models.dart';
 import 'package:sakuga_media/data/sync/sync_models.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -59,6 +61,48 @@ class _MemoryServerRepo implements ServerRepository {
   @override
   Future<void> save(List<ServerProfile> servers) async {
     _servers = List<ServerProfile>.from(servers);
+  }
+}
+
+class _FakeDiscoverySession implements GatewayDiscoverySession {
+  _FakeDiscoverySession(this._results);
+
+  final List<DiscoveredGateway> _results;
+  bool cancelled = false;
+
+  @override
+  Future<List<DiscoveredGateway>> get done =>
+      Future<List<DiscoveredGateway>>.value(_results);
+
+  @override
+  void cancel() {
+    cancelled = true;
+  }
+}
+
+class _FakeGatewayDiscoveryService implements GatewayDiscoveryService {
+  _FakeGatewayDiscoveryService(this.responses);
+
+  final List<List<DiscoveredGateway>> responses;
+  int scanCount = 0;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  GatewayDiscoverySession startDiscovery({
+    Duration timeout = const Duration(milliseconds: 1500),
+    void Function(DiscoveredGateway gateway)? onFound,
+  }) {
+    final index = scanCount < responses.length
+        ? scanCount
+        : responses.length - 1;
+    scanCount += 1;
+    final list = responses.isEmpty ? const <DiscoveredGateway>[] : responses[index];
+    for (final item in list) {
+      onFound?.call(item);
+    }
+    return _FakeDiscoverySession(list);
   }
 }
 
@@ -383,6 +427,9 @@ void main() {
           gatewaySyncClientProvider.overrideWithValue(
             GatewaySyncClient(client: hub.createHttpClient()),
           ),
+          gatewayDiscoveryServiceProvider.overrideWithValue(
+            _FakeGatewayDiscoveryService(const [[]]),
+          ),
           syncLocalStoreProvider.overrideWithValue(
             SqliteSyncLocalStore(() async => dbA),
           ),
@@ -435,6 +482,9 @@ void main() {
           ),
           gatewaySyncClientProvider.overrideWithValue(
             GatewaySyncClient(client: hub.createHttpClient()),
+          ),
+          gatewayDiscoveryServiceProvider.overrideWithValue(
+            _FakeGatewayDiscoveryService(const [[]]),
           ),
           syncLocalStoreProvider.overrideWithValue(
             SqliteSyncLocalStore(() async => dbB),
@@ -519,6 +569,9 @@ void main() {
           gatewaySyncClientProvider.overrideWithValue(
             GatewaySyncClient(client: hub.createHttpClient()),
           ),
+          gatewayDiscoveryServiceProvider.overrideWithValue(
+            _FakeGatewayDiscoveryService(const [[]]),
+          ),
           syncLocalStoreProvider.overrideWithValue(
             SqliteSyncLocalStore(() async => db),
           ),
@@ -583,5 +636,118 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'shows Docker host hint when empty, rescans, and fills URL on tap',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final hub = _FakeGatewaySyncHub(password: 'site-pass');
+        final db = SakugaDatabase.openInMemory();
+        addTearDown(db.close);
+        final meta = SqliteMetadataStore(db.raw);
+        final discovery = _FakeGatewayDiscoveryService(const [
+          [],
+          [
+            DiscoveredGateway(
+              id: 'gw-lan-1',
+              url: 'http://192.168.1.10:8080',
+              host: '192.168.1.10',
+              port: 8080,
+              name: 'Home NAS',
+            ),
+          ],
+        ]);
+
+        final container = ProviderContainer(
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(language: 'en'),
+            ),
+            settingsRepositoryProvider.overrideWithValue(MemorySettings()),
+            desktopWindowProvider.overrideWithValue(FakeWindow()),
+            serverRepositoryProvider.overrideWithValue(_MemoryServerRepo()),
+            logExportServiceProvider.overrideWithValue(FakeLogExporter()),
+            packageInfoProvider.overrideWith(
+              (_) async => PackageInfo(
+                appName: 'Sakuga',
+                packageName: 'sakuga',
+                version: '0.4.0',
+                buildNumber: '14',
+              ),
+            ),
+            gatewaySyncConfigRepositoryProvider.overrideWithValue(
+              _MemorySyncConfigRepo(),
+            ),
+            gatewaySyncClientProvider.overrideWithValue(
+              GatewaySyncClient(client: hub.createHttpClient()),
+            ),
+            gatewayDiscoveryServiceProvider.overrideWithValue(discovery),
+            syncLocalStoreProvider.overrideWithValue(
+              SqliteSyncLocalStore(() async => db),
+            ),
+            metadataStoreFutureProvider.overrideWith((_) async => meta),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const SakugaApp(),
+          ),
+        );
+        container.read(routerProvider).go('/settings');
+        await settle(tester);
+
+        final general = find.text('General');
+        await tester.ensureVisible(general);
+        await tester.tap(general);
+        await settle(tester);
+
+        final connectBtn = find.byKey(
+          const ValueKey('gateway-sync-connect-button'),
+        );
+        await tester.ensureVisible(connectBtn);
+        await tester.tap(connectBtn);
+        await settle(tester);
+
+        expect(discovery.scanCount, 1);
+        expect(
+          find.byKey(const ValueKey('sync-gateway-discovery-empty')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('network_mode: host'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('sync-gateway-discovery-rescan')),
+        );
+        await settle(tester);
+
+        expect(discovery.scanCount, 2);
+        final tile = find.byKey(
+          const ValueKey('sync-discovered-gateway-gw-lan-1'),
+        );
+        expect(tile, findsOneWidget);
+        expect(find.text('Home NAS'), findsOneWidget);
+        expect(find.text('http://192.168.1.10:8080'), findsOneWidget);
+
+        await tester.tap(tile);
+        await settle(tester);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('sync-site-password-field')),
+          'site-pass',
+        );
+        await tester.tap(find.byKey(const ValueKey('sync-connect-submit')));
+        await settle(tester);
+
+        expect(find.byKey(const ValueKey('gateway-sync-url')), findsOneWidget);
+        expect(find.text('http://192.168.1.10:8080'), findsOneWidget);
+      },
+    );
   });
 }

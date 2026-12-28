@@ -399,20 +399,20 @@ class _ServersSectionState extends ConsumerState<ServersSection> {
                       child: Text(l.addServer),
                     ),
                   )
-                : Column(
-                    spacing: 8,
-                    children: [
-                      for (final server in items)
-                        ServerTile(
-                          key: ValueKey(server.id),
-                          server: server,
-                          active: server.id == items.first.id,
-                          switching: false,
-                          onSwitch: _busy ? null : () => _switch(server),
-                          onEdit: _busy ? null : () => _editor(server),
-                          onDelete: _busy ? null : () => _remove(server),
-                        ),
-                    ],
+                : ServerTileList(
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final server = items[index];
+                      return ServerTile(
+                        key: ValueKey(server.id),
+                        server: server,
+                        active: server.id == items.first.id,
+                        switching: false,
+                        onSwitch: _busy ? null : () => _switch(server),
+                        onEdit: _busy ? null : () => _editor(server),
+                        onDelete: _busy ? null : () => _remove(server),
+                      );
+                    },
                   ),
           ),
         ],

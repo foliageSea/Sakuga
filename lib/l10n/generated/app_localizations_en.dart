@@ -1988,6 +1988,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncErrorGeneric => 'Sync failed; try again later';
 
   @override
+  String get syncDiscoverTitle => 'LAN Gateways';
+
+  @override
+  String get syncDiscoverScanning => 'Scanning LAN for gateways…';
+
+  @override
+  String get syncDiscoverEmpty =>
+      'No LAN gateways found. Ensure you are on the same LAN, enable network_mode: host for Docker deployments, or enter the URL manually.';
+
+  @override
+  String get syncDiscoverRescan => 'Rescan';
+
+  @override
   String get castTranscodeLabel => 'Transcoding';
 
   @override
@@ -2024,4 +2037,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get castFfmpegStatusMissing =>
       'FFmpeg not found. Install FFmpeg or specify its path below.';
+
+  @override
+  String get externalLinks => 'Related Links';
 }

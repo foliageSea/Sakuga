@@ -269,6 +269,7 @@ abstract class DirectoryMediaClient implements MediaServerClient {
             parentMeta?.entity.people,
           ),
           childCount: videos.length,
+          externalLinks: parentMeta?.externalLinks ?? const [],
         );
       }
       final tvNfo = await _fetchNamedNfo(entries, 'tvshow.nfo');
@@ -1072,6 +1073,7 @@ abstract class DirectoryMediaClient implements MediaServerClient {
       recursiveItemCount: seasonDirs.isEmpty && directVideos.isNotEmpty
           ? directVideos.length
           : null,
+      externalLinks: meta?.externalLinks ?? const [],
     );
   }
 
@@ -1283,6 +1285,7 @@ abstract class DirectoryMediaClient implements MediaServerClient {
       genres: _pickList(manual, nfoGenres, entity?.genres),
       studios: _pickList(manual, nfoStudios, entity?.studios),
       people: _pickList(manual, nfoPeople, entity?.people),
+      externalLinks: resolvedMeta?.externalLinks ?? const [],
     );
   }
 

@@ -1914,6 +1914,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncErrorGeneric => '同步失败，请稍后重试';
 
   @override
+  String get syncDiscoverTitle => '局域网网关';
+
+  @override
+  String get syncDiscoverScanning => '正在扫描局域网网关…';
+
+  @override
+  String get syncDiscoverEmpty =>
+      '未发现局域网网关。请确认在同一局域网，Docker 部署需启用 network_mode: host，或直接手动输入地址。';
+
+  @override
+  String get syncDiscoverRescan => '重新扫描';
+
+  @override
   String get castTranscodeLabel => '本地转码';
 
   @override
@@ -1948,4 +1961,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get castFfmpegStatusMissing => '未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。';
+
+  @override
+  String get externalLinks => '相关链接';
 }

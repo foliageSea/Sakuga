@@ -3728,6 +3728,30 @@ abstract class AppLocalizations {
   /// **'Sync failed; try again later'**
   String get syncErrorGeneric;
 
+  /// No description provided for @syncDiscoverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'LAN Gateways'**
+  String get syncDiscoverTitle;
+
+  /// No description provided for @syncDiscoverScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning LAN for gateways…'**
+  String get syncDiscoverScanning;
+
+  /// No description provided for @syncDiscoverEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No LAN gateways found. Ensure you are on the same LAN, enable network_mode: host for Docker deployments, or enter the URL manually.'**
+  String get syncDiscoverEmpty;
+
+  /// No description provided for @syncDiscoverRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan'**
+  String get syncDiscoverRescan;
+
   /// No description provided for @castTranscodeLabel.
   ///
   /// In en, this message translates to:
@@ -3793,6 +3817,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'FFmpeg not found. Install FFmpeg or specify its path below.'**
   String get castFfmpegStatusMissing;
+
+  /// No description provided for @externalLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Related Links'**
+  String get externalLinks;
 }
 
 class _AppLocalizationsDelegate

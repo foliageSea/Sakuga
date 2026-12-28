@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
@@ -8,6 +9,7 @@ import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_config.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
+import 'package:sakuga_media/data/sync/gateway_discovery_models.dart';
 import 'package:sakuga_media/data/sync/sync_models.dart';
 import 'package:sakuga_media/gateway_codec.dart';
 import 'package:shelf/shelf.dart';
@@ -35,7 +37,27 @@ class Gateway {
     this._playback,
     this._metadata,
     this._sync,
+    this._instanceId,
+    this._displayName,
   );
+
+  static const _gatewayKvNamespace = 'gateway';
+  static const _instanceIdKey = 'instance_id';
+  static final _idRandom = Random.secure();
+  static final _instanceIdPattern = RegExp(r'^[a-f0-9]{32}$');
+
+  static Future<String> _loadOrCreateInstanceId(EncryptedStore store) async {
+    final existing = await store.load(_gatewayKvNamespace, _instanceIdKey);
+    if (existing != null && _instanceIdPattern.hasMatch(existing)) {
+      return existing;
+    }
+    final bytes = List<int>.generate(16, (_) => _idRandom.nextInt(256));
+    final generated = [
+      for (final b in bytes) b.toRadixString(16).padLeft(2, '0'),
+    ].join();
+    await store.save(_gatewayKvNamespace, _instanceIdKey, generated);
+    return generated;
+  }
 
   static Future<Gateway> open({
     required SiteAuth auth,
@@ -43,6 +65,7 @@ class Gateway {
     required OutboundPolicy policy,
     String? metadataDatabasePath,
     MetadataService? metadataService,
+    String? displayName,
     Duration playbackTtl = const Duration(minutes: 30),
     Duration sweepInterval = const Duration(minutes: 1),
     DateTime Function()? clock,
@@ -50,6 +73,8 @@ class Gateway {
     if (playbackTtl <= Duration.zero || sweepInterval <= Duration.zero) {
       throw ArgumentError('Playback timeouts must be positive');
     }
+    final instanceId = await _loadOrCreateInstanceId(store);
+    final sanitizedName = sanitizeGatewayDisplayName(displayName);
     final metadata =
         metadataService ??
         await MetadataService.open(
@@ -93,6 +118,8 @@ class Gateway {
       playback,
       metadata,
       sync,
+      instanceId,
+      sanitizedName,
     );
   }
 
@@ -103,8 +130,13 @@ class Gateway {
   final PlaybackManager _playback;
   final MetadataService _metadata;
   final SyncService _sync;
+  final String _instanceId;
+  final String? _displayName;
   final _requests = <Future<void>>{};
   bool _closed = false;
+
+  String get instanceId => _instanceId;
+  String? get displayName => _displayName;
 
   Future<void> handle(HttpRequest request) {
     final future = _handle(request);
@@ -174,8 +206,15 @@ class Gateway {
     if (path == null) throw ApiError.invalid;
     final request = _nativeRequest(shelfRequest);
     final method = shelfRequest.method;
-    if (path case ['health'] when method == 'GET')
-      return _restResponse(200, {'ok': true});
+    if (path case ['health'] when method == 'GET') {
+      return _restResponse(200, {
+        'ok': true,
+        'service': gatewayDiscoveryServiceName,
+        'protocolVersion': gatewayDiscoveryProtocolVersion,
+        'id': _instanceId,
+        if (_displayName != null) 'name': _displayName,
+      });
+    }
     if (path case ['auth', 'session'] when method == 'GET') {
       return _restResponse(200, {
         'authenticated': _auth.isAuthenticated(request),
