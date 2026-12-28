@@ -1335,6 +1335,20 @@ class _Credits extends StatelessWidget {
             ),
           ),
         ],
+      if (item.externalLinks.isNotEmpty)
+        [
+          _SectionTitle(l.externalLinks),
+          const SizedBox(height: 12),
+          Wrap(
+            key: const ValueKey('detail-external-links'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final link in item.externalLinks)
+                _ExternalLinkTag(link: link),
+            ],
+          ),
+        ],
     ];
     if (sections.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -2385,6 +2399,63 @@ class _SeriesDownloadButtonState extends ConsumerState<_SeriesDownloadButton> {
       child: _loading
           ? const SizedBox(width: 16, height: 16, child: FCircularProgress())
           : const Icon(FLucideIcons.download),
+    );
+  }
+}
+
+class _ExternalLinkTag extends StatelessWidget {
+  const _ExternalLinkTag({required this.link});
+
+  final MediaExternalLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    final (assetPath, label) = switch (link.source) {
+      MediaExternalLinkSource.tmdb => (
+        'assets/icons/metadata/tmdb.png',
+        'TMDB',
+      ),
+      MediaExternalLinkSource.bangumi => (
+        'assets/icons/metadata/bangumi.png',
+        'Bangumi',
+      ),
+    };
+    return Semantics(
+      link: true,
+      label: label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: ValueKey('detail-external-link-${link.source.name}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openDocumentation(context, link.url),
+          child: FBadge(
+            variant: .secondary,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: Image.asset(
+                    assetPath,
+                    width: 14,
+                    height: 14,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                  ),
+                ),
+                Text(label, maxLines: 1, softWrap: false),
+                Icon(
+                  FLucideIcons.externalLink,
+                  size: 12,
+                  color: context.theme.colors.mutedForeground,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

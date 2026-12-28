@@ -3817,6 +3817,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'FFmpeg not found. Install FFmpeg or specify its path below.'**
   String get castFfmpegStatusMissing;
+
+  /// No description provided for @externalLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Related Links'**
+  String get externalLinks;
 }
 
 class _AppLocalizationsDelegate

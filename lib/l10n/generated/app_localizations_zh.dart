@@ -1961,4 +1961,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get castFfmpegStatusMissing => '未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。';
+
+  @override
+  String get externalLinks => '相关链接';
 }

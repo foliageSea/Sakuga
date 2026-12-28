@@ -13,6 +13,23 @@ enum MediaLibraryType { movies, tvShows, musicVideos, homeVideos, unknown }
 
 enum MediaSort { name, random, dateAdded, year, rating }
 
+enum MediaExternalLinkSource { tmdb, bangumi }
+
+class MediaExternalLink {
+  const MediaExternalLink({required this.source, required this.url});
+
+  final MediaExternalLinkSource source;
+  final String url;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MediaExternalLink && source == other.source && url == other.url;
+
+  @override
+  int get hashCode => Object.hash(source, url);
+}
+
 class MediaUser {
   const MediaUser({required this.id, required this.name});
   final String id;
@@ -219,6 +236,7 @@ class MediaItem {
     this.recursiveItemCount,
     this.chapters = const [],
     this.trickplay,
+    this.externalLinks = const [],
   });
 
   final String id;
@@ -250,6 +268,7 @@ class MediaItem {
   final int? recursiveItemCount;
   final List<MediaChapter> chapters;
   final MediaTrickplayInfo? trickplay;
+  final List<MediaExternalLink> externalLinks;
 
   bool get isSeries => type == MediaType.series;
   bool get isEpisode => type == MediaType.episode;
@@ -303,6 +322,7 @@ class MediaItem {
       recursiveItemCount: recursiveItemCount,
       chapters: chapters,
       trickplay: trickplay,
+      externalLinks: externalLinks,
     );
   }
 

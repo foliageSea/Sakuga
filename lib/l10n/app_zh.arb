@@ -663,5 +663,6 @@
       "encoder": { "type": "String" }
     }
   },
-  "castFfmpegStatusMissing": "未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。"
+  "castFfmpegStatusMissing": "未检测到 FFmpeg，请安装 FFmpeg 或在下方指定可执行文件路径。",
+  "externalLinks": "相关链接"
 }

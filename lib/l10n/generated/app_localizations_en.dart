@@ -2037,4 +2037,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get castFfmpegStatusMissing =>
       'FFmpeg not found. Install FFmpeg or specify its path below.';
+
+  @override
+  String get externalLinks => 'Related Links';
 }

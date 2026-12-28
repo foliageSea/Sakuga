@@ -242,6 +242,45 @@ class ResolvedMetadata {
     return entity.backdropUrl;
   }
 
+  /// Resolves the canonical public web page for this scraped metadata entry.
+  MediaExternalLink? get externalLink {
+    final raw = entity.externalId.trim();
+    if (raw.isEmpty) return null;
+    switch (entity.provider) {
+      case MetadataProviderKind.bangumi:
+        if (!RegExp(r'^[0-9]+$').hasMatch(raw)) return null;
+        return MediaExternalLink(
+          source: MediaExternalLinkSource.bangumi,
+          url: 'https://bgm.tv/subject/$raw',
+        );
+      case MetadataProviderKind.tmdb:
+        final String segment;
+        final String id;
+        if (raw.startsWith('tv:')) {
+          segment = 'tv';
+          id = raw.substring(3);
+        } else if (raw.startsWith('movie:')) {
+          segment = 'movie';
+          id = raw.substring(6);
+        } else {
+          segment = binding.mediaKind == MetadataMediaKind.series
+              ? 'tv'
+              : 'movie';
+          id = raw;
+        }
+        if (!RegExp(r'^[0-9]+$').hasMatch(id)) return null;
+        return MediaExternalLink(
+          source: MediaExternalLinkSource.tmdb,
+          url: 'https://www.themoviedb.org/$segment/$id',
+        );
+    }
+  }
+
+  List<MediaExternalLink> get externalLinks {
+    final link = externalLink;
+    return link == null ? const [] : [link];
+  }
+
   ScrapedEpisode? episodeFor(int? season, int? episode) {
     if (episode == null) return null;
     final s = season ?? binding.seasonNumber ?? 1;

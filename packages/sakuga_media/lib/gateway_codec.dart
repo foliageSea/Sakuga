@@ -68,6 +68,8 @@ abstract final class GatewayCodec {
         .map((chapter) => _encodeChapter(chapter, artworkUrl))
         .toList(),
     'trickplay': _encodeTrickplay(value.trickplay, artworkUrl),
+    if (value.externalLinks.isNotEmpty)
+      'externalLinks': value.externalLinks.map(_encodeExternalLink).toList(),
   };
 
   static MediaItem decodeItem(Map<String, dynamic> json) => MediaItem(
@@ -104,6 +106,9 @@ abstract final class GatewayCodec {
         ? const []
         : _list(json['chapters'], _decodeChapter),
     trickplay: _decodeTrickplay(json['trickplay']),
+    externalLinks: json['externalLinks'] == null
+        ? const []
+        : _decodeExternalLinks(json['externalLinks']),
   );
 
   static Map<String, Object?> encodePage(
@@ -124,6 +129,32 @@ abstract final class GatewayCodec {
     hasMore: json['hasMore'] as bool?,
     nextStartIndex: json['nextStartIndex'] as int?,
   );
+
+  static Map<String, Object?> _encodeExternalLink(MediaExternalLink value) => {
+    'source': value.source.name,
+    'url': value.url,
+  };
+
+  static List<MediaExternalLink> _decodeExternalLinks(Object? value) {
+    if (value is! List) return const [];
+    final links = <MediaExternalLink>[];
+    for (final entry in value) {
+      if (entry is! Map<String, dynamic>) continue;
+      final sourceName = entry['source'];
+      final url = entry['url'];
+      if (sourceName is! String || url is! String) continue;
+      final uri = Uri.tryParse(url);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) continue;
+      final MediaExternalLinkSource source;
+      try {
+        source = MediaExternalLinkSource.values.byName(sourceName);
+      } on ArgumentError {
+        continue;
+      }
+      links.add(MediaExternalLink(source: source, url: url));
+    }
+    return links;
+  }
 
   static Map<String, Object?> _encodePerson(
     MediaPerson value,

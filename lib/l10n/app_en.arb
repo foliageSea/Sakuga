@@ -681,5 +681,6 @@
       "encoder": { "type": "String" }
     }
   },
-  "castFfmpegStatusMissing": "FFmpeg not found. Install FFmpeg or specify its path below."
+  "castFfmpegStatusMissing": "FFmpeg not found. Install FFmpeg or specify its path below.",
+  "externalLinks": "Related Links"
 }
