@@ -8,7 +8,7 @@ Docker 部署中，同一个 Dart 网关提供 Flutter Web 静态文件，以及
 
 | 方法、路径（相对 `/api/v1`） | 请求 → 响应 |
 | --- | --- |
-| `GET /health` | 无需认证 → `{ok: true}` |
+| `GET /health` | 无需认证 → `{ok: true, service: "sakuga-gateway", protocolVersion: 1, id, name?}` |
 | `GET /auth/session` | 无需认证 → `{authenticated: boolean}` |
 | `POST /auth/login` | `{password}` → `{authenticated: true}`，设置 HttpOnly 会话 Cookie |
 | `POST /auth/logout` | 204，撤销会话和已分配的资源 |

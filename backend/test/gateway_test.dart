@@ -113,7 +113,11 @@ void main() {
   tearDown(() async => app.close());
 
   test('shared session login and unsafe Origin validation', () async {
-    expect((await app.api('GET', 'health')).json, {'ok': true});
+    final health = (await app.api('GET', 'health')).json as Map<String, dynamic>;
+    expect(health['ok'], isTrue);
+    expect(health['service'], 'sakuga-gateway');
+    expect(health['protocolVersion'], 1);
+    expect(health['id'], matches(RegExp(r'^[a-f0-9]{32}$')));
     expect((await app.api('GET', 'servers')).json, {'error': 'siteAuth'});
     expect((await app.api('GET', 'auth/session')).json, {
       'authenticated': false,

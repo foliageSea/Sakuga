@@ -53,6 +53,9 @@ docker compose up --build -d --wait
 | `SAKUGA_WEB_PORT` | `8080`，只发布在宿主机 IPv4 回环（`127.0.0.1`），映射到容器的 `8080`。页面、API 和媒体共用此端口。 |
 | `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。固定地址时必须与浏览器实际访问的协议、主机及端口一致，不要填路径。也可设置 `*` 启用下述动态模式。HTTPS 时使用 Secure 会话 Cookie。 |
 | `SAKUGA_ALLOWED_ORIGINS` | 未设置或留空（默认）：在网页确认后授权精确 origin。非空：严格模式，只允许部署者指定的 origin，网页不能放宽；例如 `https://jellyfin.example.net,http://192.168.1.22:8096`。用逗号分隔，每项只填协议、主机和端口，不带路径，不支持通配符。媒体服务器部署在子路径下时，在网页填写完整服务地址。 |
+| `SAKUGA_DISCOVERY_ENABLED` | 默认 `true`。启用局域网 UDP 自动发现响应（供原生端在连接网关时自动发现）。公网部署可设为 `false` 关闭。 |
+| `SAKUGA_DISCOVERY_PORT` | 默认 `7369`（UDP）。原生客户端局域网发现探测端口。 |
+| `SAKUGA_GATEWAY_NAME` | 可选，网关在局域网发现列表中显示的自定义名称（最多 64 字符）。 |
 | `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。站点口令 `site.password` 和存储密钥 `storage.key` 只读挂载到运行中的容器，不参与镜像构建，也不会作为 Web 静态文件提供。 |
 | `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存主 SQLite 数据库（含加密的上游凭据、WebDAV / OpenList 元数据令牌及网页确认的 origin 授权）与公开元数据缓存 `metadata.sqlite3`。 |
 
@@ -78,7 +81,7 @@ docker compose up --build -d --wait
 
 已部署的 Sakuga Docker 网关可直接作为 Android、macOS 与 Windows 原生客户端的可选私有同步中心，无需额外数据库或第三方云服务：
 
-1. 在原生客户端打开「设置 → 常规 → 网关同步」，点击「连接网关」，填写网关地址（公网要求 HTTPS，局域网可使用 HTTP）、站点密码与设备名称。
+1. 在原生客户端打开「设置 → 常规 → 网关同步」，点击「连接网关」，应用会自动通过 UDP `7369` 扫描同一局域网内的 Sakuga 网关（点选即可自动填入地址），也可手动填写网关地址（公网要求 HTTPS，局域网可使用 HTTP）、站点密码与设备名称。**若网关部署在 Docker 中且需要局域网自动发现，请在 Compose 配置中启用 `network_mode: host`（并移除 `ports` 映射）**，因为默认的 Docker bridge 网络会隔离局域网 UDP 广播。
 2. 网关通过与 Web 登录相同的限流与常量时间校验验证站点密码后，签发独立的设备同步令牌（Bearer Sync Token，服务端仅保存其 SHA-256 哈希于加密存储中，且仅限访问 `/api/v1/sync/*`，不能越权访问 Web 代理接口）。
 3. 原生客户端仍直连媒体服务器播放，只在后台按需执行增量双向同步（支持手动「立即同步」以及配置/进度/手动匹配变更与恢复前台时的自动防抖同步）：
    - **服务器配置**：按规范化身份键（服务器类型 + 规范化地址 + 认证方式 + 用户名）跨设备合并名称、自定义目录分类、刮削模式与删除状态；**默认不同步登录凭据**（也不会覆盖本机已登录凭据），需显式开启「同步登录凭据」才双向同步令牌 / API Key。
