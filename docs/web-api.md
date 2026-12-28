@@ -54,6 +54,18 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | `GET /servers/{id}/metadata/scrape` | 查询当前服务器的批量刮削进度（`running` / `completed` / `total` / `matched` / `cancelled`） |
 | `DELETE /servers/{id}/metadata/scrape` | 取消当前服务器的批量刮削任务，返回 204 |
 
+## 局域网 DLNA 投屏（`/api/v1/cast/*`）
+
+需已登录 Web 会话 Cookie 与合法 `Origin`；DLNA 设备发现与控制仅限私网单播（RFC 1918）设备，媒体中转由网关侧 `LanCastProxy` 与内置 FFmpeg 完成：
+
+| 方法、路径（相对 `/api/v1`） | 说明 |
+| --- | --- |
+| `POST /cast/discover` | 通过 SSDP 扫描局域网 DLNA 渲染器并缓存合法私网设备，返回 `{devices}` |
+| `GET /cast/session` | 返回当前活跃投屏会话快照（`{session, ffmpegAvailable}`） |
+| `POST /cast/session` | 启动投屏 `{serverId, itemId, deviceUdn, startPositionMs?, seriesId?}` |
+| `POST /cast/session/control` | 控制当前投屏（`play` / `pause` / `toggle` / `seek` / `volume` / `mute` / `switchDevice` / `selectEpisode` / `next` / `previous` / `selectAudio` / `selectSubtitle`） |
+| `DELETE /cast/session` | 停止投屏并释放 FFmpeg 转码与局域网代理资源，返回 204 |
+
 ## 原生客户端同步（`/api/v1/sync/*`）
 
 原生端使用独立的设备同步令牌（`Authorization: Bearer <token>`），与 Web 会话 Cookie 隔离：同步令牌仅允许访问 `/api/v1/sync/*`，不能访问 Web 媒体代理或其他接口；服务端在 `EncryptedStore` 中仅存储令牌的 SHA-256 哈希。

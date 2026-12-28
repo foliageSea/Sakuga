@@ -17,6 +17,7 @@ import 'package:shelf/shelf.dart';
 import '../core/http/api_error.dart';
 import '../core/logging.dart' show backendApiLoggerName;
 import '../core/security/security.dart';
+import '../features/cast/cast_service.dart';
 import '../features/media/resources.dart';
 import '../features/metadata/metadata_service.dart';
 import '../features/playback/playback.dart';
@@ -37,6 +38,7 @@ class Gateway {
     this._playback,
     this._metadata,
     this._sync,
+    this._cast,
     this._instanceId,
     this._displayName,
   );
@@ -65,6 +67,7 @@ class Gateway {
     required OutboundPolicy policy,
     String? metadataDatabasePath,
     MetadataService? metadataService,
+    GatewayCastService? castService,
     String? displayName,
     Duration playbackTtl = const Duration(minutes: 30),
     Duration sweepInterval = const Duration(minutes: 1),
@@ -110,6 +113,13 @@ class Gateway {
       sweepInterval: sweepInterval,
       now: clock ?? DateTime.now,
     );
+    final cast =
+        castService ??
+        GatewayCastService(
+          directory: directory,
+          progress: progress,
+          resources: resources,
+        );
     return Gateway._(
       auth,
       directory,
@@ -118,6 +128,7 @@ class Gateway {
       playback,
       metadata,
       sync,
+      cast,
       instanceId,
       sanitizedName,
     );
@@ -130,6 +141,7 @@ class Gateway {
   final PlaybackManager _playback;
   final MetadataService _metadata;
   final SyncService _sync;
+  final GatewayCastService _cast;
   final String _instanceId;
   final String? _displayName;
   final _requests = <Future<void>>{};
@@ -363,6 +375,69 @@ class Gateway {
         checkOwner();
         final preserveManual = query.boolean('preserveManual') ?? false;
         _metadata.clearCache(preserveManual: preserveManual);
+        return _restResponse(204);
+      case ['cast', 'discover'] when method == 'POST':
+        checkOwner();
+        final devices = await _cast.discover();
+        checkOwner();
+        return _restResponse(200, {'devices': devices});
+      case ['cast', 'session'] when method == 'GET':
+        checkOwner();
+        return _restResponse(200, await _cast.sessionSnapshot(owner: owner));
+      case ['cast', 'session'] when method == 'POST':
+        final body = await _readRestJson(shelfRequest);
+        checkOwner();
+        final serverId = identifier(str(body, 'serverId') ?? '');
+        final itemId = identifier(str(body, 'itemId', max: 2048) ?? '');
+        final deviceUdn = str(body, 'deviceUdn', max: 512);
+        if (deviceUdn == null || deviceUdn.isEmpty) throw ApiError.invalid;
+        final startMs = number(body, 'startPositionMs', min: 0) ?? 0;
+        final seriesId = str(body, 'seriesId', max: 2048);
+        final server = _directory.server(serverId);
+        _directory.checkCurrent(server);
+        if (!server.configured) throw const ApiError(403, 'auth');
+        return _restResponse(
+          200,
+          await _cast.startSession(
+            owner: owner,
+            server: server,
+            itemId: itemId,
+            deviceUdn: deviceUdn,
+            startPosition: Duration(milliseconds: startMs),
+            seriesId: seriesId,
+          ),
+        );
+      case ['cast', 'session', 'control'] when method == 'POST':
+        final body = await _readRestJson(shelfRequest);
+        checkOwner();
+        final action = str(body, 'action', max: 64);
+        if (action == null || action.isEmpty) throw ApiError.invalid;
+        final positionMs = number(body, 'positionMs', min: 0);
+        final volume = number(body, 'volume', min: 0, max: 100);
+        final muted = flag(body, 'muted');
+        final deviceUdn = str(body, 'deviceUdn', max: 512);
+        final episodeId = str(body, 'episodeId', max: 2048);
+        final audioStreamIndex = number(body, 'audioStreamIndex', min: 0);
+        final subtitleIndex = number(body, 'subtitleIndex', min: 0);
+        final clearSubtitle = flag(body, 'clearSubtitle') ?? false;
+        return _restResponse(
+          200,
+          await _cast.control(
+            owner: owner,
+            action: action,
+            positionMs: positionMs,
+            volume: volume,
+            muted: muted,
+            deviceUdn: deviceUdn,
+            episodeId: episodeId,
+            audioStreamIndex: audioStreamIndex,
+            subtitleIndex: subtitleIndex,
+            clearSubtitle: clearSubtitle,
+          ),
+        );
+      case ['cast', 'session'] when method == 'DELETE':
+        checkOwner();
+        await _cast.stopSession();
         return _restResponse(204);
       case ['servers', final id, ...final subpath] when subpath.isNotEmpty:
         final server = _directory.server(identifier(id));
@@ -855,6 +930,7 @@ class Gateway {
     // before waiting for active handlers (HttpServer.close cannot own them).
     _resources.close();
     await Future.wait(_requests.toList());
+    await _cast.close();
     await _playback.close();
     await _sync.close();
     await _directory.close();

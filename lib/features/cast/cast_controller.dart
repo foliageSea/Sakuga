@@ -1,12 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_client.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_playback_session.dart';
 
 import '../../core/settings/settings.dart';
+import '../../data/gateway/gateway_auth.dart';
+import '../../data/gateway/gateway_cast.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/media_server_client.dart';
 import '../../data/media_server/playback_models.dart';
@@ -388,6 +390,19 @@ class CastController extends Notifier<CastState> {
 
   @override
   CastState build() {
+    if (kIsWeb) {
+      final authed = ref.watch(
+        gatewayAuthProvider.select((auth) => auth.value == true),
+      );
+      ref.onDispose(() {
+        _pollTimer?.cancel();
+        _pollTimer = null;
+      });
+      if (authed) {
+        unawaited(_syncWebSessionOnce());
+      }
+      return const CastState();
+    }
     final bridge = ref.read(castPlatformBridgeProvider);
     _notificationSub = bridge.notificationActions.listen((action) {
       switch (action) {
@@ -435,6 +450,32 @@ class CastController extends Notifier<CastState> {
     if (!isDlnaCastSupported) return;
     if (state.scanning) return;
     state = state.copyWith(scanning: true, scanError: null);
+
+    if (kIsWeb) {
+      try {
+        final devices = await ref.read(gatewayCastClientProvider).discover();
+        if (!ref.mounted) return;
+        final merged = <String, DlnaDevice>{
+          if (state.session != null)
+            state.session!.device.udn: state.session!.device,
+          for (final d in devices) d.udn: d,
+        }.values.toList()
+          ..sort(
+            (a, b) => a.friendlyName.toLowerCase().compareTo(
+              b.friendlyName.toLowerCase(),
+            ),
+          );
+        state = state.copyWith(
+          devices: merged,
+          scanning: false,
+          scanError: null,
+        );
+      } catch (error) {
+        if (!ref.mounted) return;
+        state = state.copyWith(scanning: false, scanError: error.toString());
+      }
+      return;
+    }
 
     final bridge = ref.read(castPlatformBridgeProvider);
     await bridge.acquireMulticastLock();
@@ -487,6 +528,27 @@ class CastController extends Notifier<CastState> {
     int? preferredSubtitleIndex,
   }) async {
     if (!isDlnaCastSupported) return false;
+    if (kIsWeb) {
+      final server = ref.read(activeServerProvider);
+      if (server == null) return false;
+      try {
+        final data = await ref
+            .read(gatewayCastClientProvider)
+            .startSession(
+              serverId: server.id,
+              itemId: itemId,
+              deviceUdn: device.udn,
+              startPosition: startPosition,
+            );
+        if (!ref.mounted) return false;
+        _applyWebSession(data);
+        return data != null;
+      } catch (error) {
+        if (!ref.mounted) return false;
+        state = state.copyWith(scanError: error.toString());
+        return false;
+      }
+    }
     final gen = ++_generation;
 
     // Tear down any previous cast session cleanly before starting a new one.
@@ -623,6 +685,10 @@ class CastController extends Notifier<CastState> {
   Future<void> switchDevice(DlnaDevice newDevice) async {
     final current = state.session;
     if (current == null || current.device.udn == newDevice.udn) return;
+    if (kIsWeb) {
+      await _webControl(action: 'switchDevice', deviceUdn: newDevice.udn);
+      return;
+    }
     await startCast(
       device: newDevice,
       itemId: current.item.id,
@@ -646,6 +712,10 @@ class CastController extends Notifier<CastState> {
   Future<void> play() async {
     final current = state.session;
     if (current == null) return;
+    if (kIsWeb) {
+      await _webControl(action: 'play');
+      return;
+    }
     final gateway = ref.read(dlnaTransportGatewayProvider);
     state = state.copyWith(
       session: current.copyWith(
@@ -664,6 +734,10 @@ class CastController extends Notifier<CastState> {
   Future<void> pause() async {
     final current = state.session;
     if (current == null) return;
+    if (kIsWeb) {
+      await _webControl(action: 'pause');
+      return;
+    }
     final gateway = ref.read(dlnaTransportGatewayProvider);
     state = state.copyWith(
       session: current.copyWith(
@@ -688,6 +762,10 @@ class CastController extends Notifier<CastState> {
         : (current.duration > Duration.zero && position > current.duration)
         ? current.duration
         : position;
+    if (kIsWeb) {
+      await _webControl(action: 'seek', positionMs: clamped.inMilliseconds);
+      return;
+    }
     _pendingSeekTarget = clamped;
     _seekHoldUntil = DateTime.now().add(const Duration(milliseconds: 1800));
     final res = _resources;
@@ -733,6 +811,10 @@ class CastController extends Notifier<CastState> {
     final current = state.session;
     if (current == null || !current.volumeSupported) return;
     final clamped = volume.clamp(0, 100);
+    if (kIsWeb) {
+      await _webControl(action: 'volume', volume: clamped);
+      return;
+    }
     state = state.copyWith(
       session: current.copyWith(
         volume: clamped,
@@ -755,6 +837,10 @@ class CastController extends Notifier<CastState> {
     final current = state.session;
     if (current == null || !current.volumeSupported) return;
     final nextMuted = !current.muted;
+    if (kIsWeb) {
+      await _webControl(action: 'mute', muted: nextMuted);
+      return;
+    }
     state = state.copyWith(
       session: current.copyWith(muted: nextMuted, error: null),
     );
@@ -770,6 +856,10 @@ class CastController extends Notifier<CastState> {
   Future<void> selectEpisode(MediaItem episode) async {
     final current = state.session;
     if (current == null) return;
+    if (kIsWeb) {
+      await _webControl(action: 'selectEpisode', episodeId: episode.id);
+      return;
+    }
     await startCast(
       device: current.device,
       itemId: episode.id,
@@ -794,6 +884,10 @@ class CastController extends Notifier<CastState> {
   Future<void> selectAudioTrack(int streamIndex) async {
     final current = state.session;
     if (current == null || current.selectedAudioIndex == streamIndex) return;
+    if (kIsWeb) {
+      await _webControl(action: 'selectAudio', audioStreamIndex: streamIndex);
+      return;
+    }
     final gen = _generation;
     state = state.copyWith(
       session: current.copyWith(
@@ -821,6 +915,14 @@ class CastController extends Notifier<CastState> {
     if (current == null || current.selectedSubtitleIndex == subtitleIndex) {
       return;
     }
+    if (kIsWeb) {
+      await _webControl(
+        action: 'selectSubtitle',
+        subtitleIndex: subtitleIndex,
+        clearSubtitle: subtitleIndex == null,
+      );
+      return;
+    }
     final gen = _generation;
     state = state.copyWith(
       session: current.copyWith(
@@ -844,6 +946,16 @@ class CastController extends Notifier<CastState> {
   /// Stops casting cleanly, persists playback progress, and releases all
   /// local relay and Android foreground resources.
   Future<void> stopCast() async {
+    if (kIsWeb) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      try {
+        await ref.read(gatewayCastClientProvider).stopSession();
+      } catch (_) {}
+      if (!ref.mounted) return;
+      state = state.copyWith(session: null);
+      return;
+    }
     _generation++;
     _seekHoldUntil = null;
     _pendingSeekTarget = null;
@@ -883,6 +995,104 @@ class CastController extends Notifier<CastState> {
     final resume = (itemId: current.item.id, position: current.position);
     await stopCast();
     return resume;
+  }
+
+  Future<void> _syncWebSessionOnce() async {
+    if (!kIsWeb || _pollingInFlight) return;
+    _pollingInFlight = true;
+    try {
+      final data = await ref.read(gatewayCastClientProvider).fetchSession();
+      if (!ref.mounted) return;
+      _applyWebSession(data);
+    } catch (_) {
+      // Ignore transient web poll errors.
+    } finally {
+      _pollingInFlight = false;
+    }
+  }
+
+  Future<void> _webControl({
+    required String action,
+    int? positionMs,
+    int? volume,
+    bool? muted,
+    String? deviceUdn,
+    String? episodeId,
+    int? audioStreamIndex,
+    int? subtitleIndex,
+    bool clearSubtitle = false,
+  }) async {
+    final current = state.session;
+    if (current != null &&
+        (action == 'selectAudio' ||
+            action == 'selectSubtitle' ||
+            action == 'selectEpisode' ||
+            action == 'switchDevice')) {
+      state = state.copyWith(session: current.copyWith(busy: true, error: null));
+    }
+    try {
+      final data = await ref
+          .read(gatewayCastClientProvider)
+          .control(
+            action: action,
+            positionMs: positionMs,
+            volume: volume,
+            muted: muted,
+            deviceUdn: deviceUdn,
+            episodeId: episodeId,
+            audioStreamIndex: audioStreamIndex,
+            subtitleIndex: subtitleIndex,
+            clearSubtitle: clearSubtitle,
+          );
+      if (!ref.mounted) return;
+      _applyWebSession(data);
+    } catch (error) {
+      if (!ref.mounted) return;
+      _setSessionError(error.toString());
+    }
+  }
+
+  void _applyWebSession(GatewayCastSessionData? data) {
+    if (data == null) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      if (state.session != null) {
+        state = state.copyWith(session: null);
+      }
+      return;
+    }
+    final nextSession = CastSessionState(
+      device: data.device,
+      item: data.item,
+      serverId: data.serverId,
+      serverName: data.serverName,
+      serverType: data.serverType,
+      seriesId: data.seriesId,
+      episodes: data.episodes,
+      audioTracks: data.audioTracks,
+      defaultAudioIndex: data.defaultAudioIndex,
+      selectedAudioIndex: data.selectedAudioIndex,
+      subtitles: data.subtitles,
+      selectedSubtitleIndex: data.selectedSubtitleIndex,
+      routeMode: data.routeMode,
+      localRelayIp: data.localRelayIp,
+      mediaHost: data.mediaHost,
+      localTranscodeLabel: data.localTranscodeLabel,
+      transportState: data.transportState,
+      position: data.position,
+      duration: data.duration,
+      volume: data.volume,
+      muted: data.muted,
+      volumeSupported: data.volumeSupported,
+      posterUrl: data.posterUrl,
+      busy: data.busy,
+      error: data.error,
+    );
+    state = state.copyWith(session: nextSession);
+    _pollTimer ??= Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => unawaited(_syncWebSessionOnce()),
+    );
   }
 
   Future<void> _pushCurrentToDevice({

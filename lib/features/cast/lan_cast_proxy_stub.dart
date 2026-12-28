@@ -1,26 +1,9 @@
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
+import 'package:sakuga_media/data/dlna/lan_cast_types.dart';
 
-enum LanCastRouteMode { direct, relay }
+export 'package:sakuga_media/data/dlna/lan_cast_types.dart';
 
-class LanCastMediaTarget {
-  const LanCastMediaTarget({
-    required this.mediaUri,
-    required this.mimeType,
-    required this.routeMode,
-    this.subtitleUri,
-    this.localHostIp,
-    this.close,
-  });
-
-  final Uri mediaUri;
-  final String mimeType;
-  final LanCastRouteMode routeMode;
-  final Uri? subtitleUri;
-  final String? localHostIp;
-  final Future<void> Function()? close;
-}
-
-/// Web stub: DLNA casting is unavailable in browser environments.
+/// Web stub: direct browser DLNA sockets are unavailable; Web uses gateway cast APIs.
 Future<List<DlnaDevice>> discoverDlnaDevices({
   Duration timeout = const Duration(seconds: 3),
   void Function(DlnaDevice device)? onDeviceFound,
@@ -38,25 +21,6 @@ Future<LanCastMediaTarget> resolveLanCastTarget({
   String? subtitleLocalPath,
 }) async {
   throw UnsupportedError('DLNA casting is not supported on Web.');
-}
-
-abstract interface class DlnaTransportGateway {
-  Future<void> setAvTransportUri(
-    DlnaDevice device,
-    Uri mediaUri, {
-    DlnaMetadata? metadata,
-  });
-  Future<void> play(DlnaDevice device);
-  Future<void> pause(DlnaDevice device);
-  Future<void> stop(DlnaDevice device);
-  Future<void> seek(DlnaDevice device, Duration position);
-  Future<DlnaPositionInfo> getPositionInfo(DlnaDevice device);
-  Future<DlnaTransportState> getTransportInfo(DlnaDevice device);
-  Future<int> getVolume(DlnaDevice device);
-  Future<void> setVolume(DlnaDevice device, int volume);
-  Future<bool> getMute(DlnaDevice device);
-  Future<void> setMute(DlnaDevice device, bool mute);
-  void close();
 }
 
 DlnaTransportGateway createDlnaTransportGateway() =>

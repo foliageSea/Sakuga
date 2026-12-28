@@ -16,6 +16,9 @@ import '../../../data/media_server/server_profile.dart';
 import '../../../shared/localization.dart';
 import '../../../shared/responsive_button.dart';
 import '../../../shared/widgets.dart';
+import '../../cast/cast_controller.dart';
+import '../../cast/cast_device_sheet.dart';
+import '../../cast/cast_platform.dart';
 import '../../detail/detail_providers.dart';
 import '../../home/home_providers.dart';
 import '../../library/library_providers.dart';
@@ -874,6 +877,22 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
               ),
             ),
       actions: [
+        if (isDlnaCastSupported && (_itemId.value?.isNotEmpty ?? false))
+          FButton.icon(
+            key: const ValueKey('player-cast'),
+            variant: .ghost,
+            style: playerOverlayButtonStyleFor(controlStyle),
+            size: .sm,
+            semanticsLabel: l.castAction,
+            onPress: _exiting ? null : _castCurrentItem,
+            child: Icon(
+              FLucideIcons.cast,
+              size: 18,
+              color: ref.watch(castControllerProvider.select((s) => s.isCasting))
+                  ? context.theme.colors.primary
+                  : const Color(0xFFFFFFFF),
+            ),
+          ),
         if (_upscalerBackend != WebUpscalerBackend.none)
           _WebSuperResolutionMenu(
             mode: _superResolutionMode,
@@ -900,6 +919,32 @@ class _WebPlayerPageState extends ConsumerState<PlayerPage>
   void _toggleStats() {
     if (!mounted || _exiting) return;
     setState(() => _showStats = !_showStats);
+  }
+
+  Future<void> _castCurrentItem() async {
+    final itemId = _itemId.value;
+    if (itemId == null || itemId.isEmpty || _exiting || !mounted) return;
+    final active = _active;
+    final resumePosition = active != null
+        ? _controller.position + active.source.positionOffset
+        : Duration.zero;
+    final wasPlaying = _controller.playing;
+    if (wasPlaying) {
+      await _controller.pause();
+    }
+    if (!mounted) return;
+    final started = await showCastDevicePicker(
+      context,
+      itemId: itemId,
+      startPosition: resumePosition,
+      replaceCurrentRoute: true,
+      beforeStartCast: () async {
+        await _controller.pause();
+      },
+    );
+    if (!started && wasPlaying && mounted && !_exiting) {
+      await _controller.play();
+    }
   }
 
   Future<PlayerStatsSnapshot> _readWebStats() async {

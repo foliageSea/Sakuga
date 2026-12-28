@@ -6,18 +6,18 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    ports:
-      - "127.0.0.1:${SAKUGA_WEB_PORT:-8080}:8080"
-    # To enable LAN auto-discovery from native Sakuga clients (UDP 7369),
-    # switch to `network_mode: host` and remove `ports:` above.
+    # Host networking enables LAN gateway discovery (UDP 7369) and Web DLNA
+    # casting (SSDP multicast + LAN relay). To restrict to loopback only,
+    # remove `network_mode: host` and use `ports: ["127.0.0.1:8080:8080"]`.
+    network_mode: host
     environment:
-      SAKUGA_HOST: 0.0.0.0
-      SAKUGA_PORT: "8080"
+      SAKUGA_HOST: "${SAKUGA_HOST:-0.0.0.0}"
+      SAKUGA_PORT: "${SAKUGA_WEB_PORT:-8080}"
       SAKUGA_LOG_LEVEL: "${SAKUGA_LOG_LEVEL:-INFO}"
       SAKUGA_DATA_DIR: /var/lib/sakuga
       SAKUGA_KEY_FILE: /run/secrets/sakuga_key
       SAKUGA_PASSWORD_FILE: /run/secrets/sakuga_password
-      SAKUGA_PUBLIC_ORIGIN: "${SAKUGA_PUBLIC_ORIGIN:-http://127.0.0.1:${SAKUGA_WEB_PORT:-8080}}"
+      SAKUGA_PUBLIC_ORIGIN: "${SAKUGA_PUBLIC_ORIGIN:-*}"
       SAKUGA_ALLOWED_ORIGINS: "${SAKUGA_ALLOWED_ORIGINS:-}"
       # Optional: allow loopback upstream servers (127.0.0.1 / localhost), e.g.
       # co-hosted media servers when running with `network_mode: host`:

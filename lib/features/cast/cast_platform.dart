@@ -4,10 +4,9 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 
-/// DLNA LAN casting relies on UDP SSDP multicast and local sockets, so it is
-/// enabled on native platforms (Android, macOS, Windows, Linux) and disabled
-/// on Web.
-bool get isDlnaCastSupported => !kIsWeb;
+/// DLNA LAN casting is supported on native platforms (direct SSDP/relay) and
+/// on Web via the self-hosted gateway's `/api/v1/cast/*` endpoints.
+bool get isDlnaCastSupported => true;
 
 bool get isAndroidCastPlatform =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
