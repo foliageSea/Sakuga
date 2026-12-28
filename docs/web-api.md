@@ -50,6 +50,9 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | `PUT /servers/{id}/metadata/binding` | 为指定 WebDAV 路径锁定手动匹配条目并刷新实体缓存 |
 | `DELETE /servers/{id}/metadata/binding` | 清除指定 WebDAV 路径的手动/自动绑定 |
 | `DELETE /servers/{id}/metadata/cache` | 清空单台 WebDAV 服务器的路径绑定，并回收无引用的孤立作品与分集缓存 |
+| `POST /servers/{id}/metadata/scrape` | 主动触发后台批量刮削当前服务器或指定媒体库（可选 `{libraryId?, forceRefresh?}`），返回当前进度快照 |
+| `GET /servers/{id}/metadata/scrape` | 查询当前服务器的批量刮削进度（`running` / `completed` / `total` / `matched` / `cancelled`） |
+| `DELETE /servers/{id}/metadata/scrape` | 取消当前服务器的批量刮削任务，返回 204 |
 
 ## 原生客户端同步（`/api/v1/sync/*`）
 

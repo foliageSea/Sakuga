@@ -2040,4 +2040,69 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get externalLinks => 'Related Links';
+
+  @override
+  String get libraryScrapeMetadata => 'Scrape metadata';
+
+  @override
+  String get libraryScrapeMetadataCancel => 'Scraping metadata (tap to cancel)';
+
+  @override
+  String libraryScrapeDone(int matched, int total) {
+    return 'Scrape complete: $matched / $total matched';
+  }
+
+  @override
+  String get libraryScrapeCancelled => 'Metadata scraping cancelled';
+
+  @override
+  String get libraryScrapeFailed => 'Metadata scraping failed';
+
+  @override
+  String get libraryScrapeModeMissingTitle => 'Scrape missing only';
+
+  @override
+  String get libraryScrapeModeMissingDesc =>
+      'Skip items that already have metadata and only fill missing or unmatched ones.';
+
+  @override
+  String get libraryScrapeModeFullTitle => 'Full rescrape';
+
+  @override
+  String get libraryScrapeModeFullDesc =>
+      'Re-fetch metadata for all items while keeping manual matches.';
+
+  @override
+  String get libraryScrapeStartAction => 'Start Scraping';
+
+  @override
+  String get libraryScrapeScanning => 'Scanning library directories…';
+
+  @override
+  String libraryScrapeProgress(int completed, int total) {
+    return 'Scraping $completed / $total';
+  }
+
+  @override
+  String libraryScrapeStats(int matched, int skipped) {
+    return 'Matched $matched · Skipped $skipped';
+  }
+
+  @override
+  String libraryScrapeCurrentItem(String name) {
+    return 'Processing: $name';
+  }
+
+  @override
+  String get libraryScrapeRunInBackground => 'Run in background';
+
+  @override
+  String get libraryScrapeStopAction => 'Stop';
+
+  @override
+  String get libraryScrapeAgainAction => 'Scrape again';
+
+  @override
+  String get libraryScrapeSummaryEmpty =>
+      'No scrapable items found in this library.';
 }

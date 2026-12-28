@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/metadata/metadata_batch_scraper.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 
 import 'gateway_api.dart';
@@ -195,6 +196,46 @@ class GatewayMetadataClient {
       ['servers', serverId, 'metadata', 'binding'],
       query: {'path': normalizedPath},
     );
+  }
+
+  Future<MetadataScrapeProgress> startScrape(
+    String serverId, {
+    String? libraryId,
+    bool forceRefresh = false,
+  }) async {
+    final raw = await _api.request(
+      'POST',
+      ['servers', serverId, 'metadata', 'scrape'],
+      body: {
+        'libraryId': ?libraryId,
+        if (forceRefresh) 'forceRefresh': true,
+      },
+    );
+    if (raw is! Map) {
+      return MetadataScrapeProgress(serverId: serverId, running: false);
+    }
+    return MetadataScrapeProgress.fromJson(
+      raw.cast<String, dynamic>(),
+      fallbackServerId: serverId,
+    );
+  }
+
+  Future<MetadataScrapeProgress> scrapeStatus(String serverId) async {
+    final raw = await _api.request(
+      'GET',
+      ['servers', serverId, 'metadata', 'scrape'],
+    );
+    if (raw is! Map) {
+      return MetadataScrapeProgress(serverId: serverId, running: false);
+    }
+    return MetadataScrapeProgress.fromJson(
+      raw.cast<String, dynamic>(),
+      fallbackServerId: serverId,
+    );
+  }
+
+  Future<void> cancelScrape(String serverId) async {
+    await _api.request('DELETE', ['servers', serverId, 'metadata', 'scrape']);
   }
 }
 

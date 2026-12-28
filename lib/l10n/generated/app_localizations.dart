@@ -3823,6 +3823,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Related Links'**
   String get externalLinks;
+
+  /// No description provided for @libraryScrapeMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrape metadata'**
+  String get libraryScrapeMetadata;
+
+  /// No description provided for @libraryScrapeMetadataCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Scraping metadata (tap to cancel)'**
+  String get libraryScrapeMetadataCancel;
+
+  /// No description provided for @libraryScrapeDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrape complete: {matched} / {total} matched'**
+  String libraryScrapeDone(int matched, int total);
+
+  /// No description provided for @libraryScrapeCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata scraping cancelled'**
+  String get libraryScrapeCancelled;
+
+  /// No description provided for @libraryScrapeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata scraping failed'**
+  String get libraryScrapeFailed;
+
+  /// No description provided for @libraryScrapeModeMissingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrape missing only'**
+  String get libraryScrapeModeMissingTitle;
+
+  /// No description provided for @libraryScrapeModeMissingDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip items that already have metadata and only fill missing or unmatched ones.'**
+  String get libraryScrapeModeMissingDesc;
+
+  /// No description provided for @libraryScrapeModeFullTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Full rescrape'**
+  String get libraryScrapeModeFullTitle;
+
+  /// No description provided for @libraryScrapeModeFullDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-fetch metadata for all items while keeping manual matches.'**
+  String get libraryScrapeModeFullDesc;
+
+  /// No description provided for @libraryScrapeStartAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Scraping'**
+  String get libraryScrapeStartAction;
+
+  /// No description provided for @libraryScrapeScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning library directories…'**
+  String get libraryScrapeScanning;
+
+  /// No description provided for @libraryScrapeProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Scraping {completed} / {total}'**
+  String libraryScrapeProgress(int completed, int total);
+
+  /// No description provided for @libraryScrapeStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched {matched} · Skipped {skipped}'**
+  String libraryScrapeStats(int matched, int skipped);
+
+  /// No description provided for @libraryScrapeCurrentItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing: {name}'**
+  String libraryScrapeCurrentItem(String name);
+
+  /// No description provided for @libraryScrapeRunInBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Run in background'**
+  String get libraryScrapeRunInBackground;
+
+  /// No description provided for @libraryScrapeStopAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get libraryScrapeStopAction;
+
+  /// No description provided for @libraryScrapeAgainAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrape again'**
+  String get libraryScrapeAgainAction;
+
+  /// No description provided for @libraryScrapeSummaryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No scrapable items found in this library.'**
+  String get libraryScrapeSummaryEmpty;
 }
 
 class _AppLocalizationsDelegate

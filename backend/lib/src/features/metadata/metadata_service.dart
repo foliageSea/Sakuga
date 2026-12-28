@@ -5,9 +5,11 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/metadata/bangumi_provider.dart';
+import 'package:sakuga_media/data/metadata/metadata_batch_scraper.dart';
 import 'package:sakuga_media/data/metadata/metadata_enricher.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/metadata/metadata_provider.dart';
@@ -138,6 +140,7 @@ class MetadataService {
   late OutboundPolicy _imagePolicy;
   late MetadataEnricher _enricher;
   final _dios = <Dio>[];
+  final _batchJobs = <String, _BatchScrapeJob>{};
   bool _closed = false;
 
   MetadataStore get store => _store;
@@ -562,9 +565,93 @@ class MetadataService {
     }
   }
 
+  /// Starts (or returns the active) background batch scrape job for [serverId].
+  MetadataScrapeProgress startBatchScrape({
+    required String serverId,
+    required DirectoryMediaClient client,
+    required String userId,
+    String? libraryId,
+    WebDavMetadataMode? serverMode,
+    bool forceRefresh = false,
+  }) {
+    if (_closed) {
+      return MetadataScrapeProgress(serverId: serverId, running: false);
+    }
+    final existing = _batchJobs[serverId];
+    if (existing != null && existing.progress.running) {
+      return existing.progress;
+    }
+    final job = _BatchScrapeJob(
+      MetadataScrapeProgress(serverId: serverId, running: true),
+    );
+    _batchJobs[serverId] = job;
+    unawaited(
+      scrapeDirectoryLibrary(
+        client: client,
+        enricher: _enricher,
+        serverId: serverId,
+        userId: userId,
+        libraryId: libraryId,
+        serverMode: serverMode,
+        forceRefresh: forceRefresh,
+        isCancelled: () => _closed || job.cancelled,
+        onProgress: (progress) {
+          if (_batchJobs[serverId] == job) {
+            job.progress = progress;
+          }
+        },
+      ).catchError((Object _) {
+        final failed = MetadataScrapeProgress(
+          serverId: serverId,
+          running: false,
+          completed: job.progress.completed,
+          total: job.progress.total,
+          matched: job.progress.matched,
+          skipped: job.progress.skipped,
+          cancelled: job.cancelled,
+          error: job.cancelled ? null : 'scrape_failed',
+        );
+        if (_batchJobs[serverId] == job) {
+          job.progress = failed;
+        }
+        return failed;
+      }),
+    );
+    return job.progress;
+  }
+
+  MetadataScrapeProgress batchScrapeStatus(String serverId) {
+    final job = _batchJobs[serverId];
+    if (job == null) {
+      return MetadataScrapeProgress(serverId: serverId, running: false);
+    }
+    return job.progress;
+  }
+
+  void cancelBatchScrape(String serverId) {
+    final job = _batchJobs[serverId];
+    if (job == null) return;
+    job.cancelled = true;
+    if (job.progress.running) {
+      job.progress = MetadataScrapeProgress(
+        serverId: serverId,
+        running: false,
+        completed: job.progress.completed,
+        total: job.progress.total,
+        matched: job.progress.matched,
+        skipped: job.progress.skipped,
+        cancelled: true,
+      );
+    }
+  }
+
   void close() {
     if (_closed) return;
     _closed = true;
+    for (final job in _batchJobs.values) {
+      job.cancelled = true;
+    }
+    _batchJobs.clear();
     _bgQueue.clear();
     _bgKeys.clear();
     for (final dio in _dios) {
@@ -573,4 +660,11 @@ class MetadataService {
     _dios.clear();
     _db.dispose();
   }
+}
+
+final class _BatchScrapeJob {
+  _BatchScrapeJob(this.progress);
+
+  MetadataScrapeProgress progress;
+  bool cancelled = false;
 }

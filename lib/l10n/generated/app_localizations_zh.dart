@@ -1964,4 +1964,66 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get externalLinks => '相关链接';
+
+  @override
+  String get libraryScrapeMetadata => '刮削元数据';
+
+  @override
+  String get libraryScrapeMetadataCancel => '正在刮削元数据（点击取消）';
+
+  @override
+  String libraryScrapeDone(int matched, int total) {
+    return '刮削完成：已匹配 $matched / $total';
+  }
+
+  @override
+  String get libraryScrapeCancelled => '已取消刮削';
+
+  @override
+  String get libraryScrapeFailed => '刮削失败，请检查网络或设置';
+
+  @override
+  String get libraryScrapeModeMissingTitle => '仅刮削缺失项';
+
+  @override
+  String get libraryScrapeModeMissingDesc => '跳过已有元数据的影片，仅补充未刮削或匹配失败的条目。';
+
+  @override
+  String get libraryScrapeModeFullTitle => '全量重新刮削';
+
+  @override
+  String get libraryScrapeModeFullDesc => '重新拉取所有影片的元数据，已手动锁定的匹配会保留。';
+
+  @override
+  String get libraryScrapeStartAction => '开始刮削';
+
+  @override
+  String get libraryScrapeScanning => '正在扫描媒体库目录…';
+
+  @override
+  String libraryScrapeProgress(int completed, int total) {
+    return '正在刮削 $completed / $total';
+  }
+
+  @override
+  String libraryScrapeStats(int matched, int skipped) {
+    return '已匹配 $matched · 已跳过 $skipped';
+  }
+
+  @override
+  String libraryScrapeCurrentItem(String name) {
+    return '正在处理：$name';
+  }
+
+  @override
+  String get libraryScrapeRunInBackground => '后台运行';
+
+  @override
+  String get libraryScrapeStopAction => '停止刮削';
+
+  @override
+  String get libraryScrapeAgainAction => '再次刮削';
+
+  @override
+  String get libraryScrapeSummaryEmpty => '当前媒体库中没有可刮削的影片。';
 }
