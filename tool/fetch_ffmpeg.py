@@ -90,8 +90,35 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def _extract_allowed(archive_path: Path, dest_dir: Path, allowed_names: set[str]) -> list[Path]:
+def _resolve_notices_dir(dest_dir: Path) -> Path:
+    """Routes notice files into Contents/Resources on macOS .app bundles.
+
+    macOS codesign treats every file inside Contents/MacOS/ as a code object;
+    placing plain text files there breaks Xcode CodeSign.
+    """
+    parts = dest_dir.parts
+    for i in range(len(parts) - 2):
+        if parts[i].endswith(".app") and parts[i + 1] == "Contents" and parts[i + 2] == "MacOS":
+            rel = Path(*parts[i + 3 :]) if i + 3 < len(parts) else Path()
+            return Path(*parts[: i + 2]) / "Resources" / rel
+    return dest_dir
+
+
+def _extract_allowed(
+    archive_path: Path,
+    dest_dir: Path,
+    binary_names: set[str],
+    notice_names: set[str],
+    notices_dir: Path,
+) -> list[Path]:
+    allowed_names = binary_names | notice_names
     extracted: list[Path] = []
+
+    def _target_for(name: str) -> Path:
+        base = notices_dir if name in notice_names and name not in binary_names else dest_dir
+        base.mkdir(parents=True, exist_ok=True)
+        return base / name
+
     if archive_path.name.endswith(".zip"):
         with zipfile.ZipFile(archive_path, "r") as zf:
             for info in zf.infolist():
@@ -100,7 +127,7 @@ def _extract_allowed(archive_path: Path, dest_dir: Path, allowed_names: set[str]
                 name = Path(info.filename).name
                 if name not in allowed_names:
                     continue
-                target = dest_dir / name
+                target = _target_for(name)
                 with zf.open(info, "r") as src, target.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
                 extracted.append(target)
@@ -115,7 +142,7 @@ def _extract_allowed(archive_path: Path, dest_dir: Path, allowed_names: set[str]
                 src = tf.extractfile(member)
                 if src is None:
                     continue
-                target = dest_dir / name
+                target = _target_for(name)
                 with src, target.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
                 extracted.append(target)
@@ -136,7 +163,14 @@ def main() -> int:
     dest_dir = Path(args.dest).resolve() if args.dest else Path(spec["default_dest"])
     binaries: tuple[str, ...] = spec["binaries"]  # type: ignore[assignment]
     notices: tuple[str, ...] = spec["notices"]  # type: ignore[assignment]
-    allowed = set(binaries) | set(notices)
+    notices_dir = _resolve_notices_dir(dest_dir)
+
+    # Remove any legacy misplaced notice files inside Contents/MacOS/ so codesign succeeds.
+    if notices_dir != dest_dir:
+        for notice_name in notices:
+            legacy_notice = dest_dir / notice_name
+            if legacy_notice.is_file():
+                legacy_notice.unlink()
 
     manifest_url = f"https://github.com/{args.repo}/releases/download/{args.tag}/manifest.json"
     print(f"Fetching manifest: {manifest_url}")
@@ -152,11 +186,12 @@ def main() -> int:
 
     stamp_dir = REPO_ROOT / "build" / ".ffmpeg-stamps"
     stamp_file = stamp_dir / f"{args.target}.stamp"
-    expected_stamp = f"{args.tag}:{expected_sha}:{dest_dir}"
+    expected_stamp = f"{args.tag}:{expected_sha}:{dest_dir}:{notices_dir}"
     if (
         stamp_file.is_file()
         and stamp_file.read_text(encoding="utf-8").strip() == expected_stamp
         and all((dest_dir / name).is_file() for name in binaries)
+        and all((notices_dir / name).is_file() for name in notices)
     ):
         print(f"FFmpeg ({args.target} @ {args.tag}) already up to date in {dest_dir}")
         return 0
@@ -175,7 +210,13 @@ def main() -> int:
             return 1
         print(f"Verified SHA-256: {actual_sha}")
 
-        extracted = _extract_allowed(archive_path, dest_dir, allowed)
+        extracted = _extract_allowed(
+            archive_path,
+            dest_dir,
+            binary_names=set(binaries),
+            notice_names=set(notices),
+            notices_dir=notices_dir,
+        )
         extracted_names = {p.name for p in extracted}
         missing = [name for name in binaries if name not in extracted_names]
         if missing:
