@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05060A">
-  <meta name="description" content="Sakuga 是开源个人影音客户端，支持 Jellyfin、Emby、飞牛、绿联、OpenList / AList 与 WebDAV（支持拼音搜索与 Bangumi / TMDB 在线刮削），提供原画播放、DLNA 投屏、离线缓存、实时超分、自托管 Web 版与跨端私有同步。">
+  <meta name="description" content="Sakuga 是开源个人影音客户端，支持 Jellyfin、Emby、飞牛、绿联、OpenList / AList、WebDAV 与本地目录挂载（支持拼音搜索与 Bangumi / TMDB 手动批量刮削），提供原画播放、全平台 DLNA 投屏、离线缓存、实时超分、自托管 Web 版与跨端私有同步。">
   <title>Sakuga — 每一帧，值得细看。</title>
   <link rel="icon" href="assets/sakuga.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/hero-poster.webp" fetchpriority="high">
@@ -60,7 +60,7 @@
         <div class="hero-copy">
           <p class="kicker">NOW SCREENING · 开源个人影音客户端</p>
           <h1>每一帧，<br>值得细看。</h1>
-          <p class="hero-lead">连接 Jellyfin、Emby、飞牛、绿联、OpenList / AList 与 WebDAV，以实时超分与影院级播放器重温你的私人片库。</p>
+          <p class="hero-lead">连接 Jellyfin、Emby、飞牛、绿联、OpenList / AList、WebDAV 与本地目录，以实时超分与影院级播放器重温你的私人片库。</p>
           <div class="hero-actions">
             <a class="btn btn-gold" href="#download">
               <span>获取 Sakuga</span>
@@ -157,7 +157,17 @@
             </div>
             <div class="server-body">
               <h3>WebDAV</h3>
-              <p>自定义目录分类 · 本地 NFO / 封面 / 字幕 · 可选 Bangumi / TMDB 刮削与手动修正</p>
+              <p>自定义目录分类 · 本地 NFO / 封面 / 字幕 · 可选 Bangumi / TMDB 手动批量刮削与代理</p>
+            </div>
+          </article>
+
+          <article class="surface-card server-card server-card-wide">
+            <div class="server-logo">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+            </div>
+            <div class="server-body">
+              <h3>本地目录挂载</h3>
+              <p>桌面端直连本地文件夹 · 网关支持只读挂载宿主机媒体目录 · 同步后可在原生端远程流式播放与断点续传离线下载</p>
             </div>
           </article>
         </div>
@@ -179,7 +189,7 @@
             <p class="kicker">02 / REAL-TIME UPSCALING</p>
             <h2>线条更清晰，<br><span>细节更鲜明。</span></h2>
           </div>
-          <p class="section-desc">原生端内置 Anime4K、ArtCNN 与 FSRCNNX 实时着色器（各含效率 / 质量档），Web 端支持 Anime4K WebGPU 并自动回退 WebGL2 锐化——本机实时渲染，无需重编码源视频。</p>
+          <p class="section-desc">原生端内置 Anime4K、ArtCNN 与 FSRCNNX 实时着色器（各含效率 / 质量档），Web 端在支持 WebGPU 的环境下提供 Anime4K 实时渲染——本机实时增强，无需重编码源视频。</p>
         </div>
 
         <div class="shader-tabs" role="tablist" aria-label="查看超分算法说明">
@@ -237,7 +247,7 @@
           <button type="button" class="surface-card shader-card is-active" data-shader-card="anime4k">
             <span class="card-kicker">ANIME · LOW BITRATE</span>
             <h3>Anime4K</h3>
-            <p>提供效率与质量双档，强化赛璐璐线条与边缘清晰度；Web 端支持 WebGPU 实时超分并自动回退 WebGL2。</p>
+            <p>提供效率与质量双档，强化赛璐璐线条与边缘清晰度；Web 端在安全上下文支持 WebGPU 实时超分。</p>
           </button>
 
           <button type="button" class="surface-card shader-card" data-shader-card="artcnn">
@@ -304,16 +314,16 @@
             <p>默认原画直放，Jellyfin / Emby 支持随时按需切换转码画质。</p>
           </article>
           <article class="spec-item">
-            <h3>局域网 DLNA 投屏</h3>
-            <p>原生端支持 SSDP 设备发现、沉浸遥控与悬浮迷你条，内置局域网代理与 HLS 字幕烧录协商。</p>
+            <h3>全平台局域网 DLNA 投屏</h3>
+            <p>原生端与自托管 Web 端均支持 SSDP 发现、内置 FFmpeg 探测转码与字幕烧录、沉浸遥控与悬浮迷你条。</p>
           </article>
           <article class="spec-item">
             <h3>离线下载与断网观影</h3>
-            <p>原生端支持原画或转码离线缓存，联网后自动回写播放进度。</p>
+            <p>原生端支持原画、转码及网关本地挂载片源离线缓存，联网后自动回写播放进度。</p>
           </article>
           <article class="spec-item">
-            <h3>全库拼音极速检索</h3>
-            <p>跨六类媒体服务器支持拼音全拼与首字母搜索，OpenList / WebDAV 支持自定义目录分类。</p>
+            <h3>全库拼音检索与手动刮削</h3>
+            <p>跨全媒体源支持拼音全拼与首字母搜索，OpenList / WebDAV / 本地目录支持自定义分类、手动批量刮削与代理测试。</p>
           </article>
           <article class="spec-item">
             <h3>断点续播与剧集连看</h3>
@@ -321,7 +331,7 @@
           </article>
           <article class="spec-item">
             <h3>自托管 Web 与跨端同步</h3>
-            <p>单镜像内置同源 Web 网关，同时可作为原生端私有同步中心，双向同步服务器配置、本地进度与手动匹配。</p>
+            <p>单镜像内置同源 Web 网关，支持局域网 UDP 自动发现与跨端双向同步服务器配置、本地进度与手动元数据匹配。</p>
           </article>
         </div>
 

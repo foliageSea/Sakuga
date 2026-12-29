@@ -596,6 +596,17 @@ h2 span {
   gap: 16px;
 }
 
+.server-card-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+}
+
+.server-card-wide .server-logo {
+  flex-shrink: 0;
+}
+
 .server-logo {
   width: 56px;
   height: 56px;
@@ -1232,6 +1243,12 @@ h2 span {
   .server-grid,
   .platform-grid {
     grid-template-columns: 1fr;
+  }
+
+  .server-card-wide {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
   }
 
   .compare-badge {
