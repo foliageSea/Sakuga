@@ -126,6 +126,7 @@ mixin _PlayerPageControls on _PlayerPageBase {
     }
   }
 
+  @override
   Future<void> _selectEpisode(MediaItem episode) async {
     if (_switchingEpisode.value ||
         _exiting ||
@@ -178,6 +179,7 @@ mixin _PlayerPageControls on _PlayerPageBase {
     _superResolution.removeListener(_onSuperResolutionChanged);
     _superResolution.dispose();
     _superResolutionEffect.dispose();
+    _skipNext.dispose();
     _controlsController.dispose();
     unawaited(_player.dispose());
     _currentItemId.dispose();
@@ -207,6 +209,56 @@ mixin _PlayerPageControls on _PlayerPageBase {
   @override
   Widget build(BuildContext context) {
     final item = _item;
+    ref.listen(
+      settingsProvider.select(
+        (s) => (
+          s.skipIntroBehavior,
+          s.skipOutroBehavior,
+          s.autoPlayNextEpisode,
+        ),
+      ),
+      (_, next) => _skipNext.updatePreferences(
+        skipIntro: next.$1,
+        skipOutro: next.$2,
+        autoPlayNext: next.$3,
+      ),
+    );
+    ref.listen(skipRuleRevisionProvider, (_, _) {
+      final serverId = _serverId;
+      final seriesId = _seriesId;
+      if (serverId != null &&
+          serverId.isNotEmpty &&
+          seriesId != null &&
+          seriesId.isNotEmpty &&
+          !_exiting) {
+        unawaited(
+          ref
+              .read(skipRuleRepositoryProvider)
+              .load(serverId: serverId, seriesId: seriesId)
+              .then((rule) {
+                if (!mounted || _exiting) return;
+                _manualSkipRule = rule;
+                final chapters = _itemChapters.isNotEmpty
+                    ? _itemChapters
+                    : _embeddedChapters;
+                final duration = _player.state.duration > Duration.zero
+                    ? _player.state.duration
+                    : (_runtimeTicks != null && _runtimeTicks! > 0
+                          ? Duration(microseconds: _runtimeTicks! ~/ 10)
+                          : null);
+                _skipNext.updateSegments(
+                  resolveMediaSegments(
+                    serverSegments: _serverSegments,
+                    chapters: chapters,
+                    manualRule: _manualSkipRule,
+                    totalDuration: duration,
+                  ),
+                );
+              })
+              .catchError((_) {}),
+        );
+      }
+    });
     return PopScope<void>(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) unawaited(_exitPlayer(navigate: false));
@@ -256,11 +308,21 @@ mixin _PlayerPageControls on _PlayerPageBase {
                     onSelectEpisode: _selectEpisode,
                     topLeftOverlay: _buildTopLeftOverlay(),
                     superResolutionEffect: _superResolutionEffect,
-                    chapters: item?.chapters ?? const [],
+                    chapters: (item?.chapters.isNotEmpty ?? false)
+                        ? item!.chapters
+                        : _embeddedChapters,
                     trickplay: item?.trickplay,
                     displayMode: _displayMode,
                     onDisplayModeChanged: (mode) =>
                         _setDisplayMode(state, mode),
+                    skipNextController: _skipNext,
+                    onConfigureSkipRule:
+                        (_seriesId != null &&
+                                _seriesId!.isNotEmpty &&
+                                _serverId != null &&
+                                _serverId!.isNotEmpty)
+                            ? () => unawaited(_openSkipRuleDialog())
+                            : null,
                   ),
                 ),
               ),

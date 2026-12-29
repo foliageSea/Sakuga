@@ -16,7 +16,8 @@ part 'media_browser_library.dart';
 part 'media_browser_playback.dart';
 part 'media_browser_streams.dart';
 
-abstract class MediaBrowserClient implements MediaServerClient {
+abstract class MediaBrowserClient
+    implements MediaServerClient, MediaSegmentsClient {
   static const _playbackReportTimeout = Duration(seconds: 3);
 
   MediaBrowserClient({
@@ -332,4 +333,8 @@ abstract class MediaBrowserClient implements MediaServerClient {
     String term, {
     int limit = 60,
   }) => _searchImpl(userId, term, limit: limit);
+
+  @override
+  Future<List<MediaSegment>> mediaSegments(String userId, String itemId) =>
+      _mediaSegmentsImpl(userId, itemId);
 }

@@ -119,6 +119,7 @@ mixin _WebPlayerPlayback on _WebPlayerPageBase {
               _quality = requested.quality;
               _loading = false;
             });
+            _prepareSkipNextForActive(candidate, generation);
             _restoreSubtitle(candidate, requested);
             if (requested.autoPlay) unawaited(_continuePlayback());
             if (recovering && switchError != null) _notify(switchError);
@@ -297,6 +298,7 @@ mixin _WebPlayerPlayback on _WebPlayerPageBase {
       active.paused = !isPlaying;
       _checkpoint(active, isPlaying ? 'progress' : 'paused');
     }
+    _feedSkipNextProgress(active);
   }
 
   Duration _timelinePosition(_ActivePlayback active) => _controller.hasTimeline

@@ -125,11 +125,15 @@ class MediaBrowserMapper {
       final ticks = entry['StartPositionTicks'];
       if (ticks is! num || ticks < 0) continue;
       final name = (entry['Name'] as String? ?? '').trim();
+      final markerType = (entry['MarkerType'] as String?)?.trim();
       parsed.add(
         MediaChapter(
           startPosition: mediaBrowserDuration(ticks.toInt()),
           name: name,
           image: _image(itemId, entry['ImageTag'], kind: 'Chapter/$i'),
+          markerType: markerType == null || markerType.isEmpty
+              ? null
+              : markerType,
         ),
       );
     }

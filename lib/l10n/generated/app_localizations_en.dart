@@ -2136,4 +2136,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get metadataTestFailed => 'Connection failed';
+
+  @override
+  String get skipIntro => 'Skip Intro';
+
+  @override
+  String get skipOutro => 'Skip Outro';
+
+  @override
+  String get skipRecap => 'Skip Recap';
+
+  @override
+  String get skipPreview => 'Skip Preview';
+
+  @override
+  String get skippedIntro => 'Intro skipped';
+
+  @override
+  String get skippedOutro => 'Outro skipped';
+
+  @override
+  String get skipUndo => 'Undo';
+
+  @override
+  String get skipIntroSetting => 'Skip intro';
+
+  @override
+  String get skipOutroSetting => 'Skip outro';
+
+  @override
+  String get skipBehaviorPrompt => 'Show button';
+
+  @override
+  String get skipBehaviorAuto => 'Auto skip';
+
+  @override
+  String get skipBehaviorOff => 'Off';
+
+  @override
+  String get autoPlayNextEpisode => 'Auto-play next episode';
+
+  @override
+  String get nextUpTitle => 'Up Next';
+
+  @override
+  String get nextUpPlayNow => 'Play now';
+
+  @override
+  String nextUpCountdown(int seconds) {
+    return 'Playing in ${seconds}s';
+  }
+
+  @override
+  String get seriesSkipRuleTitle => 'Intro & Outro Skip';
+
+  @override
+  String get seriesSkipIntroLabel => 'Intro duration (seconds)';
+
+  @override
+  String get seriesSkipOutroLabel => 'Outro lead time (seconds)';
+
+  @override
+  String get seriesSkipUseCurrent => 'Use current time';
+
+  @override
+  String get seriesSkipClear => 'Clear rule';
+
+  @override
+  String get seriesSkipSaved => 'Skip timings saved';
 }

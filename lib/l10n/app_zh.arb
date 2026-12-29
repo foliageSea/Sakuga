@@ -714,5 +714,32 @@
   "metadataProxyUrlHint": "仅用于刮削与海报加载，例如 http://127.0.0.1:7890",
   "metadataProxyUrlInvalid": "代理地址格式无效，请输入 http://主机:端口",
   "metadataTestSuccess": "连接成功",
-  "metadataTestFailed": "连接失败"
+  "metadataTestFailed": "连接失败",
+  "skipIntro": "跳过片头",
+  "skipOutro": "跳过片尾",
+  "skipRecap": "跳过前情",
+  "skipPreview": "跳过预告",
+  "skippedIntro": "已跳过片头",
+  "skippedOutro": "已跳过片尾",
+  "skipUndo": "撤销",
+  "skipIntroSetting": "跳过片头",
+  "skipOutroSetting": "跳过片尾",
+  "skipBehaviorPrompt": "显示按钮",
+  "skipBehaviorAuto": "自动跳过",
+  "skipBehaviorOff": "关闭",
+  "autoPlayNextEpisode": "自动连播下一集",
+  "nextUpTitle": "即将播放下一集",
+  "nextUpPlayNow": "立即播放",
+  "nextUpCountdown": "{seconds} 秒后播放",
+  "@nextUpCountdown": {
+    "placeholders": {
+      "seconds": { "type": "int" }
+    }
+  },
+  "seriesSkipRuleTitle": "片头片尾跳过",
+  "seriesSkipIntroLabel": "片头时长（秒）",
+  "seriesSkipOutroLabel": "片尾提前量（秒）",
+  "seriesSkipUseCurrent": "设为当前进度",
+  "seriesSkipClear": "清除规则",
+  "seriesSkipSaved": "已保存片头片尾设置"
 }

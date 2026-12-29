@@ -26,11 +26,14 @@ import '../controls/player_button_style.dart';
 import '../controls/player_controls.dart';
 import '../controls/player_display_mode.dart';
 import '../controls/player_quality.dart';
+import '../controls/player_skip_next_controller.dart';
+import '../controls/player_skip_rule_dialog.dart';
 import '../controls/player_stats.dart';
 import '../controls/player_style.dart';
 import '../controls/player_super_resolution_effect.dart';
 import '../playback_progress_repository.dart';
 import '../player_route.dart';
+import '../skip_rule_repository.dart';
 import '../subtitles/player_subtitle_selection.dart';
 import '../subtitles/player_subtitles.dart';
 import 'web_player_screenshot.dart';
@@ -41,6 +44,7 @@ import 'web_video_controller.dart';
 part 'web_player_controls.dart';
 part 'web_player_menus.dart';
 part 'web_player_playback.dart';
+part 'web_player_skip_next.dart';
 
 // This callback can refresh the library even after the player route goes away.
 final _refreshPlaybackProvider = Provider((ref) {
@@ -123,7 +127,13 @@ abstract class _WebPlayerPageBase extends ConsumerState<PlayerPage>
   int _superResolutionEffectId = 0;
   bool _showStats = false;
   PlayerVideoDisplayMode _displayMode = PlayerVideoDisplayMode.fit;
+  late final PlayerSkipNextController _skipNext;
+  List<MediaSegment> _serverSegments = const [];
+  SeriesSkipRule? _manualSkipRule;
 
+  void _initSkipNext();
+  void _prepareSkipNextForActive(_ActivePlayback active, int generation);
+  void _feedSkipNextProgress(_ActivePlayback active);
   Future<void> _detectSuperResolutionBackend();
   void _onSuperResolutionLost();
   void _restoreSubtitle(_ActivePlayback active, _PlaybackSnapshot snapshot);
@@ -148,6 +158,7 @@ abstract class _WebPlayerPageBase extends ConsumerState<PlayerPage>
     WidgetsBinding.instance.addObserver(this);
     _itemId = ValueNotifier(widget.itemId);
     _refreshPlayback = ref.read(_refreshPlaybackProvider);
+    _initSkipNext();
     _controller.setSubtitleStyle(_subtitleStyle(ref.read(settingsProvider)));
     _controller.onSuperResolutionLost = _onSuperResolutionLost;
     _controller.addListener(_onVideoChanged);
@@ -191,6 +202,7 @@ abstract class _WebPlayerPageBase extends ConsumerState<PlayerPage>
     _controller.removeListener(_onVideoChanged);
     unawaited(_detach());
     _controller.dispose();
+    _skipNext.dispose();
     _superResolutionEffect.dispose();
     _itemId.dispose();
     _switching.dispose();
@@ -199,13 +211,27 @@ abstract class _WebPlayerPageBase extends ConsumerState<PlayerPage>
 }
 
 class _WebPlayerPageState extends _WebPlayerPageBase
-    with _WebPlayerPlayback, _WebPlayerControls {
+    with _WebPlayerPlayback, _WebPlayerControls, _WebPlayerSkipNext {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     ref.listen(settingsProvider.select(_subtitleStyle), (_, style) {
       _controller.setSubtitleStyle(style);
     });
+    ref.listen(
+      settingsProvider.select(
+        (s) => (
+          s.skipIntroBehavior,
+          s.skipOutroBehavior,
+          s.autoPlayNextEpisode,
+        ),
+      ),
+      (_, next) => _skipNext.updatePreferences(
+        skipIntro: next.$1,
+        skipOutro: next.$2,
+        autoPlayNext: next.$3,
+      ),
+    );
     ref.listen(activeServerProvider.select((server) => server?.id), (
       previous,
       next,
@@ -274,6 +300,11 @@ class _WebPlayerPageState extends _WebPlayerPageBase
                 trickplay: _item?.trickplay,
                 displayMode: _displayMode,
                 onDisplayModeChanged: _setDisplayMode,
+                skipNextController: _skipNext,
+                onConfigureSkipRule:
+                    (_active?.item.seriesId?.isNotEmpty ?? false)
+                    ? () => unawaited(_openSkipRuleDialog())
+                    : null,
               ),
             ),
             if (_loading)

@@ -135,6 +135,108 @@ mixin _SettingsGeneralTab on _SettingsPageBase {
                     ),
                     const Divider(height: 32),
                   ],
+                  FSelect<SkipSegmentBehavior>.rich(
+                    key: const ValueKey('skip-intro-behavior-select'),
+                    label: Text(l.skipIntroSetting),
+                    enabled: !_saving,
+                    format: (value) => switch (value) {
+                      SkipSegmentBehavior.prompt => l.skipBehaviorPrompt,
+                      SkipSegmentBehavior.auto => l.skipBehaviorAuto,
+                      SkipSegmentBehavior.off => l.skipBehaviorOff,
+                    },
+                    control: .lifted(
+                      value: settings.skipIntroBehavior,
+                      onChange: (value) {
+                        if (value != null &&
+                            value != settings.skipIntroBehavior) {
+                          _update((s) => s.copyWith(skipIntroBehavior: value));
+                        }
+                      },
+                    ),
+                    children: [
+                      for (final behavior in SkipSegmentBehavior.values)
+                        FSelectItem(
+                          key: ValueKey('skip-intro-${behavior.name}'),
+                          title: Text(switch (behavior) {
+                            SkipSegmentBehavior.prompt => l.skipBehaviorPrompt,
+                            SkipSegmentBehavior.auto => l.skipBehaviorAuto,
+                            SkipSegmentBehavior.off => l.skipBehaviorOff,
+                          }),
+                          value: behavior,
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  FSelect<SkipSegmentBehavior>.rich(
+                    key: const ValueKey('skip-outro-behavior-select'),
+                    label: Text(l.skipOutroSetting),
+                    enabled: !_saving,
+                    format: (value) => switch (value) {
+                      SkipSegmentBehavior.prompt => l.skipBehaviorPrompt,
+                      SkipSegmentBehavior.auto => l.skipBehaviorAuto,
+                      SkipSegmentBehavior.off => l.skipBehaviorOff,
+                    },
+                    control: .lifted(
+                      value: settings.skipOutroBehavior,
+                      onChange: (value) {
+                        if (value != null &&
+                            value != settings.skipOutroBehavior) {
+                          _update((s) => s.copyWith(skipOutroBehavior: value));
+                        }
+                      },
+                    ),
+                    children: [
+                      for (final behavior in SkipSegmentBehavior.values)
+                        FSelectItem(
+                          key: ValueKey('skip-outro-${behavior.name}'),
+                          title: Text(switch (behavior) {
+                            SkipSegmentBehavior.prompt => l.skipBehaviorPrompt,
+                            SkipSegmentBehavior.auto => l.skipBehaviorAuto,
+                            SkipSegmentBehavior.off => l.skipBehaviorOff,
+                          }),
+                          value: behavior,
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _saving
+                        ? null
+                        : () => _update(
+                            (s) => s.copyWith(
+                              autoPlayNextEpisode: !s.autoPlayNextEpisode,
+                            ),
+                          ),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              l.autoPlayNextEpisode,
+                              style: context.theme.typography.body.sm,
+                            ),
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.75,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FSwitch(
+                            key: const ValueKey('auto-play-next-switch'),
+                            semanticsLabel: l.autoPlayNextEpisode,
+                            value: settings.autoPlayNextEpisode,
+                            enabled: !_saving,
+                            onChange: (value) => _update(
+                              (s) => s.copyWith(autoPlayNextEpisode: value),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 32),
                   const PlayerShortcutSettings(compact: true),
                 ],
               ),

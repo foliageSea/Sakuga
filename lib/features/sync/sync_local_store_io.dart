@@ -512,6 +512,142 @@ class SqliteSyncLocalStore implements SyncLocalStore {
   }
 
   @override
+  Future<List<SyncSkipRuleRecord>> collectSkipRules(
+    List<ServerProfile> servers, {
+    required bool includeAll,
+  }) async {
+    final db = await _db();
+    if (db == null) return const [];
+    final serverById = {for (final s in servers) s.id: s};
+    if (serverById.isEmpty) return const [];
+
+    final rows = includeAll
+        ? db.raw.select('''
+            SELECT server_id, series_id, intro_seconds, outro_seconds, updated_at_ms, deleted
+            FROM series_skip_rules;
+          ''')
+        : db.raw.select('''
+            SELECT server_id, series_id, intro_seconds, outro_seconds, updated_at_ms, deleted
+            FROM series_skip_rules
+            WHERE gateway_sync_dirty = 1;
+          ''');
+
+    final result = <SyncSkipRuleRecord>[];
+    for (final row in rows) {
+      final serverId = row['server_id'] as String;
+      final server = serverById[serverId];
+      if (server == null) continue;
+      final deleted = (row['deleted'] as int) == 1;
+      result.add(
+        SyncSkipRuleRecord(
+          serverSyncKey: computeServerSyncKey(server),
+          seriesId: row['series_id'] as String,
+          updatedAtMs: row['updated_at_ms'] as int,
+          deleted: deleted,
+          introSeconds: deleted ? null : row['intro_seconds'] as int?,
+          outroSeconds: deleted ? null : row['outro_seconds'] as int?,
+        ),
+      );
+    }
+    return result;
+  }
+
+  @override
+  Future<int> applyRemoteSkipRules(
+    List<SyncSkipRuleRecord> records,
+    List<ServerProfile> servers,
+  ) async {
+    if (records.isEmpty) return 0;
+    final db = await _db();
+    if (db == null) return 0;
+    final bySyncKey = {
+      for (final s in servers)
+        if (!s.isDeviceLocalMount) computeServerSyncKey(s): s,
+    };
+    if (bySyncKey.isEmpty) return 0;
+
+    var applied = 0;
+    db.transaction((raw) {
+      for (final record in records) {
+        final server = bySyncKey[record.serverSyncKey];
+        if (server == null) continue;
+        final existing = raw.select(
+          '''
+          SELECT updated_at_ms
+          FROM series_skip_rules
+          WHERE server_id = ? AND series_id = ?;
+          ''',
+          [server.id, record.seriesId],
+        );
+        if (existing.isNotEmpty) {
+          final localMs = existing.first['updated_at_ms'] as int;
+          if (localMs >= record.updatedAtMs) continue;
+        }
+        raw.execute(
+          '''
+          INSERT INTO series_skip_rules (
+            server_id,
+            series_id,
+            intro_seconds,
+            outro_seconds,
+            updated_at_ms,
+            deleted,
+            gateway_sync_dirty
+          ) VALUES (?, ?, ?, ?, ?, ?, 0)
+          ON CONFLICT(server_id, series_id) DO UPDATE SET
+            intro_seconds      = excluded.intro_seconds,
+            outro_seconds      = excluded.outro_seconds,
+            updated_at_ms      = excluded.updated_at_ms,
+            deleted            = excluded.deleted,
+            gateway_sync_dirty = 0;
+          ''',
+          [
+            server.id,
+            record.seriesId,
+            record.deleted ? null : record.introSeconds,
+            record.deleted ? null : record.outroSeconds,
+            record.updatedAtMs,
+            record.deleted ? 1 : 0,
+          ],
+        );
+        applied++;
+      }
+    });
+    return applied;
+  }
+
+  @override
+  Future<void> markSkipRulesClean(
+    Iterable<SyncSkipRuleRecord> pushed,
+    List<ServerProfile> servers,
+  ) async {
+    final items = pushed.toList();
+    if (items.isEmpty) return;
+    final db = await _db();
+    if (db == null) return;
+    final bySyncKey = {
+      for (final s in servers)
+        if (!s.isDeviceLocalMount) computeServerSyncKey(s): s,
+    };
+    db.transaction((raw) {
+      for (final item in items) {
+        final server = bySyncKey[item.serverSyncKey];
+        if (server == null) continue;
+        raw.execute(
+          '''
+          UPDATE series_skip_rules
+          SET gateway_sync_dirty = 0
+          WHERE server_id = ?
+            AND series_id = ?
+            AND updated_at_ms <= ?;
+          ''',
+          [server.id, item.seriesId, item.updatedAtMs],
+        );
+      }
+    });
+  }
+
+  @override
   Future<void> clearAllTracking() async {
     final db = await _db();
     if (db == null) return;
@@ -520,6 +656,7 @@ class SqliteSyncLocalStore implements SyncLocalStore {
       raw.execute('DELETE FROM sync_binding_tombstones;');
       raw.execute('DELETE FROM sync_binding_dirty;');
       raw.execute('UPDATE playback_progress SET gateway_sync_dirty = 0;');
+      raw.execute('UPDATE series_skip_rules SET gateway_sync_dirty = 0;');
     });
   }
 }

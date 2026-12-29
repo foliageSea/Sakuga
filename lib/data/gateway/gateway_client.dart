@@ -27,7 +27,8 @@ class GatewayPlaybackSession implements PlaybackSession {
   bool _startAcknowledged = false;
 }
 
-class GatewayMediaServerClient implements MediaServerClient {
+class GatewayMediaServerClient
+    implements MediaServerClient, MediaSegmentsClient {
   const GatewayMediaServerClient(this.api, this.server);
 
   final GatewayApi api;
@@ -101,6 +102,7 @@ class GatewayMediaServerClient implements MediaServerClient {
             startPosition: c.startPosition,
             name: c.name,
             image: _decorateImage(c.image),
+            markerType: c.markerType,
           ),
       ],
       trickplay: item.trickplay,
@@ -229,6 +231,25 @@ class GatewayMediaServerClient implements MediaServerClient {
     String term, {
     int limit = 60,
   }) => _items(['search'], query: {'term': term, 'limit': '$limit'});
+
+  @override
+  Future<List<MediaSegment>> mediaSegments(
+    String userId,
+    String itemId,
+  ) async {
+    try {
+      return await _get(['items', itemId, 'segments'], (value) {
+        if (value is! List) return const <MediaSegment>[];
+        return [
+          for (final entry in value)
+            if (entry is Map<String, dynamic>)
+              ?GatewayCodec.decodeSegment(entry),
+        ];
+      });
+    } catch (_) {
+      return const [];
+    }
+  }
 
   @override
   Future<PlaybackSource> playbackSource(

@@ -182,13 +182,48 @@ abstract final class GatewayCodec {
     'startPositionMs': value.startPosition.inMilliseconds,
     'name': value.name,
     'image': _encodeImage(value.image, artworkUrl),
+    if (value.markerType != null && value.markerType!.isNotEmpty)
+      'markerType': value.markerType,
   };
 
   static MediaChapter _decodeChapter(Map<String, dynamic> json) => MediaChapter(
     startPosition: Duration(milliseconds: json['startPositionMs'] as int),
     name: json['name'] as String,
     image: _decodeImage(json['image']),
+    markerType: json['markerType'] as String?,
   );
+
+  static Map<String, Object?> encodeSegment(MediaSegment value) => {
+    'type': value.type.name,
+    'startMs': value.start.inMilliseconds,
+    'endMs': value.end.inMilliseconds,
+    'source': value.source.name,
+  };
+
+  static MediaSegment? decodeSegment(Map<String, dynamic> json) {
+    final typeName = json['type'];
+    final startMs = json['startMs'];
+    final endMs = json['endMs'];
+    final sourceName = json['source'];
+    if (typeName is! String || startMs is! int || endMs is! int) return null;
+    final type = MediaSegmentType.values
+        .where((v) => v.name == typeName)
+        .firstOrNull;
+    if (type == null) return null;
+    final source = sourceName is String
+        ? (MediaSegmentSource.values
+                  .where((v) => v.name == sourceName)
+                  .firstOrNull ??
+              MediaSegmentSource.server)
+        : MediaSegmentSource.server;
+    final seg = MediaSegment(
+      type: type,
+      start: Duration(milliseconds: startMs),
+      end: Duration(milliseconds: endMs),
+      source: source,
+    );
+    return seg.isValid ? seg : null;
+  }
 
   static Map<String, Object?>? _encodeTrickplay(
     MediaTrickplayInfo? value,

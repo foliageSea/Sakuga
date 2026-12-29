@@ -77,5 +77,20 @@ abstract interface class SyncLocalStore {
     Iterable<SyncMetadataBindingRecord> pushed,
   );
 
+  Future<List<SyncSkipRuleRecord>> collectSkipRules(
+    List<ServerProfile> servers, {
+    required bool includeAll,
+  });
+
+  Future<int> applyRemoteSkipRules(
+    List<SyncSkipRuleRecord> records,
+    List<ServerProfile> servers,
+  );
+
+  Future<void> markSkipRulesClean(
+    Iterable<SyncSkipRuleRecord> pushed,
+    List<ServerProfile> servers,
+  );
+
   Future<void> clearAllTracking();
 }

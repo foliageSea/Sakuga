@@ -368,4 +368,59 @@ extension _MediaBrowserLibrary on MediaBrowserClient {
       totalRecordCount: total < items.length ? items.length : total,
     );
   }
+
+  Future<List<MediaSegment>> _mediaSegmentsImpl(
+    String userId,
+    String itemId,
+  ) async {
+    // Emby exposes intro/credits markers via Chapter.MarkerType on item().
+    // Jellyfin 10.10+ exposes `/MediaSegments/{itemId}`.
+    if (emby) return const [];
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/MediaSegments/${Uri.encodeComponent(itemId)}',
+        queryParameters: const {
+          'includeSegmentTypes': 'Intro,Outro,Recap,Preview',
+        },
+        options: Options(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      final rawItems = response.data?['Items'];
+      if (rawItems is! List) return const [];
+      final segments = <MediaSegment>[];
+      for (final entry in rawItems) {
+        if (entry is! Map<String, dynamic>) continue;
+        final typeName = (entry['Type'] as String?)?.trim().toLowerCase();
+        final type = switch (typeName) {
+          'intro' => MediaSegmentType.intro,
+          'outro' => MediaSegmentType.outro,
+          'recap' => MediaSegmentType.recap,
+          'preview' => MediaSegmentType.preview,
+          _ => null,
+        };
+        final startTicks = entry['StartTicks'];
+        final endTicks = entry['EndTicks'];
+        if (type == null || startTicks is! num || endTicks is! num) continue;
+        final segment = MediaSegment(
+          type: type,
+          start: mediaBrowserDuration(startTicks.toInt()),
+          end: mediaBrowserDuration(endTicks.toInt()),
+          source: MediaSegmentSource.server,
+        );
+        if (segment.isValid) segments.add(segment);
+      }
+      segments.sort((a, b) => a.start.compareTo(b.start));
+      return segments;
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status == 400 || status == 404 || status == 405 || status == 501) {
+        return const [];
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
 }

@@ -3985,6 +3985,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connection failed'**
   String get metadataTestFailed;
+
+  /// No description provided for @skipIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Intro'**
+  String get skipIntro;
+
+  /// No description provided for @skipOutro.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Outro'**
+  String get skipOutro;
+
+  /// No description provided for @skipRecap.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Recap'**
+  String get skipRecap;
+
+  /// No description provided for @skipPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Preview'**
+  String get skipPreview;
+
+  /// No description provided for @skippedIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Intro skipped'**
+  String get skippedIntro;
+
+  /// No description provided for @skippedOutro.
+  ///
+  /// In en, this message translates to:
+  /// **'Outro skipped'**
+  String get skippedOutro;
+
+  /// No description provided for @skipUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get skipUndo;
+
+  /// No description provided for @skipIntroSetting.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip intro'**
+  String get skipIntroSetting;
+
+  /// No description provided for @skipOutroSetting.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip outro'**
+  String get skipOutroSetting;
+
+  /// No description provided for @skipBehaviorPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Show button'**
+  String get skipBehaviorPrompt;
+
+  /// No description provided for @skipBehaviorAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto skip'**
+  String get skipBehaviorAuto;
+
+  /// No description provided for @skipBehaviorOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get skipBehaviorOff;
+
+  /// No description provided for @autoPlayNextEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play next episode'**
+  String get autoPlayNextEpisode;
+
+  /// No description provided for @nextUpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Up Next'**
+  String get nextUpTitle;
+
+  /// No description provided for @nextUpPlayNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Play now'**
+  String get nextUpPlayNow;
+
+  /// No description provided for @nextUpCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing in {seconds}s'**
+  String nextUpCountdown(int seconds);
+
+  /// No description provided for @seriesSkipRuleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Intro & Outro Skip'**
+  String get seriesSkipRuleTitle;
+
+  /// No description provided for @seriesSkipIntroLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Intro duration (seconds)'**
+  String get seriesSkipIntroLabel;
+
+  /// No description provided for @seriesSkipOutroLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Outro lead time (seconds)'**
+  String get seriesSkipOutroLabel;
+
+  /// No description provided for @seriesSkipUseCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Use current time'**
+  String get seriesSkipUseCurrent;
+
+  /// No description provided for @seriesSkipClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear rule'**
+  String get seriesSkipClear;
+
+  /// No description provided for @seriesSkipSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip timings saved'**
+  String get seriesSkipSaved;
 }
 
 class _AppLocalizationsDelegate

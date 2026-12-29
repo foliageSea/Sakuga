@@ -9,7 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 final _log = Logger('SakugaDatabase');
 
-const int sakugaSchemaVersion = 2;
+const int sakugaSchemaVersion = 3;
 
 bool _linuxOverrideRegistered = false;
 
@@ -99,11 +99,13 @@ class SakugaDatabase {
       transaction((db) {
         _createSchemaV1(db);
         _migrateToV2(db);
+        _migrateToV3(db);
         db.execute('PRAGMA user_version = $sakugaSchemaVersion;');
       });
-    } else if (version < 2) {
+    } else if (version < sakugaSchemaVersion) {
       transaction((db) {
-        _migrateToV2(db);
+        if (version < 2) _migrateToV2(db);
+        if (version < 3) _migrateToV3(db);
         db.execute('PRAGMA user_version = $sakugaSchemaVersion;');
       });
     }
@@ -260,6 +262,21 @@ class SakugaDatabase {
         server_sync_key TEXT NOT NULL,
         normalized_path TEXT NOT NULL,
         PRIMARY KEY (server_sync_key, normalized_path)
+      );
+    ''');
+  }
+
+  static void _migrateToV3(Database db) {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS series_skip_rules (
+        server_id          TEXT NOT NULL,
+        series_id          TEXT NOT NULL,
+        intro_seconds      INTEGER,
+        outro_seconds      INTEGER,
+        updated_at_ms      INTEGER NOT NULL,
+        deleted            INTEGER NOT NULL DEFAULT 0,
+        gateway_sync_dirty INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (server_id, series_id)
       );
     ''');
   }

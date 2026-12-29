@@ -594,6 +594,90 @@ class SyncMetadataBindingRecord {
   }
 }
 
+/// A per-series manual skip intro/outro rule or deletion tombstone exchanged
+/// during sync.
+class SyncSkipRuleRecord {
+  const SyncSkipRuleRecord({
+    required this.serverSyncKey,
+    required this.seriesId,
+    required this.updatedAtMs,
+    this.deleted = false,
+    this.introSeconds,
+    this.outroSeconds,
+  });
+
+  final String serverSyncKey;
+  final String seriesId;
+  final int updatedAtMs;
+  final bool deleted;
+  final int? introSeconds;
+  final int? outroSeconds;
+
+  Map<String, Object?> toJson() => {
+    'serverSyncKey': serverSyncKey,
+    'seriesId': seriesId,
+    'updatedAtMs': updatedAtMs,
+    'deleted': deleted,
+    if (!deleted) ...{
+      if (introSeconds != null && introSeconds! > 0)
+        'introSeconds': introSeconds,
+      if (outroSeconds != null && outroSeconds! > 0)
+        'outroSeconds': outroSeconds,
+    },
+  };
+
+  factory SyncSkipRuleRecord.fromJson(Map<String, dynamic> json) {
+    final serverSyncKey = json['serverSyncKey'];
+    final seriesId = json['seriesId'];
+    final updatedAtMs = json['updatedAtMs'];
+    final deleted = json['deleted'];
+    if (serverSyncKey is! String ||
+        serverSyncKey.isEmpty ||
+        serverSyncKey.length > 2560 ||
+        seriesId is! String ||
+        seriesId.isEmpty ||
+        seriesId.length > 1024 ||
+        updatedAtMs is! int ||
+        updatedAtMs < 0 ||
+        deleted is! bool) {
+      throw const FormatException('Invalid SyncSkipRuleRecord');
+    }
+    if (deleted) {
+      return SyncSkipRuleRecord(
+        serverSyncKey: serverSyncKey,
+        seriesId: seriesId,
+        updatedAtMs: updatedAtMs,
+        deleted: true,
+      );
+    }
+    final intro = json['introSeconds'];
+    final outro = json['outroSeconds'];
+    if (intro != null && (intro is! int || intro < 0 || intro > 600)) {
+      throw const FormatException('Invalid introSeconds');
+    }
+    if (outro != null && (outro is! int || outro < 0 || outro > 600)) {
+      throw const FormatException('Invalid outroSeconds');
+    }
+    final normalizedIntro = intro is int && intro > 0 ? intro : null;
+    final normalizedOutro = outro is int && outro > 0 ? outro : null;
+    if (normalizedIntro == null && normalizedOutro == null) {
+      return SyncSkipRuleRecord(
+        serverSyncKey: serverSyncKey,
+        seriesId: seriesId,
+        updatedAtMs: updatedAtMs,
+        deleted: true,
+      );
+    }
+    return SyncSkipRuleRecord(
+      serverSyncKey: serverSyncKey,
+      seriesId: seriesId,
+      updatedAtMs: updatedAtMs,
+      introSeconds: normalizedIntro,
+      outroSeconds: normalizedOutro,
+    );
+  }
+}
+
 class SyncExchangeRequest {
   const SyncExchangeRequest({
     required this.sinceVersion,
@@ -604,6 +688,7 @@ class SyncExchangeRequest {
     this.servers = const [],
     this.progress = const [],
     this.metadataBindings = const [],
+    this.skipRules = const [],
   });
 
   final int sinceVersion;
@@ -614,6 +699,7 @@ class SyncExchangeRequest {
   final List<SyncServerRecord> servers;
   final List<SyncProgressRecord> progress;
   final List<SyncMetadataBindingRecord> metadataBindings;
+  final List<SyncSkipRuleRecord> skipRules;
 
   Map<String, Object?> toJson() => {
     'sinceVersion': sinceVersion,
@@ -626,6 +712,7 @@ class SyncExchangeRequest {
     ],
     'progress': [for (final p in progress) p.toJson()],
     'metadataBindings': [for (final b in metadataBindings) b.toJson()],
+    'skipRules': [for (final r in skipRules) r.toJson()],
   };
 
   factory SyncExchangeRequest.fromJson(Map<String, dynamic> json) {
@@ -682,6 +769,11 @@ class SyncExchangeRequest {
         SyncMetadataBindingRecord.fromJson,
         maxItems: 5000,
       ),
+      skipRules: parseList(
+        json['skipRules'],
+        SyncSkipRuleRecord.fromJson,
+        maxItems: 5000,
+      ),
     );
   }
 }
@@ -691,16 +783,19 @@ class SyncAppliedCounts {
     this.servers = 0,
     this.progress = 0,
     this.metadataBindings = 0,
+    this.skipRules = 0,
   });
 
   final int servers;
   final int progress;
   final int metadataBindings;
+  final int skipRules;
 
   Map<String, int> toJson() => {
     'servers': servers,
     'progress': progress,
     'metadataBindings': metadataBindings,
+    'skipRules': skipRules,
   };
 
   factory SyncAppliedCounts.fromJson(Map<String, dynamic> json) =>
@@ -710,6 +805,7 @@ class SyncAppliedCounts {
         metadataBindings: json['metadataBindings'] is int
             ? json['metadataBindings'] as int
             : 0,
+        skipRules: json['skipRules'] is int ? json['skipRules'] as int : 0,
       );
 }
 
@@ -720,6 +816,7 @@ class SyncExchangeResponse {
     this.servers = const [],
     this.progress = const [],
     this.metadataBindings = const [],
+    this.skipRules = const [],
     this.applied = const SyncAppliedCounts(),
   });
 
@@ -728,6 +825,7 @@ class SyncExchangeResponse {
   final List<SyncServerRecord> servers;
   final List<SyncProgressRecord> progress;
   final List<SyncMetadataBindingRecord> metadataBindings;
+  final List<SyncSkipRuleRecord> skipRules;
   final SyncAppliedCounts applied;
 
   Map<String, Object?> toJson({required bool includeCredentials}) => {
@@ -738,6 +836,7 @@ class SyncExchangeResponse {
     ],
     'progress': [for (final p in progress) p.toJson()],
     'metadataBindings': [for (final b in metadataBindings) b.toJson()],
+    'skipRules': [for (final r in skipRules) r.toJson()],
     'applied': applied.toJson(),
   };
 
@@ -767,6 +866,7 @@ class SyncExchangeResponse {
         json['metadataBindings'],
         SyncMetadataBindingRecord.fromJson,
       ),
+      skipRules: parseList(json['skipRules'], SyncSkipRuleRecord.fromJson),
       applied: json['applied'] is Map<String, dynamic>
           ? SyncAppliedCounts.fromJson(json['applied'] as Map<String, dynamic>)
           : const SyncAppliedCounts(),

@@ -85,6 +85,7 @@ class _PlayerMoreMenu extends StatelessWidget {
     required this.showShortcuts,
     this.onDisplayModeChanged,
     this.onScreenshot,
+    this.onConfigureSkipRule,
   });
 
   final PlayerControlStyle style;
@@ -98,6 +99,7 @@ class _PlayerMoreMenu extends StatelessWidget {
   final bool subtitleStyleAvailable;
   final bool showShortcuts;
   final Future<void> Function()? onScreenshot;
+  final VoidCallback? onConfigureSkipRule;
 
   @override
   Widget build(BuildContext context) {
@@ -173,6 +175,18 @@ class _PlayerMoreMenu extends StatelessWidget {
                   controller.hide();
                   unawaited(showPlayerShortcutDialog(context));
                 },
+              ),
+            if (onConfigureSkipRule case final configureSkip?)
+              FItem(
+                key: const ValueKey('player-more-skip-rule'),
+                prefix: const Icon(FLucideIcons.skipForward, size: 16),
+                title: Text(l.seriesSkipRuleTitle),
+                onPress: !playbackEnabled
+                    ? null
+                    : () {
+                        controller.hide();
+                        configureSkip();
+                      },
               ),
             if (onScreenshot case final screenshot?)
               FItem(
