@@ -170,6 +170,7 @@ class LocalMediaServerClient extends DirectoryMediaClient {
     super.metadataStore,
     super.metadataLanguage,
     super.externalImageBuilder,
+    super.playedItemIdsLoader,
   }) : _policy = policy,
        _startPlayback = startPlayback;
 

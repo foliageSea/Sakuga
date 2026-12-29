@@ -98,6 +98,7 @@ class Gateway {
       localPolicy: localPolicy,
       metadataImagePolicy: metadata.imagePolicyFor,
     );
+    final progress = ProgressStore(store);
     final directory = await ServerDirectory.open(
       store,
       policy,
@@ -105,8 +106,14 @@ class Gateway {
       localMediaPolicy: localPolicy,
       metadataStore: metadata.store,
       metadataLanguage: () => metadata.config.language,
+      loadPlayedItemIds: (bound) async {
+        final entries = await progress.entries(bound);
+        return {
+          for (final entry in entries.entries)
+            if (entry.value.completed) entry.key,
+        };
+      },
     );
-    final progress = ProgressStore(store);
     final skipRules = SkipRuleStore(store);
     final sync = await SyncService.open(
       store: store,

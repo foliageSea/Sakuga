@@ -109,6 +109,29 @@ class SqliteMetadataStore implements MetadataStore {
   }
 
   @override
+  List<MetadataBinding> getBindingsWithPrefix(
+    String serverId,
+    String pathPrefix,
+  ) {
+    if (pathPrefix.isEmpty) return const [];
+    final lastUnit = pathPrefix.codeUnitAt(pathPrefix.length - 1);
+    final upperBound =
+        pathPrefix.substring(0, pathPrefix.length - 1) +
+        String.fromCharCode(lastUnit + 1);
+    final rows = _db.select(
+      '''
+      SELECT *
+      FROM metadata_bindings
+      WHERE server_id = ?
+        AND normalized_path >= ?
+        AND normalized_path < ?;
+      ''',
+      [serverId, pathPrefix, upperBound],
+    );
+    return [for (final row in rows) _rowToBinding(row)];
+  }
+
+  @override
   void saveBinding(MetadataBinding binding) {
     _db.execute(
       '''

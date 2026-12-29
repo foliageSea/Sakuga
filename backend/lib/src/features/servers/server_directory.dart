@@ -129,9 +129,11 @@ class ServerDirectory {
     ),
     MetadataStore? metadataStore,
     String Function()? metadataLanguage,
+    Future<Set<String>> Function(BoundServer server)? loadPlayedItemIds,
   }) : _localMediaPolicy = localMediaPolicy,
        _metadataStore = metadataStore,
-       _metadataLanguage = metadataLanguage;
+       _metadataLanguage = metadataLanguage,
+       _loadPlayedItemIds = loadPlayedItemIds;
 
   static Future<ServerDirectory> open(
     EncryptedStore store,
@@ -142,6 +144,7 @@ class ServerDirectory {
     ),
     MetadataStore? metadataStore,
     String Function()? metadataLanguage,
+    Future<Set<String>> Function(BoundServer server)? loadPlayedItemIds,
   }) async {
     final saved = await store.loadAll('servers');
     final directory = ServerDirectory._(
@@ -152,6 +155,7 @@ class ServerDirectory {
       localMediaPolicy: localMediaPolicy,
       metadataStore: metadataStore,
       metadataLanguage: metadataLanguage,
+      loadPlayedItemIds: loadPlayedItemIds,
     );
     if (policy.webAuthorizationEnabled) {
       final savedOrigins = await store.loadAll(_originsNamespace);
@@ -170,6 +174,7 @@ class ServerDirectory {
   final LocalMediaAccessPolicy _localMediaPolicy;
   final MetadataStore? _metadataStore;
   final String Function()? _metadataLanguage;
+  final Future<Set<String>> Function(BoundServer server)? _loadPlayedItemIds;
   final Map<String, BoundServer> _servers;
 
   bool get localMediaEnabled => _localMediaPolicy.hasAllowedRoots;
@@ -206,8 +211,10 @@ class ServerDirectory {
     if (!current(server)) throw ApiError.conflict;
   }
 
-  AdapterScope browser(BoundServer server) =>
-      _browsers.putIfAbsent(server.id, () => _openAdapter(server.profile));
+  AdapterScope browser(BoundServer server) => _browsers.putIfAbsent(
+    server.id,
+    () => _openAdapter(server.profile, boundServer: server),
+  );
 
   AdapterScope player(
     BoundServer server,
@@ -225,11 +232,16 @@ class ServerDirectory {
 
   AdapterScope _openAdapter(
     ServerProfile profile, {
+    BoundServer? boundServer,
     String? owner,
     bool forceTranscode = false,
     String? mediaSourceId,
     int? audioStreamIndex,
   }) {
+    final playedLoader =
+        boundServer != null && _loadPlayedItemIds != null
+        ? (String _) => _loadPlayedItemIds(boundServer)
+        : null;
     if (profile.type == MediaServerType.local) {
       return AdapterScope(
         LocalMediaServerClient(
@@ -240,6 +252,7 @@ class ServerDirectory {
               : _resources.localStarter(owner: owner, profile: profile),
           metadataStore: _metadataStore,
           metadataLanguage: _metadataLanguage?.call() ?? 'zh-CN',
+          playedItemIdsLoader: playedLoader,
         ),
       );
     }
@@ -284,6 +297,7 @@ class ServerDirectory {
             : _resources.webDavStarter(owner: owner, profile: profile),
         metadataStore: _metadataStore,
         metadataLanguage: _metadataLanguage?.call() ?? 'zh-CN',
+        playedItemIdsLoader: playedLoader,
       ),
       MediaServerType.openlist => OpenListClient(
         server: profile,
@@ -294,6 +308,7 @@ class ServerDirectory {
             : _resources.openListStarter(owner: owner, profile: profile),
         metadataStore: _metadataStore,
         metadataLanguage: _metadataLanguage?.call() ?? 'zh-CN',
+        playedItemIdsLoader: playedLoader,
       ),
     }, dio);
   }

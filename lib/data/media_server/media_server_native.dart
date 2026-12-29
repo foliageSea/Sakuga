@@ -1,3 +1,4 @@
+import 'package:sakuga_media/data/directory_media/directory_media_client.dart';
 import 'package:sakuga_media/data/local/local_media_client.dart';
 import 'package:sakuga_media/data/metadata/metadata_store.dart';
 
@@ -19,6 +20,7 @@ MediaServerClient createClient(
   ServerProfile server, {
   MetadataStore? metadataStore,
   String metadataLanguage = 'zh-CN',
+  DirectoryPlayedItemIdsLoader? playedItemIdsLoader,
 }) => switch (server.type) {
   MediaServerType.jellyfin => JellyfinClient(server: server),
   MediaServerType.emby => EmbyClient(server: server),
@@ -28,16 +30,19 @@ MediaServerClient createClient(
     server: server,
     metadataStore: metadataStore,
     metadataLanguage: metadataLanguage,
+    playedItemIdsLoader: playedItemIdsLoader,
   ),
   MediaServerType.openlist => OpenListClient(
     server: server,
     metadataStore: metadataStore,
     metadataLanguage: metadataLanguage,
+    playedItemIdsLoader: playedItemIdsLoader,
   ),
   MediaServerType.local => LocalMediaServerClient(
     server: server,
     metadataStore: metadataStore,
     metadataLanguage: metadataLanguage,
+    playedItemIdsLoader: playedItemIdsLoader,
   ),
 };
 

@@ -129,6 +129,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         _searchTerm = '';
         _searchController.clear();
       }
+      _selectedGenre = null;
+      _isPlayed = null;
+      _selectedYear = null;
       _folderStack.add((id: folder.id, name: folder.name));
     });
     if (_scrollController.hasClients) {
@@ -138,6 +141,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 
   void _navigateToBreadcrumb(int index) {
     setState(() {
+      _selectedGenre = null;
+      _isPlayed = null;
+      _selectedYear = null;
       if (index < 0) {
         _folderStack.clear();
       } else if (index + 1 < _folderStack.length) {
@@ -167,12 +173,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   });
 
   LibraryQuery _query(LibraryData library, String viewId) {
-    final type = library.client.server.type;
-    final advanced = type.supportsLibraryOptions;
+    final server = library.client.server;
+    final advanced = server.supportsLibraryOptions;
     return LibraryQuery(
       userId: library.userId,
       viewId: viewId,
-      genre: type.supportsLibraryGenreFilter ? _selectedGenre : null,
+      genre: server.supportsLibraryGenreFilter ? _selectedGenre : null,
       isPlayed: advanced ? _isPlayed : null,
       year: advanced ? _selectedYear : null,
       sort: advanced ? _sort : MediaSort.name,
@@ -271,6 +277,20 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       }
       if (previous != null &&
           next != null &&
+          previous.isWebDavMetadataEnabled &&
+          !next.isWebDavMetadataEnabled) {
+        setState(() {
+          _selectedGenre = null;
+          _isPlayed = null;
+          _selectedYear = null;
+          _sort = MediaSort.name;
+          _descending = false;
+          _showFilters = false;
+        });
+        if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      }
+      if (previous != null &&
+          next != null &&
           !_sameDirectoryLibraries(
             previous.directoryLibraries,
             next.directoryLibraries,
@@ -366,8 +386,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             onSelect: _selectView,
           )
         : null;
-    final showFilters = server.type.supportsLibraryGenreFilter;
-    final showSort = server.type.supportsLibraryOptions;
+    final showFilters = server.supportsLibraryGenreFilter;
+    final showSort = server.supportsLibraryOptions;
     final showSearchToggle = mobile && !showFilters;
     final searchVisible = _showFilters || (!mobile && !showSort);
     final manageDirsAction =
@@ -541,7 +561,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               ),
               const SizedBox(height: 8),
             ],
-            if (server.type.supportsLibraryGenreFilter &&
+            if (server.supportsLibraryGenreFilter &&
                 _showFilters &&
                 _searchTerm.isEmpty &&
                 query != null)
@@ -551,7 +571,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   activeViewId,
                 )),
                 query: query,
-                showAdvancedFilters: server.type.supportsLibraryOptions,
+                showAdvancedFilters: server.supportsLibraryOptions,
                 onGenre: _selectGenre,
                 onPlayed: (value) => _updateView(() => _isPlayed = value),
                 onYear: (value) => _updateView(() => _selectedYear = value),

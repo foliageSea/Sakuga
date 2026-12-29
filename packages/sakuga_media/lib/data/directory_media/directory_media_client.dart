@@ -17,6 +17,13 @@ part 'directory_media_browsing.dart';
 part 'directory_media_builder.dart';
 part 'directory_media_discovery.dart';
 
+/// Optional callback returning the set of item IDs marked as played for a
+/// directory-based server (loaded from local SQLite on native or ProgressStore
+/// on the gateway).
+typedef DirectoryPlayedItemIdsLoader = Future<Set<String>> Function(
+  String userId,
+);
+
 /// Shared directory-browsing media client base for file-tree media sources
 /// (WebDAV, OpenList / AList, and future SMB).
 ///
@@ -30,6 +37,7 @@ abstract class DirectoryMediaClient implements MediaServerClient {
     this.metadataStore,
     this.metadataLanguage = 'zh-CN',
     MediaImageResource Function(String url)? externalImageBuilder,
+    this.playedItemIdsLoader,
   }) : _externalImageBuilder = externalImageBuilder ?? _defaultExternalImage;
 
   @override
@@ -37,6 +45,7 @@ abstract class DirectoryMediaClient implements MediaServerClient {
   final MetadataStore? metadataStore;
   final String metadataLanguage;
   final MediaImageResource Function(String url) _externalImageBuilder;
+  final DirectoryPlayedItemIdsLoader? playedItemIdsLoader;
 
   final codec = WebDavPathCodec();
 
@@ -128,10 +137,12 @@ abstract class DirectoryMediaClient implements MediaServerClient {
   }
 
   @override
-  Future<List<String>> genres(String userId, String parentId) async => const [];
+  Future<List<String>> genres(String userId, String parentId) =>
+      _genresImpl(userId, parentId);
 
   @override
-  Future<List<int>> years(String userId, String parentId) async => const [];
+  Future<List<int>> years(String userId, String parentId) =>
+      _yearsImpl(userId, parentId);
 
   @override
   Future<MediaItemsPage> items(
@@ -158,6 +169,11 @@ abstract class DirectoryMediaClient implements MediaServerClient {
     startIndex: startIndex,
     limit: limit,
     types: types,
+    sort: sort,
+    genre: genre,
+    isPlayed: isPlayed,
+    year: year,
+    descending: descending,
   );
 
   @override

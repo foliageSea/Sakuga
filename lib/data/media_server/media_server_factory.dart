@@ -4,6 +4,7 @@ import 'package:sakuga_media/data/metadata/metadata_store.dart';
 
 import '../../core/app_exception.dart';
 import '../../features/metadata/metadata_providers.dart';
+import '../../features/player/playback_progress_repository.dart';
 import '../gateway/gateway_api.dart';
 import '../gateway/gateway_auth.dart';
 import '../gateway/gateway_client.dart';
@@ -21,11 +22,13 @@ class MediaServerFactory {
     this.metadataStore,
     this.metadataLanguage = 'zh-CN',
     this.syncGatewayApi,
+    this.progressRepository,
   });
 
   final MetadataStore? metadataStore;
   final String metadataLanguage;
   final GatewayApi? syncGatewayApi;
+  final PlaybackProgressRepository? progressRepository;
 
   MediaServerClient createClient(ServerProfile server) {
     if (server.isGatewayHostedLocal) {
@@ -35,10 +38,24 @@ class MediaServerFactory {
       }
       return GatewayMediaServerClient(api, server);
     }
+    final progress = progressRepository;
     return native.createClient(
       server,
       metadataStore: metadataStore,
       metadataLanguage: metadataLanguage,
+      playedItemIdsLoader:
+          progress == null || !server.type.supportsDirectoryBrowsing
+          ? null
+          : (userId) async {
+              final entries = await progress.loadAllEntries(
+                serverId: server.id,
+                userId: userId,
+              );
+              return {
+                for (final entry in entries.entries)
+                  if (entry.value.played) entry.key,
+              };
+            },
     );
   }
 
@@ -170,10 +187,12 @@ final mediaServerFactoryProvider = Provider<MediaServerFactory>((ref) {
       metadataConfigProvider.select((c) => c.language),
     );
     final syncGatewayApi = ref.watch(nativeSyncGatewayApiProvider);
+    final progressRepository = ref.watch(playbackProgressRepositoryProvider);
     return MediaServerFactory(
       metadataStore: store,
       metadataLanguage: language,
       syncGatewayApi: syncGatewayApi,
+      progressRepository: progressRepository,
     );
   }
   ref.watch(gatewayAuthProvider.select((auth) => auth.value == true));
