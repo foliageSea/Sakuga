@@ -290,9 +290,11 @@ mixin _PlayerControlsBars on _PlayerControlsBase {
       final hasDisplayMode = narrow && widget.onDisplayModeChanged != null;
       final hasScreenshot =
           (narrow || includeCinemaItems) && widget.onScreenshot != null;
+      final hasSkipRule = widget.onConfigureSkipRule != null;
       if (!hasChapters &&
           !hasDisplayMode &&
           !hasScreenshot &&
+          !hasSkipRule &&
           !includeCinemaItems) {
         return null;
       }
@@ -314,6 +316,7 @@ mixin _PlayerControlsBars on _PlayerControlsBase {
             includeCinemaItems && widget.subtitleStyleAvailable,
         showShortcuts: includeCinemaItems,
         onScreenshot: hasScreenshot ? widget.onScreenshot : null,
+        onConfigureSkipRule: widget.onConfigureSkipRule,
       );
     }
 

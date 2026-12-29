@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:sakuga_media/data/media_server/media_models.dart';
 import 'package:sakuga_media/data/media_server/server_profile.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/sync/sync_models.dart';
@@ -12,6 +13,7 @@ import '../../core/http/api_error.dart';
 import '../../core/security/security.dart';
 import '../metadata/metadata_service.dart';
 import '../playback/progress_store.dart';
+import '../playback/skip_rule_store.dart';
 import '../servers/server_directory.dart';
 
 final _syncRandom = Random.secure();
@@ -245,16 +247,73 @@ class _BindingSyncMeta {
   );
 }
 
+class _SkipRuleSyncMeta {
+  const _SkipRuleSyncMeta({
+    required this.serverSyncKey,
+    required this.seriesId,
+    required this.version,
+    required this.updatedAtMs,
+    required this.deleted,
+    this.introSeconds,
+    this.outroSeconds,
+  });
+
+  final String serverSyncKey;
+  final String seriesId;
+  final int version;
+  final int updatedAtMs;
+  final bool deleted;
+  final int? introSeconds;
+  final int? outroSeconds;
+
+  String encode() => jsonEncode({
+    'serverSyncKey': serverSyncKey,
+    'seriesId': seriesId,
+    'version': version,
+    'updatedAtMs': updatedAtMs,
+    'deleted': deleted,
+    if (!deleted && introSeconds != null && introSeconds! > 0)
+      'introSeconds': introSeconds,
+    if (!deleted && outroSeconds != null && outroSeconds! > 0)
+      'outroSeconds': outroSeconds,
+  });
+
+  static _SkipRuleSyncMeta parse(String raw) {
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    final deleted = map['deleted'] == true;
+    return _SkipRuleSyncMeta(
+      serverSyncKey: map['serverSyncKey'] as String,
+      seriesId: map['seriesId'] as String,
+      version: map['version'] as int,
+      updatedAtMs: map['updatedAtMs'] as int,
+      deleted: deleted,
+      introSeconds: deleted ? null : map['introSeconds'] as int?,
+      outroSeconds: deleted ? null : map['outroSeconds'] as int?,
+    );
+  }
+
+  SyncSkipRuleRecord toRecord() => SyncSkipRuleRecord(
+    serverSyncKey: serverSyncKey,
+    seriesId: seriesId,
+    updatedAtMs: updatedAtMs,
+    deleted: deleted,
+    introSeconds: deleted ? null : introSeconds,
+    outroSeconds: deleted ? null : outroSeconds,
+  );
+}
+
 /// Manages Native-to-Gateway bidirectional synchronization:
 /// - Independent durable Bearer Sync Tokens (hashed at rest in [EncryptedStore])
 /// - Incremental versioned exchange of server configurations, local playback
-///   progress (Ugreen / WebDAV / OpenList / future SMB), and manual metadata
-///   bindings between native clients and the self-hosted gateway.
+///   progress (Ugreen / WebDAV / OpenList / future SMB), manual metadata
+///   bindings, and per-series skip intro/outro rules between native clients
+///   and the self-hosted gateway.
 class SyncService {
   SyncService._({
     required EncryptedStore store,
     required ServerDirectory directory,
     required ProgressStore progress,
+    required SkipRuleStore skipRules,
     required MetadataService metadata,
     required DateTime Function() now,
     required int version,
@@ -262,10 +321,12 @@ class SyncService {
     required Map<String, _ServerSyncMeta> serverMeta,
     required Map<String, _ProgressSyncMeta> progressMeta,
     required Map<String, _BindingSyncMeta> bindingMeta,
+    required Map<String, _SkipRuleSyncMeta> skipRuleMeta,
     required String gatewayInstanceId,
   }) : _store = store,
        _directory = directory,
        _progress = progress,
+       _skipRules = skipRules,
        _metadata = metadata,
        _now = now,
        _version = version,
@@ -273,6 +334,7 @@ class SyncService {
        _serverMeta = serverMeta,
        _progressMeta = progressMeta,
        _bindingMeta = bindingMeta,
+       _skipRuleMeta = skipRuleMeta,
        _gatewayInstanceId = gatewayInstanceId;
 
   static const _nsMeta = 'sync_meta';
@@ -280,12 +342,14 @@ class SyncService {
   static const _nsServers = 'sync_servers';
   static const _nsProgress = 'sync_progress';
   static const _nsBindings = 'sync_bindings';
+  static const _nsSkipRules = 'sync_skip_rules';
   static const _versionKey = 'version';
   static const _maxTokens = 64;
 
   final EncryptedStore _store;
   final ServerDirectory _directory;
   final ProgressStore _progress;
+  final SkipRuleStore _skipRules;
   final MetadataService _metadata;
   final DateTime Function() _now;
   final String _gatewayInstanceId;
@@ -296,6 +360,7 @@ class SyncService {
   final Map<String, _ServerSyncMeta> _serverMeta;
   final Map<String, _ProgressSyncMeta> _progressMeta;
   final Map<String, _BindingSyncMeta> _bindingMeta;
+  final Map<String, _SkipRuleSyncMeta> _skipRuleMeta;
 
   bool isTokenIdActive(String id) => _tokens.containsKey(id);
 
@@ -303,10 +368,12 @@ class SyncService {
     required EncryptedStore store,
     required ServerDirectory directory,
     required ProgressStore progress,
+    SkipRuleStore? skipRules,
     required MetadataService metadata,
     String gatewayInstanceId = '',
     DateTime Function()? clock,
   }) async {
+    final resolvedSkipRules = skipRules ?? SkipRuleStore(store);
     final now = clock ?? () => DateTime.now().toUtc();
     final versionRaw = await store.load(_nsMeta, _versionKey);
     var version = versionRaw == null ? 0 : (int.tryParse(versionRaw) ?? 0);
@@ -351,10 +418,23 @@ class SyncService {
       } catch (_) {}
     }
 
+    final skipRuleMeta = <String, _SkipRuleSyncMeta>{};
+    for (final entry in (await store.loadAll(_nsSkipRules)).entries) {
+      try {
+        final parsed = _SkipRuleSyncMeta.parse(entry.value);
+        skipRuleMeta[encodeCompositeSyncKey(
+              parsed.serverSyncKey,
+              parsed.seriesId,
+            )] =
+            parsed;
+      } catch (_) {}
+    }
+
     final service = SyncService._(
       store: store,
       directory: directory,
       progress: progress,
+      skipRules: resolvedSkipRules,
       metadata: metadata,
       now: now,
       version: version,
@@ -362,6 +442,7 @@ class SyncService {
       serverMeta: serverMeta,
       progressMeta: progressMeta,
       bindingMeta: bindingMeta,
+      skipRuleMeta: skipRuleMeta,
       gatewayInstanceId: gatewayInstanceId,
     );
 
@@ -438,6 +519,26 @@ class SyncService {
             _bindingMeta[composite] = meta;
             await _store.save(_nsBindings, composite, meta.encode());
           }
+        }
+      }
+      final existingRules = await _skipRules.entries(bound);
+      for (final entry in existingRules.entries) {
+        final composite = encodeCompositeSyncKey(syncKey, entry.key);
+        final current = _skipRuleMeta[composite];
+        if (current == null || entry.value.updatedAtMs > current.updatedAtMs) {
+          final v = ++_version;
+          dirtyVersion = true;
+          final meta = _SkipRuleSyncMeta(
+            serverSyncKey: syncKey,
+            seriesId: entry.key,
+            version: v,
+            updatedAtMs: entry.value.updatedAtMs,
+            deleted: false,
+            introSeconds: entry.value.introSeconds,
+            outroSeconds: entry.value.outroSeconds,
+          );
+          _skipRuleMeta[composite] = meta;
+          await _store.save(_nsSkipRules, composite, meta.encode());
         }
       }
     }
@@ -658,6 +759,49 @@ class SyncService {
     });
   }
 
+  Future<void> recordSkipRuleSaved(
+    BoundServer server,
+    SeriesSkipRule rule,
+  ) async {
+    await _queue.run(() async {
+      final syncKey = computeServerSyncKey(server.profile);
+      final composite = encodeCompositeSyncKey(syncKey, rule.seriesId);
+      final meta = _SkipRuleSyncMeta(
+        serverSyncKey: syncKey,
+        seriesId: rule.seriesId,
+        version: _bumpVersion(),
+        updatedAtMs: rule.updatedAtMs,
+        deleted: false,
+        introSeconds: rule.introSeconds,
+        outroSeconds: rule.outroSeconds,
+      );
+      _skipRuleMeta[composite] = meta;
+      await _store.save(_nsSkipRules, composite, meta.encode());
+      await _persistVersion();
+    });
+  }
+
+  Future<void> recordSkipRuleDeleted(
+    BoundServer server,
+    String seriesId,
+  ) async {
+    await _queue.run(() async {
+      final syncKey = computeServerSyncKey(server.profile);
+      final composite = encodeCompositeSyncKey(syncKey, seriesId);
+      final nowMs = _now().toUtc().millisecondsSinceEpoch;
+      final meta = _SkipRuleSyncMeta(
+        serverSyncKey: syncKey,
+        seriesId: seriesId,
+        version: _bumpVersion(),
+        updatedAtMs: nowMs,
+        deleted: true,
+      );
+      _skipRuleMeta[composite] = meta;
+      await _store.save(_nsSkipRules, composite, meta.encode());
+      await _persistVersion();
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Sync Status & Bidirectional Exchange
   // ---------------------------------------------------------------------------
@@ -683,11 +827,13 @@ class SyncService {
     var appliedServers = 0;
     var appliedProgress = 0;
     var appliedBindings = 0;
+    var appliedSkipRules = 0;
     var versionDirty = false;
 
     final clientWinningServers = <String>{};
     final clientWinningProgress = <String>{};
     final clientWinningBindings = <String>{};
+    final clientWinningSkipRules = <String>{};
 
     // 1. Merge incoming servers
     if (request.syncServers) {
@@ -847,6 +993,57 @@ class SyncService {
       }
     }
 
+    // 3b. Merge incoming per-series skip intro/outro rules
+    if (request.syncProgress) {
+      for (final incoming in request.skipRules) {
+        final composite = encodeCompositeSyncKey(
+          incoming.serverSyncKey,
+          incoming.seriesId,
+        );
+        final existing = _skipRuleMeta[composite];
+        final shouldApply =
+            existing == null || incoming.updatedAtMs > existing.updatedAtMs;
+        if (!shouldApply) continue;
+
+        final bound = _directory.findBySyncKey(incoming.serverSyncKey);
+        if (bound != null) {
+          if (incoming.deleted) {
+            await _skipRules.delete(
+              bound,
+              incoming.seriesId,
+              notifySync: false,
+            );
+          } else {
+            await _skipRules.save(
+              bound,
+              SeriesSkipRule(
+                serverId: bound.id,
+                seriesId: incoming.seriesId,
+                introSeconds: incoming.introSeconds,
+                outroSeconds: incoming.outroSeconds,
+                updatedAtMs: incoming.updatedAtMs,
+              ),
+              notifySync: false,
+            );
+          }
+        }
+        final meta = _SkipRuleSyncMeta(
+          serverSyncKey: incoming.serverSyncKey,
+          seriesId: incoming.seriesId,
+          version: _bumpVersion(),
+          updatedAtMs: incoming.updatedAtMs,
+          deleted: incoming.deleted,
+          introSeconds: incoming.introSeconds,
+          outroSeconds: incoming.outroSeconds,
+        );
+        _skipRuleMeta[composite] = meta;
+        await _store.save(_nsSkipRules, composite, meta.encode());
+        versionDirty = true;
+        appliedSkipRules++;
+        clientWinningSkipRules.add(composite);
+      }
+    }
+
     if (versionDirty) {
       await _persistVersion();
     }
@@ -940,16 +1137,38 @@ class SyncService {
       }
     }
 
+    final outgoingSkipRules = <SyncSkipRuleRecord>[];
+    if (request.syncProgress) {
+      final clientRejectedKeys = <String>{
+        for (final r in request.skipRules)
+          if (!clientWinningSkipRules.contains(
+            encodeCompositeSyncKey(r.serverSyncKey, r.seriesId),
+          ))
+            encodeCompositeSyncKey(r.serverSyncKey, r.seriesId),
+      };
+      for (final entry in _skipRuleMeta.entries) {
+        final meta = entry.value;
+        final include =
+            (meta.version > request.sinceVersion &&
+                !clientWinningSkipRules.contains(entry.key)) ||
+            clientRejectedKeys.contains(entry.key);
+        if (!include) continue;
+        outgoingSkipRules.add(meta.toRecord());
+      }
+    }
+
     return SyncExchangeResponse(
       serverVersion: _version,
       serverTimeMs: _now().toUtc().millisecondsSinceEpoch,
       servers: outgoingServers,
       progress: outgoingProgress,
       metadataBindings: outgoingBindings,
+      skipRules: outgoingSkipRules,
       applied: SyncAppliedCounts(
         servers: appliedServers,
         progress: appliedProgress,
         metadataBindings: appliedBindings,
+        skipRules: appliedSkipRules,
       ),
     );
   });
@@ -1013,6 +1232,24 @@ class SyncService {
             );
           }
         }
+      }
+    }
+    final existingRules = await _skipRules.entries(bound);
+    for (final meta in _skipRuleMeta.values) {
+      if (meta.serverSyncKey != syncKey || meta.deleted) continue;
+      final cur = existingRules[meta.seriesId];
+      if (cur == null || meta.updatedAtMs > cur.updatedAtMs) {
+        await _skipRules.save(
+          bound,
+          SeriesSkipRule(
+            serverId: bound.id,
+            seriesId: meta.seriesId,
+            introSeconds: meta.introSeconds,
+            outroSeconds: meta.outroSeconds,
+            updatedAtMs: meta.updatedAtMs,
+          ),
+          notifySync: false,
+        );
       }
     }
   }

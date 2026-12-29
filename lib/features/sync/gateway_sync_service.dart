@@ -14,9 +14,13 @@ import '../../data/media_server/server_repository.dart';
 import '../home/home_providers.dart';
 import '../metadata/metadata_providers.dart';
 import '../player/playback_progress_repository.dart';
+import '../player/skip_rule_repository.dart';
 import '../player/sqlite_playback_progress_repository_stub.dart'
     if (dart.library.io) '../player/sqlite_playback_progress_repository.dart'
     as sqlite_progress;
+import '../player/sqlite_skip_rule_repository_stub.dart'
+    if (dart.library.io) '../player/sqlite_skip_rule_repository.dart'
+    as sqlite_skip;
 import 'gateway_sync_client.dart';
 import 'sync_config.dart';
 import 'sync_local_store.dart';
@@ -114,12 +118,14 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
   Future<GatewaySyncResult?>? _inFlight;
   bool _rerunRequested = false;
   StreamSubscription<String>? _progressSub;
+  StreamSubscription<String>? _skipRuleSub;
 
   @override
   GatewaySyncState build() {
     ref.onDispose(() {
       _debounceTimer?.cancel();
       _progressSub?.cancel();
+      _skipRuleSub?.cancel();
     });
     if (!kIsWeb) {
       _initFuture = Future.microtask(_loadInitial);
@@ -150,6 +156,22 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
     } catch (_) {
       // Optional listener: headless unit tests may not initialize platform prefs.
     }
+    if (_skipRuleSub != null) return;
+    try {
+      final skipRepo = ref.read(skipRuleRepositoryProvider);
+      final skipStream = sqlite_skip.localSkipRuleChangesOf(skipRepo);
+      if (skipStream != null) {
+        _skipRuleSub = skipStream.listen((serverId) {
+          if (!ref.mounted) return;
+          final cfg = state.config;
+          if (!cfg.isConnected || !cfg.syncProgress) return;
+          final servers = ref.read(serversProvider).value ?? const [];
+          final match = servers.where((s) => s.id == serverId).firstOrNull;
+          if (match == null || match.isDeviceLocalMount) return;
+          scheduleAutoSync(delay: const Duration(seconds: 3));
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadInitial() async {
@@ -535,13 +557,19 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
         }
       }
 
-      // 2. Collect local playback progress (Ugreen / WebDAV / OpenList / Gateway Local)
+      // 2. Collect local playback progress & per-series skip rules
       final collectedProgress = cfg.syncProgress
           ? await localStore.collectLocalProgress(
               syncableServers,
               includeAll: includeAll,
             )
           : const <CollectedProgressSyncItem>[];
+      final outgoingSkipRules = cfg.syncProgress
+          ? await localStore.collectSkipRules(
+              syncableServers,
+              includeAll: includeAll,
+            )
+          : const <SyncSkipRuleRecord>[];
 
       // 3. Collect manual metadata bindings & tombstones
       final metadataStore = await ref.read(metadataStoreFutureProvider.future);
@@ -567,6 +595,7 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
           servers: outgoingServers,
           progress: [for (final p in collectedProgress) p.record],
           metadataBindings: outgoingBindings,
+          skipRules: outgoingSkipRules,
         ),
       );
       if (!ref.mounted) return null;
@@ -600,7 +629,7 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
         );
       }
 
-      // 6. Apply remote progress updates (using post-merge server list)
+      // 6. Apply remote progress & skip rule updates (using post-merge server list)
       var pulledProgress = 0;
       if (cfg.syncProgress) {
         pulledProgress = await localStore.applyRemoteProgress(
@@ -610,6 +639,14 @@ class GatewaySyncController extends Notifier<GatewaySyncState> {
         await localStore.markProgressClean(collectedProgress);
         if (pulledProgress > 0 && ref.mounted) {
           ref.invalidate(resumeItemsProvider);
+        }
+        final pulledSkipRules = await localStore.applyRemoteSkipRules(
+          response.skipRules,
+          latestServers,
+        );
+        await localStore.markSkipRulesClean(outgoingSkipRules, latestServers);
+        if (pulledSkipRules > 0 && ref.mounted) {
+          ref.read(skipRuleRevisionProvider.notifier).bump();
         }
       }
 

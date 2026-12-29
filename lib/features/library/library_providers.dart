@@ -93,12 +93,14 @@ final libraryViewsProvider = FutureProvider.autoDispose<LibraryData>((
 
 final libraryGenresProvider = FutureProvider.autoDispose
     .family<List<String>, LibraryViewQuery>((ref, query) async {
+      ref.watch(metadataCacheRevisionProvider);
       final library = await ref.watch(libraryViewsProvider.future);
       return library.client.genres(query.userId, query.viewId);
     });
 
 final libraryYearsProvider = FutureProvider.autoDispose
     .family<List<int>, LibraryViewQuery>((ref, query) async {
+      ref.watch(metadataCacheRevisionProvider);
       final library = await ref.watch(libraryViewsProvider.future);
       return library.client.years(query.userId, query.viewId);
     });
@@ -157,6 +159,9 @@ class LibraryItemsController extends AsyncNotifier<LibraryItemsState>
   Future<LibraryItemsState> build() async {
     final activeServer = ref.watch(activeServerProvider);
     final scrapingEnabled = activeServer?.isWebDavMetadataEnabled == true;
+    if (scrapingEnabled) {
+      ref.watch(metadataCacheRevisionProvider);
+    }
     final queue = scrapingEnabled
         ? ref.watch(metadataScrapeQueueProvider)
         : null;

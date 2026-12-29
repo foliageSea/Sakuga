@@ -732,5 +732,32 @@
   "metadataProxyUrlHint": "Used only for scraping & artwork, e.g. http://127.0.0.1:7890",
   "metadataProxyUrlInvalid": "Invalid proxy URL; expected http://host:port",
   "metadataTestSuccess": "Connection succeeded",
-  "metadataTestFailed": "Connection failed"
+  "metadataTestFailed": "Connection failed",
+  "skipIntro": "Skip Intro",
+  "skipOutro": "Skip Outro",
+  "skipRecap": "Skip Recap",
+  "skipPreview": "Skip Preview",
+  "skippedIntro": "Intro skipped",
+  "skippedOutro": "Outro skipped",
+  "skipUndo": "Undo",
+  "skipIntroSetting": "Skip intro",
+  "skipOutroSetting": "Skip outro",
+  "skipBehaviorPrompt": "Show button",
+  "skipBehaviorAuto": "Auto skip",
+  "skipBehaviorOff": "Off",
+  "autoPlayNextEpisode": "Auto-play next episode",
+  "nextUpTitle": "Up Next",
+  "nextUpPlayNow": "Play now",
+  "nextUpCountdown": "Playing in {seconds}s",
+  "@nextUpCountdown": {
+    "placeholders": {
+      "seconds": { "type": "int" }
+    }
+  },
+  "seriesSkipRuleTitle": "Intro & Outro Skip",
+  "seriesSkipIntroLabel": "Intro duration (seconds)",
+  "seriesSkipOutroLabel": "Outro lead time (seconds)",
+  "seriesSkipUseCurrent": "Use current time",
+  "seriesSkipClear": "Clear rule",
+  "seriesSkipSaved": "Skip timings saved"
 }

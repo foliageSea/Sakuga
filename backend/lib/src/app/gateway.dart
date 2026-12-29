@@ -23,6 +23,7 @@ import '../features/media/resources.dart';
 import '../features/metadata/metadata_service.dart';
 import '../features/playback/playback.dart';
 import '../features/playback/progress_store.dart';
+import '../features/playback/skip_rule_store.dart';
 import '../features/servers/server_directory.dart';
 import '../features/sync/sync_service.dart';
 
@@ -35,6 +36,7 @@ class Gateway {
     this._auth,
     this._directory,
     this._progress,
+    this._skipRules,
     this._resources,
     this._playback,
     this._metadata,
@@ -96,6 +98,7 @@ class Gateway {
       localPolicy: localPolicy,
       metadataImagePolicy: metadata.imagePolicyFor,
     );
+    final progress = ProgressStore(store);
     final directory = await ServerDirectory.open(
       store,
       policy,
@@ -103,17 +106,27 @@ class Gateway {
       localMediaPolicy: localPolicy,
       metadataStore: metadata.store,
       metadataLanguage: () => metadata.config.language,
+      loadPlayedItemIds: (bound) async {
+        final entries = await progress.entries(bound);
+        return {
+          for (final entry in entries.entries)
+            if (entry.value.completed) entry.key,
+        };
+      },
     );
-    final progress = ProgressStore(store);
+    final skipRules = SkipRuleStore(store);
     final sync = await SyncService.open(
       store: store,
       directory: directory,
       progress: progress,
+      skipRules: skipRules,
       metadata: metadata,
       gatewayInstanceId: instanceId,
       clock: clock,
     );
     progress.onSaved = sync.recordProgressSaved;
+    skipRules.onSaved = sync.recordSkipRuleSaved;
+    skipRules.onDeleted = sync.recordSkipRuleDeleted;
     final playback = PlaybackManager(
       directory: directory,
       progress: progress,
@@ -136,6 +149,7 @@ class Gateway {
       auth,
       directory,
       progress,
+      skipRules,
       resources,
       playback,
       metadata,
@@ -149,6 +163,7 @@ class Gateway {
   final SiteAuth _auth;
   final ServerDirectory _directory;
   final ProgressStore _progress;
+  final SkipRuleStore _skipRules;
   final ResourceService _resources;
   final PlaybackManager _playback;
   final MetadataService _metadata;
@@ -567,6 +582,55 @@ class Gateway {
           _metadata.cancelBatchScrape(server.id);
           return _restResponse(204);
         }
+        if (subpath case ['skip-rules', final seriesId] when method == 'GET') {
+          final id = identifier(seriesId);
+          final rule = await _skipRules.get(server, id);
+          checkOwner();
+          if (rule == null) return _restResponse(204);
+          return _restResponse(200, {
+            'seriesId': rule.seriesId,
+            if (rule.hasIntro) 'introSeconds': rule.introSeconds,
+            if (rule.hasOutro) 'outroSeconds': rule.outroSeconds,
+            'updatedAtMs': rule.updatedAtMs,
+          });
+        }
+        if (subpath case ['skip-rules', final seriesId] when method == 'PUT') {
+          final id = identifier(seriesId);
+          final body = await _readRestJson(shelfRequest);
+          final intro = number(body, 'introSeconds', min: 0);
+          final outro = number(body, 'outroSeconds', min: 0);
+          if ((intro != null && intro > SeriesSkipRule.maxSeconds) ||
+              (outro != null && outro > SeriesSkipRule.maxSeconds)) {
+            throw ApiError.invalid;
+          }
+          checkOwner();
+          final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+          final rule = SeriesSkipRule(
+            serverId: server.id,
+            seriesId: id,
+            introSeconds: intro != null && intro > 0 ? intro : null,
+            outroSeconds: outro != null && outro > 0 ? outro : null,
+            updatedAtMs: nowMs,
+          );
+          if (rule.isEmpty) {
+            await _skipRules.delete(server, id);
+            return _restResponse(204);
+          }
+          await _skipRules.save(server, rule);
+          return _restResponse(200, {
+            'seriesId': rule.seriesId,
+            if (rule.hasIntro) 'introSeconds': rule.introSeconds,
+            if (rule.hasOutro) 'outroSeconds': rule.outroSeconds,
+            'updatedAtMs': rule.updatedAtMs,
+          });
+        }
+        if (subpath case ['skip-rules', final seriesId]
+            when method == 'DELETE') {
+          final id = identifier(seriesId);
+          checkOwner();
+          await _skipRules.delete(server, id);
+          return _restResponse(204);
+        }
         if (subpath case ['items', final itemId, 'playback']
             when method == 'POST') {
           final body = await _readRestJson(shelfRequest);
@@ -771,6 +835,15 @@ class Gateway {
           200,
           encode(pending?.apply(item) ?? item, banner: true),
         );
+      case ['items', final itemId, 'segments']:
+        final id = identifier(itemId);
+        final segments = client is MediaSegmentsClient
+            ? await (client as MediaSegmentsClient).mediaSegments(user, id)
+            : const <MediaSegment>[];
+        fence();
+        return _restResponse(200, [
+          for (final seg in segments) GatewayCodec.encodeSegment(seg),
+        ]);
       case ['series', final id, 'seasons']:
         return multiple(await client.seasons(user, identifier(id)));
       case ['series', final id, 'episodes']:

@@ -162,6 +162,10 @@ class ServerProfile {
   bool get isWebDavMetadataEnabled =>
       type.supportsDirectoryMetadata &&
       webDavMetadataMode != WebDavMetadataMode.off;
+  bool get supportsLibraryOptions =>
+      type.supportsLibraryOptions || isWebDavMetadataEnabled;
+  bool get supportsLibraryGenreFilter =>
+      type.supportsLibraryGenreFilter || isWebDavMetadataEnabled;
 
   bool get usesAccount => switch (type) {
     MediaServerType.jellyfin =>

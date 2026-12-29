@@ -2056,4 +2056,72 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get metadataTestFailed => '连接失败';
+
+  @override
+  String get skipIntro => '跳过片头';
+
+  @override
+  String get skipOutro => '跳过片尾';
+
+  @override
+  String get skipRecap => '跳过前情';
+
+  @override
+  String get skipPreview => '跳过预告';
+
+  @override
+  String get skippedIntro => '已跳过片头';
+
+  @override
+  String get skippedOutro => '已跳过片尾';
+
+  @override
+  String get skipUndo => '撤销';
+
+  @override
+  String get skipIntroSetting => '跳过片头';
+
+  @override
+  String get skipOutroSetting => '跳过片尾';
+
+  @override
+  String get skipBehaviorPrompt => '显示按钮';
+
+  @override
+  String get skipBehaviorAuto => '自动跳过';
+
+  @override
+  String get skipBehaviorOff => '关闭';
+
+  @override
+  String get autoPlayNextEpisode => '自动连播下一集';
+
+  @override
+  String get nextUpTitle => '即将播放下一集';
+
+  @override
+  String get nextUpPlayNow => '立即播放';
+
+  @override
+  String nextUpCountdown(int seconds) {
+    return '$seconds 秒后播放';
+  }
+
+  @override
+  String get seriesSkipRuleTitle => '片头片尾跳过';
+
+  @override
+  String get seriesSkipIntroLabel => '片头时长（秒）';
+
+  @override
+  String get seriesSkipOutroLabel => '片尾提前量（秒）';
+
+  @override
+  String get seriesSkipUseCurrent => '设为当前进度';
+
+  @override
+  String get seriesSkipClear => '清除规则';
+
+  @override
+  String get seriesSkipSaved => '已保存片头片尾设置';
 }

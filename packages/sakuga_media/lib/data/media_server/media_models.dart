@@ -1,3 +1,5 @@
+export 'media_segments.dart';
+
 enum MediaType {
   movie,
   series,
@@ -92,11 +94,16 @@ class MediaChapter {
     required this.startPosition,
     required this.name,
     this.image,
+    this.markerType,
   });
 
   final Duration startPosition;
   final String name;
   final MediaImageResource? image;
+
+  /// Optional server marker type (e.g. Emby `IntroStart`, `IntroEnd`,
+  /// `CreditsStart`).
+  final String? markerType;
 }
 
 class TrickplayFrame {

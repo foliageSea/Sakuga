@@ -10,6 +10,13 @@ abstract interface class MetadataStore {
     Iterable<String> normalizedPaths,
   );
 
+  /// Returns all bindings for [serverId] whose `normalized_path` starts with
+  /// [pathPrefix] (for example `'/Movies/'` or `'/'`).
+  List<MetadataBinding> getBindingsWithPrefix(
+    String serverId,
+    String pathPrefix,
+  );
+
   void saveBinding(MetadataBinding binding);
 
   void deleteBinding(String serverId, String normalizedPath);

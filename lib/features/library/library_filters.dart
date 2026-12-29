@@ -38,6 +38,15 @@ class _LibraryFilterPanelState extends ConsumerState<LibraryFilterPanel> {
         : const AsyncData<List<int>>([]);
     final yearOptions = {...?years.value, ?widget.query.year}.toList()
       ..sort((a, b) => b.compareTo(a));
+    final genreOptions = {
+      for (final genre in {...?genres.value, ?widget.query.genre})
+        if (genre.isNotEmpty) genre: genre,
+    };
+    final showGenreRow =
+        genreOptions.isNotEmpty || genres.isLoading || genres.hasError;
+    final showYearRow =
+        widget.showAdvancedFilters &&
+        (yearOptions.isNotEmpty || years.isLoading || years.hasError);
     return Padding(
       key: const ValueKey('library-filter-panel'),
       padding: const EdgeInsets.only(top: 4),
@@ -52,35 +61,34 @@ class _LibraryFilterPanelState extends ConsumerState<LibraryFilterPanel> {
               options: {false: l.libraryUnwatched, true: l.libraryWatched},
               onSelect: widget.onPlayed,
             ),
-            const SizedBox(height: 6),
+            if (showGenreRow || showYearRow) const SizedBox(height: 6),
           ],
-          _FilterRow<String>(
-            id: 'genre',
-            label: l.genre,
-            selected: widget.query.genre,
-            options: {
-              for (final genre in {...?genres.value, ?widget.query.genre})
-                if (genre.isNotEmpty) genre: genre,
-            },
-            onSelect: widget.onGenre,
-            trailing: genres.isLoading
-                ? const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: FCircularProgress(),
-                  )
-                : genres.hasError
-                ? FButton(
-                    key: const ValueKey('library-genres-retry'),
-                    variant: .ghost,
-                    mainAxisSize: MainAxisSize.min,
-                    builder: responsiveButtonContent,
-                    onPress: () => ref.invalidate(libraryGenresProvider(query)),
-                    child: Text(l.genresLoadError),
-                  )
-                : null,
-          ),
-          if (widget.showAdvancedFilters) ...[
-            const SizedBox(height: 6),
+          if (showGenreRow)
+            _FilterRow<String>(
+              id: 'genre',
+              label: l.genre,
+              selected: widget.query.genre,
+              options: genreOptions,
+              onSelect: widget.onGenre,
+              trailing: genres.isLoading
+                  ? const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: FCircularProgress(),
+                    )
+                  : genres.hasError
+                  ? FButton(
+                      key: const ValueKey('library-genres-retry'),
+                      variant: .ghost,
+                      mainAxisSize: MainAxisSize.min,
+                      builder: responsiveButtonContent,
+                      onPress: () =>
+                          ref.invalidate(libraryGenresProvider(query)),
+                      child: Text(l.genresLoadError),
+                    )
+                  : null,
+            ),
+          if (showYearRow) ...[
+            if (showGenreRow) const SizedBox(height: 6),
             _FilterRow<int>(
               id: 'year',
               label: l.libraryYear,

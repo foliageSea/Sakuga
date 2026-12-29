@@ -13,6 +13,8 @@ enum PosterHoverEffect { none, zoom, lift, tilt, tiltGloss, glow }
 
 enum PlayerControlStyle { classic, floatingGlass, cinema, studio, splitIsland }
 
+enum SkipSegmentBehavior { prompt, auto, off }
+
 /// Forward playback buffer presets in MiB. The first entry is the default and
 /// matches the previous media_kit default.
 const playbackBufferPresetsMiB = <int>[32, 128, 256];
@@ -52,6 +54,9 @@ class AppSettings {
     this.metadataProxyUrl = '',
     this.ffmpegPath = '',
     this.castLocalTranscodeEnabled = true,
+    this.skipIntroBehavior = SkipSegmentBehavior.prompt,
+    this.skipOutroBehavior = SkipSegmentBehavior.prompt,
+    this.autoPlayNextEpisode = true,
   }) : assert(radiusScale >= 0 && radiusScale <= 2),
        assert(fontScale >= 0.8 && fontScale <= 1.2),
        assert(subtitleFontSize >= 16 && subtitleFontSize <= 64),
@@ -97,6 +102,9 @@ class AppSettings {
   final String metadataProxyUrl;
   final String ffmpegPath;
   final bool castLocalTranscodeEnabled;
+  final SkipSegmentBehavior skipIntroBehavior;
+  final SkipSegmentBehavior skipOutroBehavior;
+  final bool autoPlayNextEpisode;
   Locale? get locale => language == 'system' ? null : Locale(language);
   AppSettings copyWith({
     ThemeMode? themeMode,
@@ -129,6 +137,9 @@ class AppSettings {
     String? metadataProxyUrl,
     String? ffmpegPath,
     bool? castLocalTranscodeEnabled,
+    SkipSegmentBehavior? skipIntroBehavior,
+    SkipSegmentBehavior? skipOutroBehavior,
+    bool? autoPlayNextEpisode,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
@@ -165,6 +176,9 @@ class AppSettings {
     ffmpegPath: ffmpegPath ?? this.ffmpegPath,
     castLocalTranscodeEnabled:
         castLocalTranscodeEnabled ?? this.castLocalTranscodeEnabled,
+    skipIntroBehavior: skipIntroBehavior ?? this.skipIntroBehavior,
+    skipOutroBehavior: skipOutroBehavior ?? this.skipOutroBehavior,
+    autoPlayNextEpisode: autoPlayNextEpisode ?? this.autoPlayNextEpisode,
   );
   Map<String, Object> toJson() => {
     'theme': themeMode.name,
@@ -197,6 +211,9 @@ class AppSettings {
     'metadataProxyUrl': metadataProxyUrl,
     'ffmpegPath': ffmpegPath,
     'castLocalTranscodeEnabled': castLocalTranscodeEnabled,
+    'skipIntroBehavior': skipIntroBehavior.name,
+    'skipOutroBehavior': skipOutroBehavior.name,
+    'autoPlayNextEpisode': autoPlayNextEpisode,
   };
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
     themeMode: ThemeMode.values.firstWhere(
@@ -304,6 +321,15 @@ class AppSettings {
         : '',
     ffmpegPath: json['ffmpegPath'] is String ? json['ffmpegPath'] as String : '',
     castLocalTranscodeEnabled: json['castLocalTranscodeEnabled'] != false,
+    skipIntroBehavior: SkipSegmentBehavior.values.firstWhere(
+      (v) => v.name == json['skipIntroBehavior'],
+      orElse: () => SkipSegmentBehavior.prompt,
+    ),
+    skipOutroBehavior: SkipSegmentBehavior.values.firstWhere(
+      (v) => v.name == json['skipOutroBehavior'],
+      orElse: () => SkipSegmentBehavior.prompt,
+    ),
+    autoPlayNextEpisode: json['autoPlayNextEpisode'] != false,
   );
 }
 

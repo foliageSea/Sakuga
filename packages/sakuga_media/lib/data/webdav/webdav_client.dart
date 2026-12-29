@@ -24,6 +24,7 @@ class WebDavClient extends DirectoryMediaClient {
     super.metadataStore,
     super.metadataLanguage,
     super.externalImageBuilder,
+    super.playedItemIdsLoader,
   }) : _startPlayback = startPlayback ?? WebDavPlaybackProxy.start,
        _api = server.baseUrl.trim().isEmpty
            ? null

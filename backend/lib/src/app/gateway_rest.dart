@@ -215,8 +215,15 @@ String _loggedRestPath(List<String>? path) => switch (path) {
   ] =>
     'servers/:serverId/libraries/:libraryId/$action',
   ['servers', _, 'items', _] => 'servers/:serverId/items/:itemId',
-  ['servers', _, 'items', _, final action && ('playback' || 'played')] =>
+  [
+    'servers',
+    _,
+    'items',
+    _,
+    final action && ('playback' || 'played' || 'segments'),
+  ] =>
     'servers/:serverId/items/:itemId/$action',
+  ['servers', _, 'skip-rules', _] => 'servers/:serverId/skip-rules/:seriesId',
   ['servers', _, 'series', _, final action && ('seasons' || 'episodes')] =>
     'servers/:serverId/series/:seriesId/$action',
   ['playback', _] => 'playback/:sessionId',

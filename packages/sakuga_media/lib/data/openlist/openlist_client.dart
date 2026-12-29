@@ -26,6 +26,7 @@ class OpenListClient extends DirectoryMediaClient {
     super.metadataStore,
     super.metadataLanguage,
     super.externalImageBuilder,
+    super.playedItemIdsLoader,
   }) : _startPlayback = startPlayback ?? OpenListPlaybackProxy.start,
        _api = server.baseUrl.trim().isEmpty
            ? null

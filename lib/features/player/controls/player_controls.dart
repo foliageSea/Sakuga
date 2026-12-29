@@ -24,6 +24,8 @@ import 'player_playback_speed.dart';
 import 'player_seek_bar.dart';
 import 'player_slider.dart';
 import 'player_shortcuts.dart';
+import 'player_skip_next_controller.dart';
+import 'player_skip_next_overlay.dart';
 import 'player_style.dart';
 import 'player_super_resolution_effect.dart';
 import 'player_trickplay_preview.dart';
@@ -61,6 +63,8 @@ class PlayerControls extends ConsumerStatefulWidget {
     this.trickplayImageBuilder,
     this.displayMode = PlayerVideoDisplayMode.fit,
     this.onDisplayModeChanged,
+    this.skipNextController,
+    this.onConfigureSkipRule,
     super.key,
   });
 
@@ -87,6 +91,8 @@ class PlayerControls extends ConsumerStatefulWidget {
   final TrickplayImageProviderBuilder? trickplayImageBuilder;
   final PlayerVideoDisplayMode displayMode;
   final ValueChanged<PlayerVideoDisplayMode>? onDisplayModeChanged;
+  final PlayerSkipNextController? skipNextController;
+  final VoidCallback? onConfigureSkipRule;
 
   @override
   ConsumerState<PlayerControls> createState() => _PlayerControlsState();
@@ -304,6 +310,7 @@ class _PlayerControlsState extends _PlayerControlsBase
   @override
   Future<void> _commitSeek(Duration target) async {
     if (!_canSeek) return;
+    widget.skipNextController?.onUserSeek(target);
     final controller = widget.controller;
     setState(() {
       _clearPendingSeek();
@@ -436,6 +443,15 @@ class _PlayerControlsState extends _PlayerControlsBase
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (widget.fullscreen) _perform(widget.onExitFullscreen);
         },
+        if (widget.skipNextController case final skipNext?)
+          const SingleActivator(
+            LogicalKeyboardKey.enter,
+            includeRepeats: false,
+          ): () {
+            if (skipNext.hasVisiblePrimaryAction) {
+              skipNext.handlePrimaryShortcut();
+            }
+          },
       },
       child: Focus(
         autofocus: true,
@@ -604,6 +620,12 @@ class _PlayerControlsState extends _PlayerControlsBase
                   Positioned.fill(
                     key: const ValueKey('player-super-resolution-effect'),
                     child: PlayerSuperResolutionOverlay(effect: effect),
+                  ),
+                if (widget.skipNextController case final skipNext?)
+                  PlayerSkipNextOverlay(
+                    controller: skipNext,
+                    style: controlStyle,
+                    controlsVisible: _visible,
                   ),
               ],
             ),

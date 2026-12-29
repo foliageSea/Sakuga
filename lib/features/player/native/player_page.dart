@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
@@ -41,7 +42,10 @@ import '../subtitles/player_subtitle_rendering.dart';
 import '../subtitles/player_subtitle_selection_controller.dart';
 import '../controls/player_track_format.dart';
 import '../controls/player_quality.dart';
+import '../controls/player_skip_next_controller.dart';
+import '../controls/player_skip_rule_dialog.dart';
 import '../controls/player_stats.dart';
+import '../skip_rule_repository.dart';
 import 'player_buffer.dart';
 import '../../../core/settings/settings.dart';
 import 'player_native_stats.dart';
@@ -53,6 +57,7 @@ import 'player_super_resolution.dart';
 part 'player_menus.dart';
 part 'player_page_controls.dart';
 part 'player_progress_tracking.dart';
+part 'player_skip_next.dart';
 
 // This provider outlives the route so pending saves can refresh the library
 // after the player is disposed, while still respecting container disposal.
@@ -161,12 +166,19 @@ abstract class _PlayerPageBase extends ConsumerState<PlayerPage>
   late final PlaybackProgressRepository _progressRepository;
   late final ValueNotifier<String?> _currentItemId;
   final _switchingEpisode = ValueNotifier(false);
-
+  late final PlayerSkipNextController _skipNext;
+  List<MediaChapter> _itemChapters = const [];
+  List<MediaChapter> _embeddedChapters = const [];
+  List<MediaSegment> _serverSegments = const [];
+  SeriesSkipRule? _manualSkipRule;
+  String? _seriesTitle;
 
   Future<void> _openMedia({Duration? resumeAt});
   Future<void> _setQuality(PlaybackQuality? quality, int generation);
   Future<void> _stopTracking({bool failed = false});
   Future<void> _exitPlayer({bool navigate = true});
+  Future<void> _selectEpisode(MediaItem episode);
+  Future<void> _openSkipRuleDialog();
 
   String _errorForLog(Object error) => redactPlaybackError(
     error,
@@ -181,7 +193,7 @@ abstract class _PlayerPageBase extends ConsumerState<PlayerPage>
 }
 
 class _PlayerPageState extends _PlayerPageBase
-    with _PlayerProgressTracking, _PlayerPageControls {
+    with _PlayerProgressTracking, _PlayerPageControls, _PlayerSkipNext {
   @override
   void initState() {
     super.initState();
@@ -189,6 +201,7 @@ class _PlayerPageState extends _PlayerPageBase
     _currentItemId = ValueNotifier(widget.itemId);
     _progressRepository = ref.read(playbackProgressRepositoryProvider);
     _player = Player(configuration: subtitlePlayerConfiguration);
+    _initSkipNext();
     _subtitleRendering = SubtitleRenderingController(
       getProperty: (name) => _nativePlayer.getProperty(name),
       setProperty: (name, value) => _nativePlayer.setProperty(name, value),
@@ -235,6 +248,7 @@ class _PlayerPageState extends _PlayerPageBase
         _playing = playing;
         if (playing && mounted) setState(() => _loading = false);
         if (changed && _tracking) unawaited(_checkpoint(report: true));
+        _feedSkipNextProgress();
       }),
     );
     _subscriptions.add(
@@ -273,6 +287,7 @@ class _PlayerPageState extends _PlayerPageBase
             unawaited(_checkpoint());
           }
         }
+        _feedSkipNextProgress();
       }),
     );
     _subscriptions.add(
@@ -287,6 +302,7 @@ class _PlayerPageState extends _PlayerPageBase
         if (!completed) return;
         _completed = true;
         if (_tracking) unawaited(_checkpoint(report: true));
+        _feedSkipNextProgress();
       }),
     );
     _subscriptions.add(
@@ -374,6 +390,8 @@ class _PlayerPageState extends _PlayerPageBase
         }
       }
     }
+    _recomputeSkipSegments();
+    unawaited(_loadEmbeddedMkvChapters(generation));
     final pending = _pendingStartPosition;
     if (pending == null) return;
     if (pending >= duration) {
@@ -507,6 +525,20 @@ class _PlayerPageState extends _PlayerPageBase
             _externalSubtitleLabel = context.l10n.externalSubtitle;
             _subtitlesAttached = false;
             _receivedPlayerPosition = false;
+            final offlineItem = cached.snapshot.toMediaItem();
+            _prepareSkipNextForItem(
+              generation: generation,
+              itemId: itemId,
+              isEpisode: offlineItem.isEpisode || _seriesId != null,
+              itemChapters: offlineItem.chapters,
+              client: null,
+              serverId: cached.serverId,
+              userId: cached.userId,
+              seriesId: _seriesId,
+              seriesTitle: offlineItem.seriesName ?? offlineItem.name,
+              initialResumePosition: startPosition,
+              knownDuration: offlineItem.runtime,
+            );
             await _player.open(
               Media(
                 Uri.file(localMediaPath).toString(),
@@ -581,6 +613,19 @@ class _PlayerPageState extends _PlayerPageBase
       _externalSubtitleLabel = context.l10n.externalSubtitle;
       _subtitlesAttached = false;
       _receivedPlayerPosition = false;
+      _prepareSkipNextForItem(
+        generation: generation,
+        itemId: itemId,
+        isEpisode: item.isEpisode || item.seriesId != null,
+        itemChapters: item.chapters,
+        client: library.client,
+        serverId: library.client.server.id,
+        userId: library.userId,
+        seriesId: item.seriesId,
+        seriesTitle: item.seriesName ?? item.name,
+        initialResumePosition: source.initialPosition,
+        knownDuration: item.runtime,
+      );
       await _player.open(
         Media(
           source.url,
