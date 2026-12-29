@@ -24,12 +24,14 @@ final class OutboundPolicy {
     required Iterable<Uri> allowedOrigins,
     bool allowWebAuthorization = false,
     bool allowLoopbackForTesting = false,
+    Uri? httpProxy,
     Future<List<InternetAddress>> Function(String host)? lookupForTesting,
   }) : _allowed = Set.unmodifiable(
          allowedOrigins.map((uri) => _webOrigin(uri, originOnly: true)),
        ),
        _allowWebAuthorization = allowWebAuthorization,
        _allowLoopback = allowLoopbackForTesting,
+       _httpProxy = httpProxy,
        _lookup = lookupForTesting ?? InternetAddress.lookup;
 
   static const _dnsTimeout = Duration(seconds: 5);
@@ -52,6 +54,7 @@ final class OutboundPolicy {
   final _webAuthorized = <Uri>{};
   final bool _allowWebAuthorization;
   final bool _allowLoopback;
+  final Uri? _httpProxy;
   final Future<List<InternetAddress>> Function(String) _lookup;
 
   bool get webAuthorizationEnabled =>
@@ -210,6 +213,35 @@ final class OutboundPolicy {
     bool matches(X509Certificate? certificate) =>
         certificate != null &&
         crypto.sha256.convert(certificate.der).toString() == pin;
+
+    final proxy = _httpProxy;
+    if (proxy != null && pin.isEmpty) {
+      final host = proxy.host.contains(':') && !proxy.host.startsWith('[')
+          ? '[${proxy.host}]'
+          : proxy.host;
+      final client = HttpClient()
+        ..connectionTimeout = _connectTimeout
+        ..findProxy = (target) {
+          requireAllowed(target, origin: exact);
+          return 'PROXY $host:${proxy.port}';
+        };
+      if (proxy.userInfo.isNotEmpty) {
+        final sep = proxy.userInfo.indexOf(':');
+        final user = sep < 0
+            ? Uri.decodeComponent(proxy.userInfo)
+            : Uri.decodeComponent(proxy.userInfo.substring(0, sep));
+        final pass = sep < 0
+            ? ''
+            : Uri.decodeComponent(proxy.userInfo.substring(sep + 1));
+        client.addProxyCredentials(
+          proxy.host,
+          proxy.port,
+          '',
+          HttpClientBasicCredentials(user, pass),
+        );
+      }
+      return client;
+    }
 
     final client = HttpClient()
       ..connectionTimeout = _connectTimeout

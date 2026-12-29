@@ -39,17 +39,18 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 
 图片、影片、字幕和 HLS 的下级资源使用不透明的 `/media/…` URL，绑定发起请求的站点会话。有认证的 `GET/HEAD` 可访问，不提供接受任意 URL 的代理。文件流支持单段 HTTP Range；转换后的清单和字幕不接受字节范围。不要记录或向其他站点分享这些资源地址。
 
-## WebDAV / OpenList 在线元数据
+## 目录型媒体源在线元数据（OpenList / WebDAV / 本地挂载）
 
 | 方法、路径（相对 `/api/v1`） | 说明 |
 | --- | --- |
-| `GET /metadata/settings` | 返回令牌配置状态（不回传明文令牌）、自定义反代地址及当前缓存统计（作品数 / 路径绑定数） |
-| `PUT /metadata/settings` | 更新加密保存的 TMDB / Bangumi 令牌与可选自定义 API / 图片反代地址 |
-| `DELETE /metadata/cache` | 清空全部 WebDAV 元数据缓存与路径绑定 |
+| `GET /metadata/settings` | 返回令牌配置状态（不回传明文令牌）、自定义反代地址、HTTP 代理（含 `envProxyConfigured` 标记）及当前缓存统计（作品数 / 路径绑定数） |
+| `PUT /metadata/settings` | 更新加密保存的 TMDB / Bangumi 令牌、可选自定义 API / 图片反代地址与 HTTP 代理 `proxyUrl`（亦可通过环境变量 `SAKUGA_METADATA_PROXY` 设置默认代理） |
+| `POST /metadata/test` | 使用请求体中的临时参数或已保存配置测试 Bangumi / TMDB 连通性，返回各数据源测试结果 |
+| `DELETE /metadata/cache` | 清空全部元数据缓存与路径绑定 |
 | `POST /servers/{id}/metadata/search` | 按关键词与媒体类型搜索 Bangumi / TMDB 候选条目（用于详情页手动匹配） |
-| `PUT /servers/{id}/metadata/binding` | 为指定 WebDAV 路径锁定手动匹配条目并刷新实体缓存 |
-| `DELETE /servers/{id}/metadata/binding` | 清除指定 WebDAV 路径的手动/自动绑定 |
-| `DELETE /servers/{id}/metadata/cache` | 清空单台 WebDAV 服务器的路径绑定，并回收无引用的孤立作品与分集缓存 |
+| `PUT /servers/{id}/metadata/binding` | 为指定路径锁定手动匹配条目并刷新实体缓存 |
+| `DELETE /servers/{id}/metadata/binding` | 清除指定路径的手动/自动绑定 |
+| `DELETE /servers/{id}/metadata/cache` | 清空单台服务器的路径绑定，并回收无引用的孤立作品与分集缓存 |
 | `POST /servers/{id}/metadata/scrape` | 主动触发后台批量刮削当前服务器或指定媒体库（可选 `{libraryId?, forceRefresh?}`），返回当前进度快照 |
 | `GET /servers/{id}/metadata/scrape` | 查询当前服务器的批量刮削进度（`running` / `completed` / `total` / `matched` / `cancelled`） |
 | `DELETE /servers/{id}/metadata/scrape` | 取消当前服务器的批量刮削任务，返回 204 |

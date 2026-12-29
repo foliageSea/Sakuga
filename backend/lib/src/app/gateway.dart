@@ -68,6 +68,7 @@ class Gateway {
     required OutboundPolicy policy,
     List<String> localMediaRoots = const [],
     String? metadataDatabasePath,
+    String metadataProxyUrl = '',
     MetadataService? metadataService,
     GatewayCastService? castService,
     String? displayName,
@@ -88,6 +89,7 @@ class Gateway {
         await MetadataService.open(
           encryptedStore: store,
           databasePath: metadataDatabasePath,
+          defaultProxyUrl: metadataProxyUrl,
         );
     final resources = ResourceService(
       policy: policy,
@@ -393,6 +395,12 @@ class Gateway {
         checkOwner();
         final updated = await _metadata.updateSettings(body);
         return _restResponse(200, updated);
+      case ['metadata', 'test'] when method == 'POST':
+        final body = await _readRestJson(shelfRequest);
+        checkOwner();
+        final result = await _metadata.testConnection(body);
+        checkOwner();
+        return _restResponse(200, result);
       case ['metadata', 'cache'] when method == 'DELETE':
         checkOwner();
         final preserveManual = query.boolean('preserveManual') ?? false;

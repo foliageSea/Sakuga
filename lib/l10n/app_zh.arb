@@ -709,5 +709,10 @@
   "serverLocalGatewayDisabled": "网关未启用本地挂载。请在 Docker 配置中设置 SAKUGA_MEDIA_ROOTS（如 /media）并只读挂载媒体目录。",
   "serverLocalGatewayRootsLabel": "可用挂载根目录",
   "serverLocalGatewayReadOnlyHint": "此媒体库挂载在已连接的 Sakuga 网关上，路径和目录请在网关 Web 端管理。",
-  "serverLocalNativeOnlyHint": "本机挂载目录仅在当前电脑有效，不会跨设备同步；如需多端共享，请在 Docker 网关中添加。"
+  "serverLocalNativeOnlyHint": "本机挂载目录仅在当前电脑有效，不会跨设备同步；如需多端共享，请在 Docker 网关中添加。",
+  "metadataProxyUrl": "HTTP 代理地址",
+  "metadataProxyUrlHint": "仅用于刮削与海报加载，例如 http://127.0.0.1:7890",
+  "metadataProxyUrlInvalid": "代理地址格式无效，请输入 http://主机:端口",
+  "metadataTestSuccess": "连接成功",
+  "metadataTestFailed": "连接失败"
 }

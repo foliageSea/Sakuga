@@ -2119,4 +2119,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get serverLocalNativeOnlyHint =>
       'Device-local mounts only work on this computer and are not synced across devices. Add them on your Docker gateway to share across devices.';
+
+  @override
+  String get metadataProxyUrl => 'HTTP proxy URL';
+
+  @override
+  String get metadataProxyUrlHint =>
+      'Used only for scraping & artwork, e.g. http://127.0.0.1:7890';
+
+  @override
+  String get metadataProxyUrlInvalid =>
+      'Invalid proxy URL; expected http://host:port';
+
+  @override
+  String get metadataTestSuccess => 'Connection succeeded';
+
+  @override
+  String get metadataTestFailed => 'Connection failed';
 }

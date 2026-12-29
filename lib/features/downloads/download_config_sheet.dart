@@ -9,6 +9,7 @@ import '../../data/media_server/media_models.dart';
 import '../../data/media_server/server_profile.dart';
 import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
+import '../../shared/responsive_button.dart';
 import '../../shared/widgets.dart' show isMobileLayout;
 import '../player/controls/player_quality.dart' show formatBitrate;
 import 'download_manager.dart';
@@ -634,13 +635,12 @@ class _DownloadConfigSheetContentState
     required bool compact,
   }) {
     final l = context.l10n;
-    return FButton(
+    return LoadingButton(
       key: const ValueKey('download-sheet-start'),
       size: compact ? .md : .lg,
       mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-      onPress: _selectedIds.isEmpty || insufficient || _submitting
-          ? null
-          : _startDownload,
+      loading: _submitting,
+      onPress: _selectedIds.isEmpty || insufficient ? null : _startDownload,
       child: Text(l.downloadStartCount(_selectedIds.length)),
     );
   }

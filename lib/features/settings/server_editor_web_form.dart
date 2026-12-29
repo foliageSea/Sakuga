@@ -24,11 +24,10 @@ mixin _GatewayEditorForm on _GatewayEditorBase {
               ),
               const SizedBox(width: 12),
               Flexible(
-                child: FButton(
+                child: LoadingButton(
                   key: const ValueKey('test-server'),
-                  builder: responsiveButtonContent,
-                  mainAxisSize: MainAxisSize.min,
                   variant: .outline,
+                  loading: _testing,
                   onPress: _busy ? null : () => _submit(save: false),
                   child: Text(l.testConnection),
                 ),
@@ -411,11 +410,10 @@ mixin _GatewayEditorForm on _GatewayEditorBase {
                   ),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: FButton(
+                    child: LoadingButton(
                       key: const ValueKey('ugreen-fetch-fingerprint'),
                       variant: .outline,
-                      mainAxisSize: .min,
-                      builder: responsiveButtonContent,
+                      loading: _fetchingFingerprint,
                       onPress: _busy ? null : _readFingerprint,
                       child: Text(l.ugreenFingerprintFetch),
                     ),
@@ -451,10 +449,9 @@ mixin _GatewayEditorForm on _GatewayEditorBase {
                     onPress: _busy ? null : () => Navigator.of(context).pop(),
                     child: Text(l.cancel),
                   ),
-                  FButton(
+                  LoadingButton(
                     key: const ValueKey('save-server'),
-                    mainAxisSize: .min,
-                    builder: responsiveButtonContent,
+                    loading: _saving,
                     onPress: _busy ? null : () => _submit(save: true),
                     child: Text(l.save),
                   ),

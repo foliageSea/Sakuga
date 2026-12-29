@@ -36,7 +36,7 @@ docker compose up --build -d --wait
 
 两种部署方式都可以用 `curl -fsS http://127.0.0.1:8080/api/v1/health` 检查就绪状态（修改过端口时请替换）。使用浏览器打开 **http://127.0.0.1:8080**，以秘密目录中的 `site.password`（默认 `deploy/secrets/site.password`）内的一行密码登录，再从「设置 → 服务器」添加媒体服务器，按所选类型输入账号、密码或 API Key。默认站点 origin 是 `127.0.0.1` 而不是 `localhost`。如端口冲突，启动前可设置 `SAKUGA_WEB_PORT=18080`，再访问相应端口。
 
-`SAKUGA_ALLOWED_ORIGINS` 未设置或留空时，添加服务器并测试连接，如果该地址尚未授权，网页会显示要授权的精确 origin（协议、主机和端口）。核对并确认后，网关先将授权持久化到数据卷，再测试连接，无需改部署配置或重启。授权是站点级的，独立于单个服务器条目；删除服务器条目不会撤销授权。如果需要限制网关访问的地址，设置非空的 `SAKUGA_ALLOWED_ORIGINS` 启用严格模式：只允许部署者列出的 origin，网页不能添加例外。
+`SAKUGA_ALLOWED_ORIGINS` 未设置或留空时，添加服务器并测试连接（或点击服务器卡片上的黄色跨站授权警告按钮），如果该地址尚未授权，网页会显示要授权的精确 origin（协议、主机和端口）。核对并确认后，网关先将授权持久化到数据卷，再测试连接，无需改部署配置或重启。授权是站点级的，独立于单个服务器条目；删除服务器条目不会撤销授权。如果需要限制网关访问的地址，设置非空的 `SAKUGA_ALLOWED_ORIGINS` 启用严格模式：只允许部署者列出的 origin，网页不能添加例外。
 
 此版采用**单站点密码、单共享权限域**，没有注册、独立用户、管理员/只读角色或独立观看进度空间。拿到站点密码的人能管理网关上的媒体服务器配置和观看内容；在默认模式下还可以授权新地址。因此只应自己使用，或与可信用户共享站点密码。不同家庭/权限组须各自部署；使用独立的 Compose 项目名（`docker compose -p <名称>`）、密码、加密密钥、卷和 origin。给网关配置权限最小的上游账号，不要复用站点密码。
 
@@ -50,13 +50,15 @@ docker compose up --build -d --wait
 
 | 配置 | 默认与说明 |
 | --- | --- |
-| `SAKUGA_WEB_PORT` | `8080`，只发布在宿主机 IPv4 回环（`127.0.0.1`），映射到容器的 `8080`。页面、API 和媒体共用此端口。 |
-| `SAKUGA_PUBLIC_ORIGIN` | `http://127.0.0.1:<端口>`。固定地址时必须与浏览器实际访问的协议、主机及端口一致，不要填路径。也可设置 `*` 启用下述动态模式。HTTPS 时使用 Secure 会话 Cookie。 |
+| `SAKUGA_WEB_PORT` | `8080`。默认 [compose.yaml](../compose.yaml) 启用 `network_mode: host` 以支持局域网网关发现与 Web DLNA 投屏；若仅需本机回环访问，可移除 `network_mode: host` 并改用 `ports: ["127.0.0.1:${SAKUGA_WEB_PORT:-8080}:8080"]`。 |
+| `SAKUGA_PUBLIC_ORIGIN` | 默认 `*`（动态模式，同时支持 HTTP/HTTPS 入口）。固定地址时必须与浏览器实际访问的协议、主机及端口一致，不要填路径。HTTPS 时使用 Secure 会话 Cookie。 |
 | `SAKUGA_ALLOWED_ORIGINS` | 未设置或留空（默认）：在网页确认后授权精确 origin。非空：严格模式，只允许部署者指定的 origin，网页不能放宽；例如 `https://jellyfin.example.net,http://192.168.1.22:8096`。用逗号分隔，每项只填协议、主机和端口，不带路径，不支持通配符。媒体服务器部署在子路径下时，在网页填写完整服务地址。 |
 | `SAKUGA_ALLOW_LOOPBACK_UPSTREAM` | 默认 `false`。设为 `true` 时允许网关访问回环地址（`127.0.0.1` / `::1` / `localhost`）上的同机媒体服务器（常见于 `network_mode: host` 同机部署）；仍需经过 origin 授权，且继续拦截 `169.254.x.x` 等其他特殊地址。 |
 | `SAKUGA_DISCOVERY_ENABLED` | 默认 `true`。启用局域网 UDP 自动发现响应（供原生端在连接网关时自动发现）。公网部署可设为 `false` 关闭。 |
 | `SAKUGA_DISCOVERY_PORT` | 默认 `7369`（UDP）。原生客户端局域网发现探测端口。 |
 | `SAKUGA_GATEWAY_NAME` | 可选，网关在局域网发现列表中显示的自定义名称（最多 64 字符）。 |
+| `SAKUGA_METADATA_PROXY` | 可选，元数据刮削（Bangumi / TMDB API 及外部图片）默认使用的 HTTP 代理地址（如 `http://127.0.0.1:7890`）；也可在网页「设置 → 常规 → 在线元数据刮削」中在线配置与测试。 |
+| `SAKUGA_MEDIA_ROOTS` | 可选，逗号分隔的容器内只读本地媒体白名单根目录（如 `/media`），默认关闭。启用后配合只读 bind mount（`- /path/to/media:/media:ro`）即可在 Web 端挂载宿主机媒体目录，并支持同步给原生端远程播放与离线下载。 |
 | `SAKUGA_SECRET_DIR` | 默认 `./deploy/secrets`。可指定宿主机上的绝对路径。站点口令 `site.password` 和存储密钥 `storage.key` 只读挂载到运行中的容器，不参与镜像构建，也不会作为 Web 静态文件提供。 |
 | `sakuga_data` | Compose 命名卷，挂载到容器的 `/var/lib/sakuga`；保存主 SQLite 数据库（含加密的上游凭据、WebDAV / OpenList 元数据令牌及网页确认的 origin 授权）与公开元数据缓存 `metadata.sqlite3`。 |
 
@@ -77,6 +79,20 @@ docker compose up --build -d --wait
 - 对上游优先用受信任证书的 HTTPS。内网 HTTP 会以明文在网关与上游之间传输认证信息，仅在受信任隔离网络显式使用。绿联的自签名证书按[服务器指南](servers.md)核验叶证书 SHA-256 指纹后配置；这不会绕过 origin 授权或出站限制。不要关闭 TLS 验证以绕过证书错误。
 - 非本机浏览器使用时，把可信的 HTTPS 反向代理放在同一宿主机，指向 `http://127.0.0.1:8080`，设置 `SAKUGA_PUBLIC_ORIGIN=https://sakuga.example.net`。代理整个站点（包括 `/api/v1/` 和 `/media/`）；保留浏览器的 Host / Origin、Cookie、Range、响应状态和长度，不应为 API 或媒体启用响应缓冲、错误页改写或共享缓存，也不要记录含媒体能力令牌的路径/查询。只发布 HTTPS，HTTP 重定向到 HTTPS。不要直接将 Sakuga 的 HTTP 端口公开到局域网或互联网。
 - `GET /api/v1/health` 是不需登录的就绪探针，不表示上游媒体服务器正常。其它 API 和媒体响应不进入浏览器/共享 HTTP 缓存；没有应用 Service Worker。静态启动文件和 Flutter engine 使用稳定 URL，需重新验证；仅版本化 hls.js 文件为长期缓存。
+
+## Web 端局域网 DLNA 投屏
+
+容器镜像已内置精简 FFmpeg，在 Compose 启用 `network_mode: host` 时，Web 端可直接通过网关向同一局域网内的 DLNA 渲染设备（仅允许 RFC 1918 私网地址）投屏：
+
+- 支持与原生端一致的沉浸式遥控页、悬浮迷你投屏条、进度拖动、音量/静音、选集、音轨与字幕烧录转码。
+- 投屏会话与媒体中继/转码均运行在网关进程内：采用全局单会话模式（新投屏会替换旧投屏），同一网关下的多个浏览器标签页或设备共享遥控器，且**刷新或关闭浏览器不会中断投屏**，重新打开页面会自动接管恢复。
+
+## 宿主机本地目录挂载（`SAKUGA_MEDIA_ROOTS`）
+
+在 `compose.yaml` 中将宿主机媒体目录以只读方式挂载进容器（例如 `- /path/to/media:/media:ro`），并配置 `SAKUGA_MEDIA_ROOTS=/media`（多个路径用英文逗号分隔）：
+
+- 网关在服务端严格校验路径规范化与符号链接，禁止访问白名单根目录之外的任何文件，且仅以只读方式提供目录浏览、NFO/封面/字幕识别、刮削、Range 流式播放与 DLNA 投屏。
+- 当 Android / macOS / Windows 原生客户端连接此网关进行同步后，网关挂载的本地目录会自动出现在原生端服务器列表中，支持经同步令牌远程流畅播放及断点续传离线下载。
 
 ## 原生客户端同步中心
 
@@ -106,7 +122,7 @@ Jellyfin / Emby 可在媒体服务器启用转码后为不兼容的资源提供�
 
 - **音轨：** Jellyfin / Emby 返回多条音轨时，可在播放器选择「自动选择」或指定轨道。指定音轨需要上游提供转码权限及浏览器可播的 HLS 流；切换会短暂缓冲，并从原位置恢复。
 - **字幕：** Jellyfin / Emby 提供的外挂或可提取的内嵌 SRT / WebVTT 可在播放器内切换或关闭，无需重开视频。网关把 SRT 转成 WebVTT；Jellyfin 的可提取内嵌或外挂 ASS / SSA 由 Jellyfin 转成 WebVTT 后供浏览器选用，不保留原始 ASS 排版和特效。字幕默认「自动选择」，按简体、普通中文、繁体的顺序选轨；没有可用中文字幕时不自动开启字幕。仍可手动选轨或关闭。播放器的「字幕样式」可调整字号、背景透明度、垂直位置和阴影，设置保存在当前浏览器。普通文本字幕与原生端共用定位和圆角字幕框；带排版或标记的 WebVTT，以及 iOS 原生全屏，回退到浏览器字幕以保留轨道样式。不支持 ASS / SSA 样式、PGS、VobSub 或烧录切换；飞牛和绿联当前不提供 Web 选轨。
-- **视频超分：** 在支持 WebGPU 的安全上下文（HTTPS 或本机回环）下，按需懒加载本地 `anime4k-webgpu` 提供 Anime4K 效率／质量两档实时增强；在局域网纯 HTTP 或不支持 WebGPU 的浏览器下，自动回退到 WebGL2 自适应锐化与边缘增强。遇到 iOS 原生全屏或浏览器原生渲染的复杂 WebVTT 字幕时会自动旁路回退到原视频元素，GPU 异常丢失时也会静默回退而不中断播放。
+- **视频超分：** 仅在支持 WebGPU 的安全上下文（HTTPS 或本机回环）下，按需懒加载本地 `anime4k-webgpu` 提供 Anime4K 效率／质量两档实时增强（不再提供 WebGL2 锐化回退）。遇到不支持 WebGPU 的环境、iOS 原生全屏或浏览器原生渲染的复杂 WebVTT 字幕时会自动旁路回退到原视频元素，GPU 异常丢失时也会静默回退而不中断播放。
 - **截图：** 支持通过控制栏按钮或 `S` 键截取当前视频帧（启用超分时优先截取增强后的画面）与字幕。在支持剪贴板写入的安全上下文中自动复制 PNG；受限时弹出预览窗口，供右键或长按复制，或点击下载 PNG。浏览器原生渲染的 WebVTT 会保留当前字幕文本，但不保留原始 WebVTT 排版标记。
 
 ### 局域网 HTTP 启用 WebGPU（桌面 Chrome / Edge）

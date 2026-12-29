@@ -1,16 +1,17 @@
 # 轻量级 TMDB / Bangumi 刮削与本地元数据缓存
 
-本文档记录 Sakuga 为 **WebDAV** 与 **OpenList / AList**（架构兼容未来 **SMB**）目录型媒体源提供的轻量级在线元数据刮削与统一本地 SQLite 缓存设计与实现。
+本文档记录 Sakuga 为 **OpenList / AList**、**WebDAV** 与 **本地目录挂载**（架构兼容未来 **SMB**）目录型媒体源提供的轻量级在线元数据刮削与统一本地 SQLite 缓存设计与实现。
 
 ## 1. 设计原则与边界
 
 Sakuga 是客户端而非重型媒体服务器，刮削能力坚持以下边界：
 
-- **按服务器独立开关，默认关闭**：每台 WebDAV / OpenList 服务器默认关闭在线刮削（不向外发送文件名或目录名）；由用户在「设置 → 服务器 → 添加 / 编辑服务器」中按需开启并选择刮削源（`自动` / `Bangumi` / `TMDB`）。
-- **只读、按需、渐进增强**：不做后台全盘递归扫库，不向用户存储目录写回 `.nfo` 文件，不阻塞目录浏览。
-- **开箱即用的双源策略**：
+- **按服务器独立开关，默认关闭**：每台目录型媒体服务器默认关闭在线刮削（不向外发送文件名或目录名）；由用户在「设置 → 服务器 → 添加 / 编辑服务器」中按需开启并选择刮削源（`自动` / `Bangumi` / `TMDB`）。
+- **显式手动触发、只读无侵入**：不在目录浏览时静默发起全盘刮削，不向用户存储目录写回 `.nfo` 文件；由用户在「媒体库」右上角主动点击刮削按钮，在实时进度弹窗中选择「仅补缺」或「全量刮削」执行，并支持随时取消。
+- **开箱即用的双源策略与代理测试**：
   - **Bangumi v0** 开箱即用（无需 API Key，仅需规范 `User-Agent`，可选个人 Access Token）。
-  - **TMDB v3** 可选填（在「设置 → 常规 → 在线元数据刮削（WebDAV / OpenList）→ 令牌与反代」填写，自动识别 32 位 v3 API Key 与 v4 JWT Read Access Token，支持自定义 API 与图片反代域名），配置后自动启用双源融合与 Clearlogo / 横版背景图补全。
+  - **TMDB v3** 可选填（在「设置 → 常规 → 在线元数据刮削 → 令牌与反代」填写，自动识别 32 位 v3 API Key 与 v4 JWT Read Access Token，支持自定义 API / 图片反代域名与 **HTTP 代理**，内置「测试」按钮验证 Bangumi / TMDB 连通性），配置后自动启用双源融合与 Clearlogo / 横版背景图补全。
+  - 详情页自动为已刮削的条目展示 **TMDB / Bangumi 相关链接**，点击可直接跳转到对应作品页。
 - **统一 SQLite 底座**：Native 端引入 `sqlite3`（零 `build_runner` 代码生成），与 `backend` 共享元数据表结构与 DAO，并将 Native 端**本地播放进度**与**离线下载索引**统一迁入 `sakuga.db`。
 
 ### 元数据优先级金字塔
@@ -148,6 +149,9 @@ CREATE TABLE metadata_episodes (
 packages/sakuga_media/lib/data/metadata/
 ├── filename_parser.dart        # 路径/文件名清洗、季集提取、动画倾向打分
 ├── metadata_models.dart        # ScrapedEntity / ScrapedEpisode / MetadataBinding / MetadataConfig
+├── metadata_proxy.dart         # HTTP 代理 URL 解析与校验（Web 安全）
+├── metadata_http*.dart         # 按平台构造支持 HTTP 代理的 Dio 客户端
+├── metadata_probe.dart         # Bangumi / TMDB 连通性测试探针
 ├── metadata_store.dart         # 纯 Dart 抽象存储接口（Web 安全）
 ├── sqlite_metadata_store.dart  # SQLite DAO（Native 与 Backend 共用）
 ├── metadata_provider.dart      # 刮削源接口与候选置信度打分器
@@ -177,23 +181,25 @@ packages/sakuga_media/lib/data/metadata/
 
 ---
 
-## 4. 两阶段无阻塞集成与 Web 网关边界
+## 4. 手动批量刮削与 Web 网关边界
 
-### 4.1 两阶段加载
+### 4.1 缓存读取与手动批量刮削
 
-1. **阶段 1（同步/毫秒级，在 `DirectoryMediaClient` 内）**：完成目录列举与本地 NFO/封面识别后，同步查询本地 `MetadataStore` 缓存并按优先级合并，立即返回页面数据。
-2. **阶段 2（异步按需补全，在 UI Controller 层）**：仅当开关开启时，将当前页缺少本地 NFO 且未命中有效缓存的条目按剧集目录去重提交至 `MetadataScrapeQueue`（并发 ≤ 2，令牌桶限流，切页取消）；每条完成后写库并局部刷新对应条目。
+1. **目录浏览（毫秒级，在 `DirectoryMediaClient` 内）**：完成目录列举与本地 NFO/封面识别后，同步查询本地 `MetadataStore` 缓存并按优先级合并，立即返回页面数据，不在浏览期间发起外网刮削请求。
+2. **手动批量刮削**：用户点击媒体库右上角的刮削按钮并选择「仅补缺」或「全量刮削」后，客户端（原生端本地执行；Web 端调用网关后台任务）按剧集目录去重并限流刮削，弹窗实时展示已完成/总数/命中数并支持随时取消；完成后自动刷新当前列表。
 
 ### 4.2 Web 自托管网关安全边界
 
 - 网关沿用 [security_outbound.dart](../backend/lib/src/core/security/security_outbound.dart) 的防 SSRF 与 IP 固定校验，不将元数据域名混入媒体服务器白名单 `SAKUGA_ALLOWED_ORIGINS`。
-- 仅在对应 WebDAV / OpenList 服务器开启刮削或手动匹配时，经独立的 HTTPS 元数据出站策略放行 Bangumi / TMDB 官方域名或已校验的自定义反代域名；远程海报、背景图与 Logo 经 `ResourceService` 以同源 `/media/…` 代理给浏览器，保持浏览器同源策略。
+- 仅在对应目录型服务器开启刮削或手动匹配时，经独立的 HTTPS 元数据出站策略放行 Bangumi / TMDB 官方域名或已校验的自定义反代域名（可选经配置的 HTTP 代理或环境变量 `SAKUGA_METADATA_PROXY` 出站）；远程海报、背景图与 Logo 经 `ResourceService` 以同源 `/media/…` 代理给浏览器，保持浏览器同源策略。
 - 网关元数据接口：
-  - `GET / PUT /api/v1/metadata/settings`（读取缓存统计、令牌配置状态与反代地址，保存加密 Token / 自定义反代）
+  - `GET / PUT /api/v1/metadata/settings`（读取缓存统计、令牌配置状态、反代与 HTTP 代理地址，保存加密 Token / 反代 / 代理）
+  - `POST /api/v1/metadata/test`（使用当前输入或已保存配置测试 Bangumi / TMDB 连通性）
   - `DELETE /api/v1/metadata/cache`（清空全部元数据缓存）
+  - `POST / GET / DELETE /api/v1/servers/:id/metadata/scrape`（启动、轮询、取消单台服务器的手动批量刮削任务）
   - `POST /api/v1/servers/:id/metadata/search`（详情页手动搜索 Bangumi / TMDB 候选）
   - `PUT / DELETE /api/v1/servers/:id/metadata/binding`（锁定或清除指定路径绑定）
-  - `DELETE /api/v1/servers/:id/metadata/cache`（清空单台 WebDAV 服务器的路径绑定并回收孤立实体缓存）
+  - `DELETE /api/v1/servers/:id/metadata/cache`（清空单台服务器的路径绑定并回收孤立实体缓存）
 
 ---
 

@@ -17,6 +17,7 @@ class MetadataConfig {
     this.tmdbApiBaseUrl = '',
     this.tmdbImageBaseUrl = '',
     this.bangumiAccessToken = '',
+    this.proxyUrl = '',
     this.userAgent = defaultUserAgent,
   });
 
@@ -33,9 +34,11 @@ class MetadataConfig {
   final String tmdbApiBaseUrl;
   final String tmdbImageBaseUrl;
   final String bangumiAccessToken;
+  final String proxyUrl;
   final String userAgent;
 
   bool get hasTmdbToken => tmdbReadAccessToken.trim().isNotEmpty;
+  bool get hasProxy => proxyUrl.trim().isNotEmpty;
 
   String get effectiveTmdbApiBaseUrl {
     final trimmed = tmdbApiBaseUrl.trim();
@@ -61,6 +64,7 @@ class MetadataConfig {
     String? tmdbApiBaseUrl,
     String? tmdbImageBaseUrl,
     String? bangumiAccessToken,
+    String? proxyUrl,
     String? userAgent,
   }) => MetadataConfig(
     enabled: enabled ?? this.enabled,
@@ -70,6 +74,7 @@ class MetadataConfig {
     tmdbApiBaseUrl: tmdbApiBaseUrl ?? this.tmdbApiBaseUrl,
     tmdbImageBaseUrl: tmdbImageBaseUrl ?? this.tmdbImageBaseUrl,
     bangumiAccessToken: bangumiAccessToken ?? this.bangumiAccessToken,
+    proxyUrl: proxyUrl ?? this.proxyUrl,
     userAgent: userAgent ?? this.userAgent,
   );
 }

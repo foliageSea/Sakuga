@@ -2041,4 +2041,19 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get serverLocalNativeOnlyHint =>
       '本机挂载目录仅在当前电脑有效，不会跨设备同步；如需多端共享，请在 Docker 网关中添加。';
+
+  @override
+  String get metadataProxyUrl => 'HTTP 代理地址';
+
+  @override
+  String get metadataProxyUrlHint => '仅用于刮削与海报加载，例如 http://127.0.0.1:7890';
+
+  @override
+  String get metadataProxyUrlInvalid => '代理地址格式无效，请输入 http://主机:端口';
+
+  @override
+  String get metadataTestSuccess => '连接成功';
+
+  @override
+  String get metadataTestFailed => '连接失败';
 }

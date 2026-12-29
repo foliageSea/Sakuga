@@ -48,6 +48,9 @@ abstract class _GatewayEditorBase extends ConsumerState<_GatewayEditor> {
   ];
   late String? _userId = _users.firstOrNull?.id;
   bool _busy = false;
+  bool _testing = false;
+  bool _saving = false;
+  bool _fetchingFingerprint = false;
   bool _pickingDirectories = false;
   bool _relogin = false;
   bool _localRootsLoaded = false;
@@ -308,6 +311,8 @@ class _GatewayEditorState extends _GatewayEditorBase with _GatewayEditorForm {
     final directory = ref.read(gatewayServerDirectoryProvider);
     setState(() {
       _busy = true;
+      _testing = !save;
+      _saving = save;
       _clearTest();
     });
     try {
@@ -342,7 +347,13 @@ class _GatewayEditorState extends _GatewayEditorBase with _GatewayEditorForm {
         _reportFailure(_failure(error), save: save);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _testing = false;
+          _saving = false;
+        });
+      }
     }
   }
 
@@ -354,6 +365,7 @@ class _GatewayEditorState extends _GatewayEditorBase with _GatewayEditorForm {
     final directory = ref.read(gatewayServerDirectoryProvider);
     setState(() {
       _busy = true;
+      _fetchingFingerprint = true;
       _clearTest();
     });
     try {
@@ -419,7 +431,12 @@ class _GatewayEditorState extends _GatewayEditorBase with _GatewayEditorForm {
     } catch (error) {
       if (mounted) setState(() => _error = _failure(error));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _fetchingFingerprint = false;
+        });
+      }
     }
   }
 

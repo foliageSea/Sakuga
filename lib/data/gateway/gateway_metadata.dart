@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/metadata/metadata_batch_scraper.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
+import 'package:sakuga_media/data/metadata/metadata_probe.dart';
 
 import 'gateway_api.dart';
 import 'gateway_auth.dart';
@@ -13,6 +14,8 @@ class GatewayMetadataSettings {
     this.language = 'zh-CN',
     this.tmdbApiBaseUrl = '',
     this.tmdbImageBaseUrl = '',
+    this.proxyUrl = '',
+    this.envProxyConfigured = false,
     this.hasTmdbToken = false,
     this.hasBangumiToken = false,
     this.stats = MetadataCacheStats.empty,
@@ -23,6 +26,8 @@ class GatewayMetadataSettings {
   final String language;
   final String tmdbApiBaseUrl;
   final String tmdbImageBaseUrl;
+  final String proxyUrl;
+  final bool envProxyConfigured;
   final bool hasTmdbToken;
   final bool hasBangumiToken;
   final MetadataCacheStats stats;
@@ -50,6 +55,8 @@ class GatewayMetadataSettings {
       tmdbImageBaseUrl: json['tmdbImageBaseUrl'] is String
           ? json['tmdbImageBaseUrl'] as String
           : '',
+      proxyUrl: json['proxyUrl'] is String ? json['proxyUrl'] as String : '',
+      envProxyConfigured: json['envProxyConfigured'] == true,
       hasTmdbToken: json['hasTmdbToken'] == true,
       hasBangumiToken: json['hasBangumiToken'] == true,
       stats: stats,
@@ -76,6 +83,7 @@ class GatewayMetadataClient {
     String? tmdbApiBaseUrl,
     String? tmdbImageBaseUrl,
     String? bangumiAccessToken,
+    String? proxyUrl,
     bool clearTmdbToken = false,
     bool clearBangumiToken = false,
   }) async {
@@ -87,6 +95,7 @@ class GatewayMetadataClient {
       'tmdbApiBaseUrl': ?tmdbApiBaseUrl,
       'tmdbImageBaseUrl': ?tmdbImageBaseUrl,
       'bangumiAccessToken': ?bangumiAccessToken,
+      'proxyUrl': ?proxyUrl,
       if (clearTmdbToken) 'clearTmdbToken': true,
       if (clearBangumiToken) 'clearBangumiToken': true,
     };
@@ -97,6 +106,28 @@ class GatewayMetadataClient {
     );
     if (raw is! Map) return const GatewayMetadataSettings();
     return GatewayMetadataSettings.fromJson(raw.cast<String, dynamic>());
+  }
+
+  Future<MetadataConnectionTestResult> testConnection({
+    String? tmdbReadAccessToken,
+    String? tmdbApiBaseUrl,
+    String? bangumiAccessToken,
+    String? proxyUrl,
+  }) async {
+    final raw = await _api.request(
+      'POST',
+      const ['metadata', 'test'],
+      body: {
+        'tmdbReadAccessToken': ?tmdbReadAccessToken,
+        'tmdbApiBaseUrl': ?tmdbApiBaseUrl,
+        'bangumiAccessToken': ?bangumiAccessToken,
+        'proxyUrl': ?proxyUrl,
+      },
+    );
+    if (raw is! Map) {
+      return const MetadataConnectionTestResult(bangumiOk: false, latencyMs: 0);
+    }
+    return MetadataConnectionTestResult.fromJson(raw.cast<String, dynamic>());
   }
 
   Future<void> clearCache({bool preserveManual = false}) async {
@@ -268,6 +299,7 @@ class GatewayMetadataSettingsNotifier
     String? tmdbApiBaseUrl,
     String? tmdbImageBaseUrl,
     String? bangumiAccessToken,
+    String? proxyUrl,
     bool clearTmdbToken = false,
     bool clearBangumiToken = false,
   }) async {
@@ -281,6 +313,7 @@ class GatewayMetadataSettingsNotifier
           tmdbApiBaseUrl: tmdbApiBaseUrl,
           tmdbImageBaseUrl: tmdbImageBaseUrl,
           bangumiAccessToken: bangumiAccessToken,
+          proxyUrl: proxyUrl,
           clearTmdbToken: clearTmdbToken,
           clearBangumiToken: clearBangumiToken,
         );

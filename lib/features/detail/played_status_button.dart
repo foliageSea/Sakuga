@@ -304,26 +304,20 @@ class _PlayedStatusButtonState extends ConsumerState<PlayedStatusButton> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        FButton(
+        LoadingButton(
           key: ValueKey('played-status-${widget.item.id}'),
           variant: .outline,
-          mainAxisSize: MainAxisSize.min,
-          builder: responsiveButtonContent,
-          onPress: _busy || _confirming ? null : _toggle,
+          spinnerSize: 16,
+          loading: _busy,
+          onPress: _confirming ? null : _toggle,
           semanticsLabel: '${widget.item.name}: $label',
-          prefix: _busy
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: FCircularProgress(),
-                )
-              : Icon(
-                  (_played ?? widget.item.played)
-                      ? FLucideIcons.undo2
-                      : FLucideIcons.check,
-                ),
+          prefix: Icon(
+            (_played ?? widget.item.played)
+                ? FLucideIcons.undo2
+                : FLucideIcons.check,
+          ),
           child: Text(
-            _busy ? l.saving : label,
+            label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

@@ -221,7 +221,8 @@ String _loggedRestPath(List<String>? path) => switch (path) {
     'servers/:serverId/series/:seriesId/$action',
   ['playback', _] => 'playback/:sessionId',
   ['playback', _, 'events'] => 'playback/:sessionId/events',
-  ['metadata', final action && ('settings' || 'cache')] => 'metadata/$action',
+  ['metadata', final action && ('settings' || 'cache' || 'test')] =>
+    'metadata/$action',
   [
     'servers',
     _,

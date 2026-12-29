@@ -49,6 +49,7 @@ class AppSettings {
     this.tmdbApiBaseUrl = '',
     this.tmdbImageBaseUrl = '',
     this.bangumiAccessToken = '',
+    this.metadataProxyUrl = '',
     this.ffmpegPath = '',
     this.castLocalTranscodeEnabled = true,
   }) : assert(radiusScale >= 0 && radiusScale <= 2),
@@ -93,6 +94,7 @@ class AppSettings {
   final String tmdbApiBaseUrl;
   final String tmdbImageBaseUrl;
   final String bangumiAccessToken;
+  final String metadataProxyUrl;
   final String ffmpegPath;
   final bool castLocalTranscodeEnabled;
   Locale? get locale => language == 'system' ? null : Locale(language);
@@ -124,6 +126,7 @@ class AppSettings {
     String? tmdbApiBaseUrl,
     String? tmdbImageBaseUrl,
     String? bangumiAccessToken,
+    String? metadataProxyUrl,
     String? ffmpegPath,
     bool? castLocalTranscodeEnabled,
   }) => AppSettings(
@@ -158,6 +161,7 @@ class AppSettings {
     tmdbApiBaseUrl: tmdbApiBaseUrl ?? this.tmdbApiBaseUrl,
     tmdbImageBaseUrl: tmdbImageBaseUrl ?? this.tmdbImageBaseUrl,
     bangumiAccessToken: bangumiAccessToken ?? this.bangumiAccessToken,
+    metadataProxyUrl: metadataProxyUrl ?? this.metadataProxyUrl,
     ffmpegPath: ffmpegPath ?? this.ffmpegPath,
     castLocalTranscodeEnabled:
         castLocalTranscodeEnabled ?? this.castLocalTranscodeEnabled,
@@ -190,6 +194,7 @@ class AppSettings {
     'tmdbApiBaseUrl': tmdbApiBaseUrl,
     'tmdbImageBaseUrl': tmdbImageBaseUrl,
     'bangumiAccessToken': bangumiAccessToken,
+    'metadataProxyUrl': metadataProxyUrl,
     'ffmpegPath': ffmpegPath,
     'castLocalTranscodeEnabled': castLocalTranscodeEnabled,
   };
@@ -293,6 +298,9 @@ class AppSettings {
         : '',
     bangumiAccessToken: json['bangumiAccessToken'] is String
         ? json['bangumiAccessToken'] as String
+        : '',
+    metadataProxyUrl: json['metadataProxyUrl'] is String
+        ? json['metadataProxyUrl'] as String
         : '',
     ffmpegPath: json['ffmpegPath'] is String ? json['ffmpegPath'] as String : '',
     castLocalTranscodeEnabled: json['castLocalTranscodeEnabled'] != false,
