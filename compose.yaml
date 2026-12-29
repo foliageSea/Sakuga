@@ -26,6 +26,8 @@ services:
       # SAKUGA_DISCOVERY_ENABLED: "true"
       # SAKUGA_DISCOVERY_PORT: "7369"
       # SAKUGA_GATEWAY_NAME: "Home NAS"
+      # Optional: HTTP proxy for metadata scraping (TMDB / Bangumi API & artwork):
+      # SAKUGA_METADATA_PROXY: "http://127.0.0.1:7890"
       # Optional: allow read-only local media mount directories inside the
       # container (comma-separated, disabled by default):
       # SAKUGA_MEDIA_ROOTS: "/media"

@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/painting.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+import 'package:sakuga_media/data/metadata/metadata_proxy.dart';
 
 import '../../data/fnmovie/fnmovie_protocol.dart';
 import '../../data/openlist/openlist_protocol.dart';
@@ -66,6 +68,71 @@ class ArtworkFileService extends FileService {
 
   final http.Client _client;
 
+  static ParsedHttpProxy? _metadataProxy;
+  static String? _customTmdbImageHost;
+  static http.Client? _metadataProxyClient;
+  static String _metadataProxyKey = '';
+
+  static const _defaultMetadataImageHosts = {
+    'image.tmdb.org',
+    'lain.bgm.tv',
+    'bgm.tv',
+    'chii.in',
+  };
+
+  /// Configures the optional HTTP proxy used exclusively for external TMDB /
+  /// Bangumi artwork downloads. Local/LAN media servers always connect directly.
+  static void configureMetadataProxy(
+    String rawProxyUrl, {
+    String? tmdbImageBaseUrl,
+  }) {
+    ParsedHttpProxy? parsed;
+    try {
+      parsed = parseMetadataProxyUrl(rawProxyUrl);
+    } on FormatException {
+      parsed = null;
+    }
+    _metadataProxy = parsed;
+    final customHost = tmdbImageBaseUrl != null && tmdbImageBaseUrl.trim().isNotEmpty
+        ? Uri.tryParse(tmdbImageBaseUrl.trim())?.host.toLowerCase()
+        : null;
+    _customTmdbImageHost =
+        (customHost != null && customHost.isNotEmpty) ? customHost : null;
+
+    final nextKey = parsed?.normalizedUrl ?? '';
+    if (nextKey != _metadataProxyKey) {
+      _metadataProxyClient?.close();
+      _metadataProxyClient = null;
+      _metadataProxyKey = nextKey;
+    }
+  }
+
+  static bool _isMetadataArtworkHost(String host) {
+    final lower = host.toLowerCase();
+    if (_defaultMetadataImageHosts.contains(lower)) return true;
+    final custom = _customTmdbImageHost;
+    return custom != null && lower == custom;
+  }
+
+  static http.Client? _activeMetadataProxyClient() {
+    final proxy = _metadataProxy;
+    if (proxy == null) return null;
+    final existing = _metadataProxyClient;
+    if (existing != null) return existing;
+    final ioClient = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10)
+      ..findProxy = (_) => proxy.findProxyDirective;
+    if (proxy.hasCredentials) {
+      ioClient.addProxyCredentials(
+        proxy.host,
+        proxy.port,
+        '',
+        HttpClientBasicCredentials(proxy.username ?? '', proxy.password ?? ''),
+      );
+    }
+    return _metadataProxyClient = IOClient(ioClient);
+  }
+
   @override
   Future<FileServiceResponse> get(
     String url, {
@@ -105,8 +172,11 @@ class ArtworkFileService extends FileService {
     final origin = values.remove(fnMovieArtworkOriginHeader);
     var uri = Uri.parse(url);
     if (origin == null) {
+      final client = _isMetadataArtworkHost(uri.host)
+          ? (_activeMetadataProxyClient() ?? _client)
+          : _client;
       return HttpGetResponse(
-        await _client.send(http.Request('GET', uri)..headers.addAll(values)),
+        await client.send(http.Request('GET', uri)..headers.addAll(values)),
       );
     }
     final base = Uri.parse(origin);

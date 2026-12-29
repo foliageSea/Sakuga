@@ -3955,6 +3955,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Device-local mounts only work on this computer and are not synced across devices. Add them on your Docker gateway to share across devices.'**
   String get serverLocalNativeOnlyHint;
+
+  /// No description provided for @metadataProxyUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP proxy URL'**
+  String get metadataProxyUrl;
+
+  /// No description provided for @metadataProxyUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Used only for scraping & artwork, e.g. http://127.0.0.1:7890'**
+  String get metadataProxyUrlHint;
+
+  /// No description provided for @metadataProxyUrlInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid proxy URL; expected http://host:port'**
+  String get metadataProxyUrlInvalid;
+
+  /// No description provided for @metadataTestSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection succeeded'**
+  String get metadataTestSuccess;
+
+  /// No description provided for @metadataTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection failed'**
+  String get metadataTestFailed;
 }
 
 class _AppLocalizationsDelegate

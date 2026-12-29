@@ -78,6 +78,7 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | `GET /sync/status` | Bearer 同步令牌 | 返回当前设备信息、网关 `serverVersion` 与服务器／进度／手动绑定统计 |
 | `POST /sync/exchange` | Bearer 同步令牌 | 单次原子增量双向同步（正文上限 2 MiB）：按 `sinceVersion` 交换服务器配置（按规范化 `syncKey` 对齐，凭据默认不传输；网关本地挂载自动携带 `gatewayServerId`/`gatewayInstanceId` 下发给 Native 客户端）、本地进度型服务器（绿联／WebDAV／OpenList／本地挂载）播放进度与 `manual` 手动元数据绑定，冲突按 UTC `updatedAtMs`（Last-Write-Wins）裁决并传播删除墓碑 |
 | `GET /local-roots` | 会话 Cookie 或 Bearer 同步令牌 | 返回网关是否启用本地挂载（`SAKUGA_MEDIA_ROOTS`）及已规范化的只读白名单根目录列表 |
+| `PUT /metadata/settings` | 会话 Cookie | 更新刮削配置（支持 `tmdbReadAccessToken`、`tmdbApiBaseUrl`、`tmdbImageBaseUrl`、`bangumiAccessToken` 与 HTTP 代理 `proxyUrl`；亦可通过环境变量 `SAKUGA_METADATA_PROXY` 设置默认代理） |
 
 ### Bearer 同步令牌远程媒体访问
 

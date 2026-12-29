@@ -727,5 +727,10 @@
   "serverLocalGatewayDisabled": "Local mount is disabled on this gateway. Set SAKUGA_MEDIA_ROOTS (e.g. /media) in Docker and mount your media directory read-only.",
   "serverLocalGatewayRootsLabel": "Allowed mount roots",
   "serverLocalGatewayReadOnlyHint": "This library is hosted on your connected Sakuga Gateway. Manage its path and folders from the gateway Web UI.",
-  "serverLocalNativeOnlyHint": "Device-local mounts only work on this computer and are not synced across devices. Add them on your Docker gateway to share across devices."
+  "serverLocalNativeOnlyHint": "Device-local mounts only work on this computer and are not synced across devices. Add them on your Docker gateway to share across devices.",
+  "metadataProxyUrl": "HTTP proxy URL",
+  "metadataProxyUrlHint": "Used only for scraping & artwork, e.g. http://127.0.0.1:7890",
+  "metadataProxyUrlInvalid": "Invalid proxy URL; expected http://host:port",
+  "metadataTestSuccess": "Connection succeeded",
+  "metadataTestFailed": "Connection failed"
 }

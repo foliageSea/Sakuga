@@ -2,7 +2,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sakuga_media/data/metadata/metadata_http.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
+import 'package:sakuga_media/data/metadata/metadata_probe.dart';
+import 'package:sakuga_media/data/metadata/metadata_proxy.dart';
 
 import '../../core/settings/settings.dart';
 import '../../data/gateway/gateway_metadata.dart';
@@ -86,6 +89,7 @@ class MetadataSettingsSection extends ConsumerWidget {
                                     webSettings?.tmdbApiBaseUrl ?? '',
                                 tmdbImageBaseUrl:
                                     webSettings?.tmdbImageBaseUrl ?? '',
+                                metadataProxyUrl: webSettings?.proxyUrl ?? '',
                               )
                             : settings,
                       ),
@@ -153,6 +157,7 @@ class MetadataSettingsSection extends ConsumerWidget {
         String tmdbApiBaseUrl,
         String tmdbImageBaseUrl,
         String bangumiToken,
+        String proxyUrl,
       })
     >(
       context: context,
@@ -177,6 +182,7 @@ class MetadataSettingsSection extends ConsumerWidget {
             bangumiAccessToken: result.bangumiToken.isEmpty
                 ? null
                 : result.bangumiToken,
+            proxyUrl: result.proxyUrl,
           );
       return;
     }
@@ -186,25 +192,31 @@ class MetadataSettingsSection extends ConsumerWidget {
         tmdbApiBaseUrl: result.tmdbApiBaseUrl,
         tmdbImageBaseUrl: result.tmdbImageBaseUrl,
         bangumiAccessToken: result.bangumiToken,
+        metadataProxyUrl: result.proxyUrl,
       ),
     );
   }
 }
 
-class _MetadataTokensDialog extends StatefulWidget {
+class _MetadataTokensDialog extends ConsumerStatefulWidget {
   const _MetadataTokensDialog({required this.initial});
 
   final AppSettings initial;
 
   @override
-  State<_MetadataTokensDialog> createState() => _MetadataTokensDialogState();
+  ConsumerState<_MetadataTokensDialog> createState() =>
+      _MetadataTokensDialogState();
 }
 
-class _MetadataTokensDialogState extends State<_MetadataTokensDialog> {
+class _MetadataTokensDialogState extends ConsumerState<_MetadataTokensDialog> {
   late final TextEditingController _tmdbToken;
   late final TextEditingController _tmdbApiBase;
   late final TextEditingController _tmdbImageBase;
   late final TextEditingController _bangumiToken;
+  late final TextEditingController _proxyUrl;
+  String? _proxyError;
+  bool _testing = false;
+  MetadataConnectionTestResult? _testResult;
 
   @override
   void initState() {
@@ -219,6 +231,17 @@ class _MetadataTokensDialogState extends State<_MetadataTokensDialog> {
     _bangumiToken = TextEditingController(
       text: widget.initial.bangumiAccessToken,
     );
+    _proxyUrl = TextEditingController(text: widget.initial.metadataProxyUrl);
+    for (final c in [_tmdbToken, _tmdbApiBase, _bangumiToken, _proxyUrl]) {
+      c.addListener(() {
+        if (_proxyError != null || _testResult != null) {
+          setState(() {
+            _proxyError = null;
+            _testResult = null;
+          });
+        }
+      });
+    }
   }
 
   @override
@@ -227,7 +250,97 @@ class _MetadataTokensDialogState extends State<_MetadataTokensDialog> {
     _tmdbApiBase.dispose();
     _tmdbImageBase.dispose();
     _bangumiToken.dispose();
+    _proxyUrl.dispose();
     super.dispose();
+  }
+
+  String? _parseProxyOrReport() {
+    final rawProxy = _proxyUrl.text.trim();
+    if (rawProxy.isEmpty) return '';
+    try {
+      return parseMetadataProxyUrl(rawProxy)!.normalizedUrl;
+    } on FormatException {
+      setState(() {
+        _proxyError = context.l10n.metadataProxyUrlInvalid;
+        _testResult = null;
+      });
+      return null;
+    }
+  }
+
+  Future<void> _testConnection() async {
+    if (_testing) return;
+    final normalizedProxy = _parseProxyOrReport();
+    if (normalizedProxy == null) return;
+    setState(() {
+      _testing = true;
+      _proxyError = null;
+      _testResult = null;
+    });
+    try {
+      final MetadataConnectionTestResult result;
+      if (kIsWeb) {
+        result = await ref
+            .read(gatewayMetadataClientProvider)
+            .testConnection(
+              tmdbReadAccessToken: _tmdbToken.text.trim().isEmpty
+                  ? null
+                  : _tmdbToken.text.trim(),
+              tmdbApiBaseUrl: _tmdbApiBase.text.trim(),
+              bangumiAccessToken: _bangumiToken.text.trim().isEmpty
+                  ? null
+                  : _bangumiToken.text.trim(),
+              proxyUrl: normalizedProxy,
+            );
+      } else {
+        final dio = createMetadataDio(proxyUrl: normalizedProxy);
+        try {
+          result = await probeMetadataConnection(
+            bangumiDio: dio,
+            bangumiAccessToken: _bangumiToken.text.trim(),
+            tmdbReadAccessToken: _tmdbToken.text.trim(),
+            tmdbApiBaseUrl: _tmdbApiBase.text.trim(),
+          );
+        } finally {
+          dio.close(force: true);
+        }
+      }
+      if (!mounted) return;
+      setState(() => _testResult = result);
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _testResult = const MetadataConnectionTestResult(
+          bangumiOk: false,
+          latencyMs: 0,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  void _save() {
+    final normalizedProxy = _parseProxyOrReport();
+    if (normalizedProxy == null) return;
+    Navigator.of(context).pop((
+      tmdbToken: _tmdbToken.text.trim(),
+      tmdbApiBaseUrl: _tmdbApiBase.text.trim(),
+      tmdbImageBaseUrl: _tmdbImageBase.text.trim(),
+      bangumiToken: _bangumiToken.text.trim(),
+      proxyUrl: normalizedProxy,
+    ));
+  }
+
+  String _formatTestResult(BuildContext context, MetadataConnectionTestResult r) {
+    final l = context.l10n;
+    final prefix = r.ok ? l.metadataTestSuccess : l.metadataTestFailed;
+    final parts = <String>[
+      'Bangumi ${r.bangumiOk ? '✓' : '✗'}',
+      if (r.tmdbOk != null) 'TMDB ${r.tmdbOk! ? '✓' : '✗'}',
+      if (r.latencyMs > 0) '${r.latencyMs} ms',
+    ];
+    return '$prefix · ${parts.join(' · ')}';
   }
 
   @override
@@ -276,28 +389,59 @@ class _MetadataTokensDialogState extends State<_MetadataTokensDialog> {
             control: .managed(controller: _bangumiToken),
             label: Text(l.metadataBangumiToken),
           ),
+          const SizedBox(height: 12),
+          FTextField(
+            key: const ValueKey('metadata-proxy-url-field'),
+            control: .managed(controller: _proxyUrl),
+            label: Text(l.metadataProxyUrl),
+            hint: 'http://127.0.0.1:7890',
+            description: Text(l.metadataProxyUrlHint),
+          ),
+          if (_proxyError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _proxyError!,
+              style: context.theme.typography.body.xs.copyWith(
+                color: context.theme.colors.destructive,
+              ),
+            ),
+          ],
+          if (_testResult case final res?) ...[
+            const SizedBox(height: 8),
+            Text(
+              _formatTestResult(context, res),
+              key: const ValueKey('metadata-test-result'),
+              style: context.theme.typography.body.xs.copyWith(
+                color: res.ok
+                    ? const Color(0xFF22C55E)
+                    : context.theme.colors.destructive,
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             spacing: 8,
             children: [
+              LoadingButton(
+                key: const ValueKey('metadata-test-connection-button'),
+                loading: _testing,
+                variant: .outline,
+                onPress: _testConnection,
+                child: Text(l.testConnection),
+              ),
+              const Spacer(),
               FButton(
                 builder: responsiveButtonContent,
                 variant: .outline,
                 mainAxisSize: MainAxisSize.min,
-                onPress: () => Navigator.of(context).pop(),
+                onPress: _testing ? null : () => Navigator.of(context).pop(),
                 child: Text(l.cancel),
               ),
               FButton(
                 key: const ValueKey('metadata-tokens-save-button'),
                 builder: responsiveButtonContent,
                 mainAxisSize: MainAxisSize.min,
-                onPress: () => Navigator.of(context).pop((
-                  tmdbToken: _tmdbToken.text.trim(),
-                  tmdbApiBaseUrl: _tmdbApiBase.text.trim(),
-                  tmdbImageBaseUrl: _tmdbImageBase.text.trim(),
-                  bangumiToken: _bangumiToken.text.trim(),
-                )),
+                onPress: _testing ? null : _save,
                 child: Text(l.save),
               ),
             ],

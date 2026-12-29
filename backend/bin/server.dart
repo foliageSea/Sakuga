@@ -7,6 +7,7 @@ import 'package:sakuga_backend/src/app/gateway.dart';
 import 'package:sakuga_backend/src/app/web_host.dart';
 import 'package:sakuga_backend/src/core/logging.dart';
 import 'package:sakuga_backend/src/core/security/security.dart';
+import 'package:sakuga_media/data/metadata/metadata_proxy.dart';
 import 'package:sakuga_media/data/sync/gateway_discovery_models.dart';
 
 final _log = Logger('sakuga.backend.Server');
@@ -65,6 +66,13 @@ Future<void> main(List<String> args) async {
     if (localMediaRoots.isNotEmpty) {
       _log.info('local_media_roots_enabled count=${localMediaRoots.length}');
     }
+    final metadataProxyRaw = (env['SAKUGA_METADATA_PROXY'] ?? '').trim();
+    final metadataProxyUrl = metadataProxyRaw.isEmpty
+        ? ''
+        : parseMetadataProxyUrl(metadataProxyRaw)!.normalizedUrl;
+    if (metadataProxyUrl.isNotEmpty) {
+      _log.info('metadata_proxy_configured');
+    }
     final allowLoopbackUpstream = _boolEnv(
       env,
       'SAKUGA_ALLOW_LOOPBACK_UPSTREAM',
@@ -120,6 +128,7 @@ Future<void> main(List<String> args) async {
       policy: policy,
       localMediaRoots: localMediaRoots,
       metadataDatabasePath: '$dataDir/metadata.sqlite3',
+      metadataProxyUrl: metadataProxyUrl,
       displayName: gatewayName,
     );
     stage = _StartupStage.bind;

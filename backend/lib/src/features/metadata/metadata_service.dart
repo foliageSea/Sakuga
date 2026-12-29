@@ -12,7 +12,9 @@ import 'package:sakuga_media/data/metadata/bangumi_provider.dart';
 import 'package:sakuga_media/data/metadata/metadata_batch_scraper.dart';
 import 'package:sakuga_media/data/metadata/metadata_enricher.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
+import 'package:sakuga_media/data/metadata/metadata_probe.dart';
 import 'package:sakuga_media/data/metadata/metadata_provider.dart';
+import 'package:sakuga_media/data/metadata/metadata_proxy.dart';
 import 'package:sakuga_media/data/metadata/metadata_store.dart';
 import 'package:sakuga_media/data/metadata/sqlite_metadata_store.dart';
 import 'package:sakuga_media/data/metadata/tmdb_provider.dart';
@@ -46,6 +48,7 @@ class MetadataService {
     required EncryptedStore encryptedStore,
     required Database db,
     required MetadataConfig config,
+    String defaultProxyUrl = '',
     MetadataProvider? bangumiOverride,
     MetadataProvider? tmdbOverride,
     Iterable<Uri> extraAllowedImageOrigins = const [],
@@ -54,6 +57,7 @@ class MetadataService {
        _db = db,
        _store = SqliteMetadataStore(db),
        _config = config,
+       _defaultProxyUrl = defaultProxyUrl,
        _bangumiOverride = bangumiOverride,
        _tmdbOverride = tmdbOverride,
        _extraAllowedImageOrigins = Set.unmodifiable(extraAllowedImageOrigins),
@@ -76,6 +80,7 @@ class MetadataService {
   static Future<MetadataService> open({
     required EncryptedStore encryptedStore,
     String? databasePath,
+    String defaultProxyUrl = '',
     MetadataProvider? bangumiOverride,
     MetadataProvider? tmdbOverride,
     Iterable<Uri> extraAllowedImageOrigins = const [],
@@ -107,6 +112,7 @@ class MetadataService {
       encryptedStore: encryptedStore,
       db: db,
       config: config,
+      defaultProxyUrl: defaultProxyUrl,
       bangumiOverride: bangumiOverride,
       tmdbOverride: tmdbOverride,
       extraAllowedImageOrigins: extraAllowedImageOrigins,
@@ -117,6 +123,7 @@ class MetadataService {
   final EncryptedStore _encryptedStore;
   final Database _db;
   final SqliteMetadataStore _store;
+  final String _defaultProxyUrl;
   final MetadataProvider? _bangumiOverride;
   final MetadataProvider? _tmdbOverride;
   final Set<Uri> _extraAllowedImageOrigins;
@@ -167,6 +174,8 @@ class MetadataService {
       'language': _config.language,
       'tmdbApiBaseUrl': _config.tmdbApiBaseUrl,
       'tmdbImageBaseUrl': _config.tmdbImageBaseUrl,
+      'proxyUrl': _config.proxyUrl,
+      'envProxyConfigured': _defaultProxyUrl.isNotEmpty,
       'hasTmdbToken': _config.hasTmdbToken,
       'hasBangumiToken': _config.bangumiAccessToken.trim().isNotEmpty,
       'stats': {
@@ -187,6 +196,7 @@ class MetadataService {
     final clearBangumiToken = flag(input, 'clearBangumiToken') ?? false;
     final tmdbApiRaw = str(input, 'tmdbApiBaseUrl', max: 512);
     final tmdbImageRaw = str(input, 'tmdbImageBaseUrl', max: 512);
+    final proxyRaw = str(input, 'proxyUrl', max: 512);
 
     MetadataSourceMode? sourceMode;
     if (sourceModeRaw != null) {
@@ -210,6 +220,9 @@ class MetadataService {
     final nextImageBase = tmdbImageRaw == null
         ? _config.tmdbImageBaseUrl
         : _validateOptionalHttpsBaseUrl(tmdbImageRaw);
+    final nextProxyUrl = proxyRaw == null
+        ? _config.proxyUrl
+        : _validateOptionalProxyUrl(proxyRaw);
 
     final nextTmdbToken = clearTmdbToken
         ? ''
@@ -230,6 +243,7 @@ class MetadataService {
       tmdbApiBaseUrl: nextApiBase,
       tmdbImageBaseUrl: nextImageBase,
       bangumiAccessToken: nextBangumiToken,
+      proxyUrl: nextProxyUrl,
     );
 
     await _encryptedStore.save(
@@ -240,6 +254,80 @@ class MetadataService {
     _config = nextConfig;
     _rebuildRuntime();
     return publicSettings();
+  }
+
+  /// Probes Bangumi (and TMDB when configured) using draft or persisted
+  /// metadata settings and proxy configuration without persisting changes.
+  Future<JsonObject> testConnection(JsonObject input) async {
+    final tmdbTokenRaw = str(input, 'tmdbReadAccessToken', max: 2048);
+    final bangumiTokenRaw = str(input, 'bangumiAccessToken', max: 2048);
+    final tmdbApiRaw = str(input, 'tmdbApiBaseUrl', max: 512);
+    final proxyRaw = str(input, 'proxyUrl', max: 512);
+
+    final effectiveApiBase = tmdbApiRaw == null
+        ? _config.tmdbApiBaseUrl
+        : _validateOptionalHttpsBaseUrl(tmdbApiRaw);
+    final effectiveProxyInput = proxyRaw == null
+        ? _config.proxyUrl
+        : _validateOptionalProxyUrl(proxyRaw);
+    final effectiveProxy = effectiveProxyInput.isNotEmpty
+        ? effectiveProxyInput
+        : _defaultProxyUrl;
+    final proxyUri = effectiveProxy.isEmpty
+        ? null
+        : parseMetadataProxyUrl(effectiveProxy)?.uri;
+
+    final tmdbToken =
+        (tmdbTokenRaw != null && tmdbTokenRaw.trim().isNotEmpty)
+        ? tmdbTokenRaw.trim()
+        : _config.tmdbReadAccessToken;
+    final bangumiToken =
+        (bangumiTokenRaw != null && bangumiTokenRaw.trim().isNotEmpty)
+        ? bangumiTokenRaw.trim()
+        : _config.bangumiAccessToken;
+
+    final tmdbUrl = effectiveApiBase.isEmpty
+        ? MetadataConfig.defaultTmdbApiBaseUrl
+        : effectiveApiBase;
+    final bangumiOrigin = Uri.parse(MetadataConfig.defaultBangumiApiBaseUrl);
+    final tmdbOrigin = Uri.parse(tmdbUrl);
+
+    final testPolicy = OutboundPolicy(
+      allowedOrigins: [
+        ..._defaultApiOrigins,
+        Uri(scheme: tmdbOrigin.scheme, host: tmdbOrigin.host, port: tmdbOrigin.port),
+      ],
+      allowWebAuthorization: false,
+      httpProxy: proxyUri,
+    );
+
+    Dio makeDio(Uri origin) => Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        sendTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 12),
+        followRedirects: false,
+      ),
+    )..httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () => testPolicy.createClient(origin: origin),
+      );
+
+    final bgmDio = makeDio(bangumiOrigin);
+    final tmdbDio = makeDio(tmdbOrigin);
+    try {
+      final result = await probeMetadataConnection(
+        bangumiDio: bgmDio,
+        tmdbDio: tmdbDio,
+        bangumiAccessToken: bangumiToken,
+        tmdbReadAccessToken: tmdbToken,
+        tmdbApiBaseUrl: tmdbUrl,
+        userAgent: _config.userAgent,
+      );
+      return result.toJson();
+    } finally {
+      bgmDio.close(force: true);
+      tmdbDio.close(force: true);
+    }
   }
 
   void clearCache({bool preserveManual = false}) {
@@ -433,14 +521,26 @@ class MetadataService {
       imageOrigins.add(Uri(scheme: uri.scheme, host: uri.host, port: uri.port));
     }
 
+    final effectiveProxyRaw = _config.proxyUrl.trim().isNotEmpty
+        ? _config.proxyUrl
+        : _defaultProxyUrl;
+    Uri? proxyUri;
+    try {
+      proxyUri = parseMetadataProxyUrl(effectiveProxyRaw)?.uri;
+    } on FormatException {
+      proxyUri = null;
+    }
+
     _apiPolicy = OutboundPolicy(
       allowedOrigins: apiOrigins,
       allowWebAuthorization: false,
+      httpProxy: proxyUri,
     );
     _imagePolicy = OutboundPolicy(
       allowedOrigins: imageOrigins,
       allowWebAuthorization: false,
       allowLoopbackForTesting: _allowLoopbackForTesting,
+      httpProxy: proxyUri,
     );
 
     final bangumiOrigin = Uri.parse(MetadataConfig.defaultBangumiApiBaseUrl);
@@ -530,6 +630,16 @@ class MetadataService {
     return false;
   }
 
+  static String _validateOptionalProxyUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    try {
+      return parseMetadataProxyUrl(trimmed)!.normalizedUrl;
+    } on FormatException {
+      throw ApiError.invalid;
+    }
+  }
+
   static String _encodeConfig(MetadataConfig config) => jsonEncode({
     'enabled': config.enabled,
     'sourceMode': config.sourceMode.name,
@@ -538,6 +648,7 @@ class MetadataService {
     'tmdbApiBaseUrl': config.tmdbApiBaseUrl,
     'tmdbImageBaseUrl': config.tmdbImageBaseUrl,
     'bangumiAccessToken': config.bangumiAccessToken,
+    'proxyUrl': config.proxyUrl,
   });
 
   static MetadataConfig _decodeConfig(String raw) {
@@ -559,6 +670,7 @@ class MetadataService {
         tmdbApiBaseUrl: decoded['tmdbApiBaseUrl'] as String? ?? '',
         tmdbImageBaseUrl: decoded['tmdbImageBaseUrl'] as String? ?? '',
         bangumiAccessToken: decoded['bangumiAccessToken'] as String? ?? '',
+        proxyUrl: decoded['proxyUrl'] as String? ?? '',
       );
     } catch (_) {
       return const MetadataConfig();

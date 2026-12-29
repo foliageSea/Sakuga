@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/metadata/bangumi_provider.dart';
 import 'package:sakuga_media/data/metadata/metadata_enricher.dart';
+import 'package:sakuga_media/data/metadata/metadata_http.dart';
 import 'package:sakuga_media/data/metadata/metadata_models.dart';
 import 'package:sakuga_media/data/metadata/metadata_store.dart';
 import 'package:sakuga_media/data/metadata/tmdb_provider.dart';
 
 import '../../core/database/sakuga_database.dart';
+import '../../core/images/artwork_cache.dart';
 import '../../core/settings/settings.dart';
 import 'metadata_scrape_queue.dart';
 import 'metadata_store_stub.dart'
@@ -22,6 +24,12 @@ final metadataConfigProvider = Provider<MetadataConfig>((ref) {
     _ => MetadataSourceMode.auto,
   };
   final lang = settings.language == 'en' ? 'en-US' : 'zh-CN';
+  if (!kIsWeb) {
+    ArtworkFileService.configureMetadataProxy(
+      settings.metadataProxyUrl,
+      tmdbImageBaseUrl: settings.tmdbImageBaseUrl,
+    );
+  }
   return MetadataConfig(
     enabled: settings.metadataScrapingEnabled,
     sourceMode: mode,
@@ -30,6 +38,7 @@ final metadataConfigProvider = Provider<MetadataConfig>((ref) {
     tmdbApiBaseUrl: settings.tmdbApiBaseUrl,
     tmdbImageBaseUrl: settings.tmdbImageBaseUrl,
     bangumiAccessToken: settings.bangumiAccessToken,
+    proxyUrl: settings.metadataProxyUrl,
   );
 });
 
@@ -52,15 +61,23 @@ final metadataEnricherProvider = Provider<MetadataEnricher?>((ref) {
   final store = ref.watch(metadataStoreProvider);
   if (store == null) return null;
   final config = ref.watch(metadataConfigProvider);
+  ArtworkFileService.configureMetadataProxy(
+    config.proxyUrl,
+    tmdbImageBaseUrl: config.tmdbImageBaseUrl,
+  );
+  final dio = createMetadataDio(proxyUrl: config.proxyUrl);
+  ref.onDispose(() => dio.close(force: true));
   return MetadataEnricher(
     store: store,
     config: config,
     bangumi: BangumiProvider(
+      dio: dio,
       accessToken: config.bangumiAccessToken,
       userAgent: config.userAgent,
     ),
     tmdb: config.hasTmdbToken
         ? TmdbProvider(
+            dio: dio,
             readAccessToken: config.tmdbReadAccessToken,
             apiBaseUrl: config.effectiveTmdbApiBaseUrl,
             imageBaseUrl: config.effectiveTmdbImageBaseUrl,

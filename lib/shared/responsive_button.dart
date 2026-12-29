@@ -10,3 +10,44 @@ Widget responsiveButtonContent(
   FCircularProgressStyle progressStyle,
   Widget? child,
 ) => Flexible(child: child!);
+
+/// Shared button with a built-in loading state that displays a compact spinner
+/// prefix alongside the label and disables interaction while [loading] is true.
+class LoadingButton extends StatelessWidget {
+  const LoadingButton({
+    required this.loading,
+    required this.onPress,
+    required this.child,
+    this.prefix,
+    this.variant = FButtonVariant.primary,
+    this.size = FButtonSizeVariant.md,
+    this.mainAxisSize = MainAxisSize.min,
+    this.spinnerSize = 14,
+    super.key,
+  });
+
+  final bool loading;
+  final VoidCallback? onPress;
+  final Widget child;
+  final Widget? prefix;
+  final FButtonVariant variant;
+  final FButtonSizeVariant size;
+  final MainAxisSize mainAxisSize;
+  final double spinnerSize;
+
+  @override
+  Widget build(BuildContext context) => FButton(
+    builder: responsiveButtonContent,
+    variant: variant,
+    size: size,
+    mainAxisSize: mainAxisSize,
+    prefix: loading
+        ? SizedBox.square(
+            dimension: spinnerSize,
+            child: const FCircularProgress(),
+          )
+        : prefix,
+    onPress: loading ? null : onPress,
+    child: child,
+  );
+}
