@@ -13,14 +13,19 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="许可证：Apache 2.0"></a>
 </p>
 
-Sakuga 是 Jellyfin、Emby、飞牛影视、绿联影视、OpenList / AList、WebDAV 与本地目录的非官方客户端，提供跨平台原生应用与单容器自托管 Web 版。
+Sakuga 是面向 Jellyfin、Emby、飞牛影视、绿联影视、OpenList / AList、WebDAV 与本地目录的开源影音客户端，提供跨平台原生应用与单容器自托管 Web 版。
 
-- **多媒体源接入**：支持 Jellyfin、Emby、飞牛影视、绿联影视、OpenList / AList、WebDAV 与**本地目录挂载**（桌面端直连本地文件夹，网关支持 `SAKUGA_MEDIA_ROOTS` 只读挂载并同步给原生端远程播放与离线下载），统一浏览、**全库拼音搜索（全拼 / 首字母）**、选集与续播；目录型媒体源支持**自定义目录分类**、目录树浏览、本地 NFO / 封面 / 字幕识别，以及按服务器独立开启的 **Bangumi / TMDB 手动批量刮削**（含实时进度弹窗、HTTP 代理与测试连接、Clearlogo、TMDB / Bangumi 相关链接与详情页手动修正）。
-- **实时画质增强**：原生端内置 **Anime4K**、**ArtCNN** 与 **FSRCNNX**（各含效率／质量档）；Web 端在安全上下文（HTTPS / 本机）支持 **Anime4K WebGPU** 实时渲染。
-- **播放与外观**：原生端基于 `media_kit` / `libmpv`，支持原生 ASS / SSA 字幕渲染；提供 5 种播放器样式、倍速与长按加速、Trickplay 缩略图预览与章节栏、实时播放诊断浮层（Stats for Nerds）、自定义快捷键与带字幕截图；Windows 端支持原生单例运行。
-- **全平台局域网 DLNA 投屏**：原生端与自托管 Web 端均支持 SSDP 设备发现、沉浸式遥控页（键盘快捷键、音轨/字幕/选集切换与切回本机续播）、悬浮迷你投屏条，以及内置精简 FFmpeg 与局域网中继代理（支持内封音轨/字幕探测、本地/网关转码与字幕烧录）；Android 端支持前台服务保活与通知栏播控，Web 端支持多标签页共享遥控与刷新自动接管。
-- **离线下载（原生端）**：支持电影、单集与整季离线缓存（默认原画直链，Jellyfin / Emby 可选转码流，亦支持从自托管网关离线下载已挂载的本地目录片源），自动缓存封面、分集缩略图、背景图与外挂字幕，提供沉浸式离线详情页，联网后自动回写观看进度。
-- **单容器自托管与跨端同步**：Web 版由单个 Docker 镜像提供 Flutter Web 与同源 Dart 网关，无需额外 Nginx 或媒体服务器 CORS 配置；原生客户端既支持 `sakuga-servers.json` 导入/导出，也可通过**局域网 UDP 自动发现**连接自托管网关作为私有同步中心，实现服务器配置、本地播放进度与手动元数据匹配的跨设备双向同步。
+## 核心特性
+
+| 模块 | 说明 |
+| --- | --- |
+| **多媒体源** | 统一接入 Jellyfin、Emby、飞牛、绿联、OpenList / AList、WebDAV 与本地目录挂载（桌面端本机 / 网关只读挂载），支持全库拼音搜索。 |
+| **目录与刮削** | 目录型媒体源支持自定义分类、本地 NFO / 封面 / 字幕识别，以及可选的 Bangumi / TMDB 手动批量刮削、HTTP 代理与详情页手动修正。 |
+| **实时超分** | 原生端内置 **Anime4K**、**ArtCNN** 与 **FSRCNNX**（效率 / 质量双档）；Web 端支持 **Anime4K WebGPU** 实时渲染。 |
+| **影院播放** | 原生端基于 `media_kit` / `libmpv`，支持原生 ASS / SSA 字幕、5 种播放器样式、Trickplay 缩略图、章节栏、Stats for Nerds 与带字幕截图。 |
+| **DLNA 投屏** | 原生端与自托管 Web 端均支持 SSDP 发现、内置精简 FFmpeg 转码与字幕烧录、沉浸遥控页、悬浮迷你条与跨刷新接管。 |
+| **离线下载** | 原生端支持电影、单集与整季离线缓存（含网关挂载的本地目录），保留封面与字幕，联网后自动回写观看进度。 |
+| **自托管与同步** | 单容器 Docker 部署 Web 版；原生端支持局域网 UDP 自动发现网关，双向同步服务器配置、本地播放进度与手动元数据匹配。 |
 
 ## 下载与安装
 
@@ -168,7 +173,7 @@ docker run -d --name sakuga --restart unless-stopped \
 
 如需在多个域名分别登录，使用支持动态站点地址的镜像（`v0.1.8` 不支持），并参见 [动态站点地址](docs/web.md#动态站点地址)。
 
-默认只将端口发布到部署主机的回环地址。若需从其他设备访问，请在部署主机配置 HTTPS 反向代理，并将 `SAKUGA_PUBLIC_ORIGIN` 设为浏览器实际访问的地址（Compose 在 `.env` 中设置，Docker CLI 修改 `-e` 参数）；不要直接对外开放 HTTP 端口。
+Compose 默认启用 `network_mode: host` 以支持局域网网关发现与 Web DLNA 投屏；若仅限本机访问，可移除 `network_mode` 并改用 `127.0.0.1` 端口映射。如需公网访问，请在部署主机配置 HTTPS 反向代理并设置 `SAKUGA_PUBLIC_ORIGIN`（或使用动态模式 `*`），不要直接将 HTTP 端口暴露到公网。
 
 更新时，修改 `.env` 中的镜像标签后重新拉取。Compose 再执行 `docker compose up -d --wait`；Docker CLI 先用 `docker stop sakuga` 和 `docker rm sakuga` 移除旧容器，再用新镜像执行上述 `docker run`。保留原数据卷和 `secrets/`，不要重新初始化或执行 `docker compose down -v`。配置和备份详见 [Web 自托管指南](docs/web.md)。
 
@@ -176,9 +181,13 @@ docker run -d --name sakuga --restart unless-stopped \
 
 1. 打开 Sakuga 的「设置 → 服务器」，添加服务器并选择类型。
 2. 填写地址和认证信息，先「测试连接」，再「保存」。绿联影视需先在 NAS 上启用媒体库服务并创建专用账号；如使用自签名证书，请按[服务器指南](docs/servers.md)核对指纹。
-3. 保存后回到首页或媒体库，即可浏览并播放内容。搜索入口在媒体库内；原生客户端支持在详情页或分集卡片发起离线下载，并在「下载」页管理与离线播放。
+3. 保存后回到首页或媒体库即可浏览并播放；原生客户端支持在详情页或分集卡片发起离线下载。
 
-Jellyfin 和 Emby 支持服务端转码、画质切换、外部字幕和 Trickplay 预览；飞牛影视、绿联影视、OpenList / AList、WebDAV 与本地目录挂载以原画直播放为主（OpenList、WebDAV 与本地目录支持目录树浏览、同目录 NFO / 封面 / 字幕自动识别，以及默认关闭、按服务器独立开启的 Bangumi / TMDB 手动批量刮削与详情页手动修正；OpenList 额外支持账号/游客/静态令牌、服务端原生搜索与网盘自定义直链头）。续播进度在 Jellyfin、Emby 和飞牛影视同步到服务器（离线观看后联网自动回写），绿联影视、OpenList、WebDAV 与本地目录的进度由 Sakuga 保存（原生版在本机 SQLite，Web 版在网关，支持跨端同步）。查看[完整功能对比、各服务器配置与迁移说明](docs/servers.md)。
+- **转码与直放**：Jellyfin、Emby 支持服务端转码、画质切换、外挂字幕与 Trickplay 预览；其余媒体源以原画直放为主。
+- **目录型媒体源**：OpenList / AList、WebDAV 与本地目录挂载支持自定义目录分类、本地 NFO / 封面 / 字幕识别，以及按服务器独立开启的 Bangumi / TMDB 手动批量刮削与详情页修正。
+- **续播进度**：Jellyfin、Emby、飞牛影视自动同步到服务器；绿联、OpenList、WebDAV 与本地目录的进度保存在 Sakuga（原生端本机 SQLite / Web 端网关，支持跨端双向同步）。
+
+查看[完整功能对比、各服务器配置与迁移说明](docs/servers.md)。
 
 ## 文档
 
