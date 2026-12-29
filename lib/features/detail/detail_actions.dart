@@ -52,14 +52,14 @@ class _PlayButtonState extends ConsumerState<_PlayButton> {
     }
   }
 
-  Widget _button(String label, VoidCallback? onPress) => FButton(
+  Widget _button(String label, VoidCallback? onPress) => LoadingButton(
     key: const ValueKey('detail-play'),
-    builder: responsiveButtonContent,
     size: .lg,
+    mainAxisSize: MainAxisSize.max,
+    spinnerSize: 18,
+    loading: _busy,
     onPress: onPress,
-    prefix: _busy
-        ? const SizedBox(width: 18, height: 18, child: FCircularProgress())
-        : const Icon(FLucideIcons.play),
+    prefix: const Icon(FLucideIcons.play),
     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
   );
 

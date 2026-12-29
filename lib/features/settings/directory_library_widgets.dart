@@ -77,19 +77,13 @@ class DirectoryLibrariesSection extends StatelessWidget {
                 ),
               ),
             ),
-            FButton(
+            LoadingButton(
               key: const ValueKey('directory-libraries-select'),
-              builder: responsiveButtonContent,
-              mainAxisSize: MainAxisSize.min,
               size: .sm,
               variant: .outline,
-              prefix: loading
-                  ? const SizedBox.square(
-                      dimension: 14,
-                      child: FCircularProgress(),
-                    )
-                  : const Icon(FLucideIcons.folderPlus, size: 15),
-              onPress: enabled && !loading ? onSelectDirectories : null,
+              loading: loading,
+              prefix: const Icon(FLucideIcons.folderPlus, size: 15),
+              onPress: enabled ? onSelectDirectories : null,
               child: Text(l.directoryLibrariesSelect),
             ),
           ],

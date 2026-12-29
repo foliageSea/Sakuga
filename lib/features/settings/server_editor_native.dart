@@ -39,6 +39,7 @@ abstract class _ServerEditorBase extends ConsumerState<_ServerEditor> {
   bool _busy = false;
   bool _fetchingFingerprint = false;
   bool _pickingDirectories = false;
+  bool _testing = false;
   bool _saving = false;
   bool _sessionRejected = false;
   int _revision = 0;
@@ -431,6 +432,7 @@ class _ServerEditorState extends _ServerEditorBase with _ServerEditorNativeForm 
     }
     setState(() {
       _busy = true;
+      _testing = !save;
       _saving = save;
       _error = null;
     });
@@ -652,6 +654,7 @@ class _ServerEditorState extends _ServerEditorBase with _ServerEditorNativeForm 
       if (mounted) {
         setState(() {
           _busy = false;
+          _testing = false;
           _saving = false;
         });
       }

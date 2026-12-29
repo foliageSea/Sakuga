@@ -1117,19 +1117,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         children: [
                           if (!kIsWeb) ...[
                             Builder(
-                              builder: (buttonContext) => FButton(
+                              builder: (buttonContext) => LoadingButton(
                                 key: const ValueKey('export-logs'),
-                                builder: responsiveButtonContent,
                                 variant: .outline,
+                                mainAxisSize: MainAxisSize.max,
+                                loading: _exportingLogs,
                                 prefix: const Icon(FLucideIcons.download),
-                                onPress: _exportingLogs
-                                    ? null
-                                    : () => _exportLogs(buttonContext),
-                                child: Text(
-                                  _exportingLogs
-                                      ? l.exportingLogs
-                                      : l.exportLogs,
-                                ),
+                                onPress: () => _exportLogs(buttonContext),
+                                child: Text(l.exportLogs),
                               ),
                             ),
                             if (_logExportFailed) ...[

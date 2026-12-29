@@ -24,11 +24,10 @@ mixin _ServerEditorNativeForm on _ServerEditorBase {
               ),
               const SizedBox(width: 12),
               Flexible(
-                child: FButton(
+                child: LoadingButton(
                   key: const ValueKey('server-test'),
-                  builder: responsiveButtonContent,
-                  mainAxisSize: MainAxisSize.min,
                   variant: .outline,
+                  loading: _testing,
                   onPress: _busy ? null : () => _submit(save: false),
                   child: Text(l.testConnection),
                 ),
@@ -325,16 +324,12 @@ mixin _ServerEditorNativeForm on _ServerEditorBase {
                   const SizedBox(height: 8),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: FButton(
+                    child: LoadingButton(
                       key: const ValueKey('ugreen-fetch-fingerprint'),
-                      mainAxisSize: MainAxisSize.min,
                       variant: .outline,
+                      loading: _fetchingFingerprint,
                       onPress: _busy ? null : _fetchFingerprint,
-                      child: Text(
-                        _fetchingFingerprint
-                            ? l.ugreenFingerprintFetching
-                            : l.ugreenFingerprintFetch,
-                      ),
+                      child: Text(l.ugreenFingerprintFetch),
                     ),
                   ),
                   if (widget.server?.type == MediaServerType.ugreen) ...[
@@ -421,10 +416,9 @@ mixin _ServerEditorNativeForm on _ServerEditorBase {
                     onPress: _saving ? null : () => Navigator.of(context).pop(),
                     child: Text(l.cancel),
                   ),
-                  FButton(
+                  LoadingButton(
                     key: const ValueKey('server-save'),
-                    builder: responsiveButtonContent,
-                    mainAxisSize: MainAxisSize.min,
+                    loading: _saving,
                     onPress: _busy ? null : () => _submit(save: true),
                     child: Text(l.save),
                   ),

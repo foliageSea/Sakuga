@@ -305,11 +305,12 @@ class _GatewayLoginPageState extends ConsumerState<GatewayLoginPage> {
             ),
           ],
           const SizedBox(height: 20),
-          FButton(
+          LoadingButton(
             key: const ValueKey('gateway-sign-in'),
-            builder: responsiveButtonContent,
+            loading: _busy,
+            mainAxisSize: MainAxisSize.max,
             suffix: const Icon(FLucideIcons.arrowRight),
-            onPress: _busy ? null : _submit,
+            onPress: _submit,
             child: Text(l.webSignIn),
           ),
         ],

@@ -19,6 +19,8 @@ class LoadingButton extends StatelessWidget {
     required this.onPress,
     required this.child,
     this.prefix,
+    this.suffix,
+    this.semanticsLabel,
     this.variant = FButtonVariant.primary,
     this.size = FButtonSizeVariant.md,
     this.mainAxisSize = MainAxisSize.min,
@@ -30,6 +32,8 @@ class LoadingButton extends StatelessWidget {
   final VoidCallback? onPress;
   final Widget child;
   final Widget? prefix;
+  final Widget? suffix;
+  final String? semanticsLabel;
   final FButtonVariant variant;
   final FButtonSizeVariant size;
   final MainAxisSize mainAxisSize;
@@ -41,12 +45,14 @@ class LoadingButton extends StatelessWidget {
     variant: variant,
     size: size,
     mainAxisSize: mainAxisSize,
+    semanticsLabel: semanticsLabel,
     prefix: loading
         ? SizedBox.square(
             dimension: spinnerSize,
             child: const FCircularProgress(),
           )
         : prefix,
+    suffix: suffix,
     onPress: loading ? null : onPress,
     child: child,
   );

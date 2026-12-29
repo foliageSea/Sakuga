@@ -160,12 +160,10 @@ class _NativeGatewaySyncCard extends ConsumerWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                FButton(
+                LoadingButton(
                   key: const ValueKey('gateway-sync-now-button'),
-                  builder: responsiveButtonContent,
                   size: .sm,
-                  variant: .primary,
-                  mainAxisSize: MainAxisSize.min,
+                  loading: syncState.syncing,
                   prefix: const Icon(FLucideIcons.refreshCw),
                   onPress: busy
                       ? null
@@ -722,13 +720,11 @@ class _ConnectGatewayDialogState extends State<_ConnectGatewayDialog> {
                 onPress: _submitting ? null : () => Navigator.of(context).pop(),
                 child: Text(l.cancel),
               ),
-              FButton(
+              LoadingButton(
                 key: const ValueKey('sync-connect-submit'),
-                builder: responsiveButtonContent,
-                variant: .primary,
-                mainAxisSize: MainAxisSize.min,
-                onPress: _submitting ? null : _submit,
-                child: Text(_submitting ? l.syncConnecting : l.syncConnectSubmit),
+                loading: _submitting,
+                onPress: _submit,
+                child: Text(l.syncConnectSubmit),
               ),
             ],
           ),
