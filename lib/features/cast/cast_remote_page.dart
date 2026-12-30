@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import '../../data/media_server/media_models.dart';
 import '../../data/media_server/playback_models.dart';
 import '../../shared/app_toast.dart';
 import '../../shared/localization.dart';
+import '../../shared/media_preview_card.dart';
 import '../../shared/media_widgets.dart';
 import '../../shared/poster_background.dart';
 import '../../shared/responsive_button.dart';

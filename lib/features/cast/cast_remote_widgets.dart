@@ -7,6 +7,7 @@ class _WideEpisodeStrip extends StatefulWidget {
     required this.title,
     required this.onOpenAll,
     required this.onSelectEpisode,
+    this.enabled = true,
   });
 
   final List<MediaItem> episodes;
@@ -14,37 +15,74 @@ class _WideEpisodeStrip extends StatefulWidget {
   final String title;
   final VoidCallback onOpenAll;
   final ValueChanged<MediaItem> onSelectEpisode;
+  final bool enabled;
 
   @override
   State<_WideEpisodeStrip> createState() => _WideEpisodeStripState();
 }
 
 class _WideEpisodeStripState extends State<_WideEpisodeStrip> {
+  static const _itemWidth = 216.0;
+  static const _itemGap = 12.0;
+
   final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollToActive(animate: false),
+    );
   }
 
   @override
   void didUpdateWidget(covariant _WideEpisodeStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.activeItemId != widget.activeItemId) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
+    if (oldWidget.activeItemId != widget.activeItemId ||
+        oldWidget.episodes.length != widget.episodes.length) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToActive(animate: true),
+      );
     }
   }
 
-  void _scrollToActive() {
-    if (!_scrollController.hasClients) return;
+  void _scrollToActive({required bool animate}) {
+    if (!mounted || !_scrollController.hasClients) return;
     final idx = widget.episodes.indexWhere((e) => e.id == widget.activeItemId);
-    if (idx <= 0) return;
-    final target = (idx * 140.0).clamp(
+    if (idx < 0) return;
+    final position = _scrollController.position;
+    final target = (idx * (_itemWidth + _itemGap) - _itemGap * 2).clamp(
       0.0,
-      _scrollController.position.maxScrollExtent,
+      position.maxScrollExtent,
     );
-    _scrollController.jumpTo(target);
+    if (animate) {
+      unawaited(
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    } else {
+      _scrollController.jumpTo(target);
+    }
+  }
+
+  void _page(int direction) {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final target =
+        (position.pixels + direction * position.viewportDimension * 0.9).clamp(
+          0.0,
+          position.maxScrollExtent,
+        );
+    unawaited(
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      ),
+    );
   }
 
   @override
@@ -55,113 +93,106 @@ class _WideEpisodeStripState extends State<_WideEpisodeStrip> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final theme = context.theme;
-    return _TintedSurface(
-      borderRadius: BorderRadius.circular(16),
-      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(
-                '${widget.title} (${widget.episodes.length})',
-                style: theme.typography.body.xs.copyWith(
-                  color: const Color(0xCCFFFFFF),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              _HoverableTap(
-                key: const ValueKey('cast-episodes-button'),
-                borderRadius: BorderRadius.circular(8),
-                onTap: widget.onOpenAll,
-                builder: (hovered) => Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  child: Icon(
-                    FLucideIcons.chevronRight,
-                    size: 16,
-                    color: hovered
-                        ? const Color(0xFFFFFFFF)
-                        : const Color(0x99FFFFFF),
+    return Opacity(
+      opacity: widget.enabled ? 1.0 : 0.55,
+      child: IgnorePointer(
+        ignoring: !widget.enabled,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: theme.typography.body.lg.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        l.libraryEpisodeCount(widget.episodes.length),
+                        style: theme.typography.body.sm.copyWith(
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 34,
-            child: ListView.separated(
-              controller: _scrollController,
-              scrollDirection: Axis.horizontal,
-              itemCount: widget.episodes.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final ep = widget.episodes[index];
-                return _DesktopEpisodeChip(
-                  episode: ep,
-                  active: ep.id == widget.activeItemId,
-                  onTap: () => widget.onSelectEpisode(ep),
-                );
-              },
+                FButton.icon(
+                  key: const ValueKey('cast-episodes-prev'),
+                  variant: .ghost,
+                  size: .sm,
+                  semanticsLabel: l.back,
+                  onPress: () => _page(-1),
+                  child: const Icon(FLucideIcons.chevronLeft),
+                ),
+                const SizedBox(width: 2),
+                FButton.icon(
+                  key: const ValueKey('cast-episodes-next'),
+                  variant: .ghost,
+                  size: .sm,
+                  semanticsLabel: l.nextEpisode,
+                  onPress: () => _page(1),
+                  child: const Icon(FLucideIcons.chevronRight),
+                ),
+                const SizedBox(width: 2),
+                FButton.icon(
+                  key: const ValueKey('cast-episodes-button'),
+                  variant: .ghost,
+                  size: .sm,
+                  semanticsLabel: l.episodes,
+                  onPress: widget.onOpenAll,
+                  child: const Icon(FLucideIcons.listVideo),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DesktopEpisodeChip extends StatelessWidget {
-  const _DesktopEpisodeChip({
-    required this.episode,
-    required this.active,
-    required this.onTap,
-  });
-
-  final MediaItem episode;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = context.theme.colors.primary;
-    final label = episode.episodeCode == null
-        ? episode.name
-        : '${episode.episodeCode} · ${episode.name}';
-    return _HoverableTap(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      builder: (hovered) => ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 200),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: active
-                ? primary.withValues(alpha: 0.22)
-                : hovered
-                ? const Color(0x22FFFFFF)
-                : const Color(0x12FFFFFF),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: active ? primary : const Color(0x18FFFFFF),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.theme.typography.body.xs.copyWith(
-                color: active ? primary : const Color(0xDDFFFFFF),
-                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+            const SizedBox(height: 12),
+            ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+              child: SingleChildScrollView(
+                key: const ValueKey('cast-episodes-row'),
+                controller: _scrollController,
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (index, episode) in widget.episodes.indexed) ...[
+                      if (index > 0) const SizedBox(width: _itemGap),
+                      SizedBox(
+                        width: _itemWidth,
+                        child: MediaPreviewCard(
+                          key: ValueKey('cast-episode-card-${episode.id}'),
+                          item: episode,
+                          title: episode.indexNumber == null
+                              ? episode.name
+                              : l.episodeTitle(
+                                  episode.indexNumber!,
+                                  episode.name,
+                                ),
+                          overview: '',
+                          playOnTap: true,
+                          highlighted: episode.id == widget.activeItemId,
+                          highlightKey: ValueKey(
+                            'cast-episode-active-${episode.id}',
+                          ),
+                          onTap: () => widget.onSelectEpisode(episode),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
