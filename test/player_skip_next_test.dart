@@ -175,6 +175,73 @@ void main() {
       expect(playedNext, isNull);
     });
 
+    testWidgets('pausing freezes Next Up until playback resumes', (tester) async {
+      var plays = 0;
+      final controller = PlayerSkipNextController(
+        onSeek: (_) async {},
+        onPlayNext: (_) async => plays++,
+        countdownDuration: const Duration(seconds: 1),
+      );
+      addTearDown(controller.dispose);
+      controller.resetForMedia(
+        itemId: 'e1',
+        isEpisode: true,
+        nextEpisode: _episode('e2', 2),
+      );
+
+      void progress(bool playing) => controller.onProgress(
+        position: const Duration(minutes: 23, seconds: 55),
+        duration: const Duration(minutes: 24),
+        playing: playing,
+        completed: false,
+      );
+
+      progress(true);
+      await tester.pump(const Duration(milliseconds: 400));
+      progress(false);
+      await tester.pump(const Duration(seconds: 2));
+      expect(plays, 0);
+      expect(controller.state.nextUpRemainingMs, 600);
+      progress(true);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(plays, 1);
+    });
+
+    test('auto-skips outro within the episode when autoplay is off', () {
+      final seeks = <Duration>[];
+      final controller = PlayerSkipNextController(
+        onSeek: (target) async => seeks.add(target),
+        onPlayNext: (_) async => fail('Autoplay is disabled'),
+      );
+      addTearDown(controller.dispose);
+      controller.updatePreferences(
+        skipIntro: SkipSegmentBehavior.prompt,
+        skipOutro: SkipSegmentBehavior.auto,
+        autoPlayNext: false,
+      );
+      controller.resetForMedia(
+        itemId: 'e1',
+        isEpisode: true,
+        nextEpisode: _episode('e2', 2),
+        segments: const [
+          MediaSegment(
+            type: MediaSegmentType.outro,
+            start: Duration(minutes: 22),
+            end: Duration(minutes: 23),
+          ),
+        ],
+      );
+      controller.onProgress(
+        position: const Duration(minutes: 22, seconds: 5),
+        duration: const Duration(minutes: 24),
+        playing: true,
+        completed: false,
+      );
+      expect(seeks, [const Duration(minutes: 23)]);
+      expect(controller.state.showNextUp, isFalse);
+      expect(controller.state.undoNotice, isNotNull);
+    });
+
     test('suppresses immediate Next Up when resuming at 99% of an episode', () {
       final controller = PlayerSkipNextController(
         onSeek: (_) async {},
