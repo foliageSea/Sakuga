@@ -481,14 +481,12 @@ void main() {
     expect(find.text('About Sakuga').hitTestable(), findsOneWidget);
     await tester.tap(find.text('About Sakuga'));
     await settle(tester);
-    expect(
-      find.byKey(const ValueKey('github-repository')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('font-notice')).hitTestable(),
-      findsOneWidget,
-    );
+    for (final key in ['github-repository', 'font-notice']) {
+      final action = find.byKey(ValueKey(key));
+      await tester.ensureVisible(action);
+      await settle(tester);
+      expect(action.hitTestable(), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await settle(tester);

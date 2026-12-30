@@ -144,12 +144,14 @@ mixin _SettingsAboutTab on _SettingsPageBase {
               spacing: 5,
               children: [
                 if (icon != null) Icon(icon, size: 12, color: fg),
-                Text(
-                  text,
-                  style: theme.typography.body.xs.copyWith(
-                    color: fg,
-                    fontWeight: fontWeight,
-                    height: 1.2,
+                Flexible(
+                  child: Text(
+                    text,
+                    style: theme.typography.body.xs.copyWith(
+                      color: fg,
+                      fontWeight: fontWeight,
+                      height: 1.2,
+                    ),
                   ),
                 ),
               ],

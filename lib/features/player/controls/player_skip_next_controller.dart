@@ -255,6 +255,10 @@ class PlayerSkipNextController extends ChangeNotifier {
         _suppressAutoNextOnResume = false;
       }
     }
+    if (!playing && !completed) {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+    }
     _reevaluate(playing: playing, completed: completed);
   }
 
@@ -279,7 +283,7 @@ class PlayerSkipNextController extends ChangeNotifier {
         unawaited(playNextNow());
         return;
       }
-      if (next == null) {
+      if (next == null || !_autoPlayNext) {
         final target = _clampedSkipTarget(outroSegment, duration);
         if (target != null) {
           _performAutoSkip(outroSegment, from: position, to: target);
@@ -475,7 +479,7 @@ class PlayerSkipNextController extends ChangeNotifier {
 
   void _startCountdown() {
     if (_countdownTimer != null) return;
-    _nextUpRemainingMs = countdownDuration.inMilliseconds;
+    _nextUpRemainingMs ??= countdownDuration.inMilliseconds;
     notifyListeners();
     _countdownTimer = Timer.periodic(
       const Duration(milliseconds: _countdownTickMs),
