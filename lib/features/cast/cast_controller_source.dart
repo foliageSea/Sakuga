@@ -102,7 +102,7 @@ mixin _CastControllerSource on _CastControllerBase {
           final probed = await _probeDesktopTracksIfEnabled(
             inputUrlOrPath: localMediaPath,
           );
-          final mergedSubs = _mergeSubtitles(
+          final mergedSubs = mergeCastSubtitles(
             subs,
             probed?.subtitles ?? const [],
           );
@@ -187,7 +187,7 @@ mixin _CastControllerSource on _CastControllerBase {
           );
     final mergedSubs = probed == null
         ? baseSubs
-        : _mergeSubtitles(baseSubs, probed.subtitles);
+        : mergeCastSubtitles(baseSubs, probed.subtitles);
     final mergedAudio = source.audioTracks.isNotEmpty
         ? source.audioTracks
         : (probed?.audioTracks ?? const <PlaybackAudioTrack>[]);
@@ -233,26 +233,4 @@ mixin _CastControllerSource on _CastControllerBase {
       headers: headers,
     );
   }
-
-  static List<SubtitleSource> _mergeSubtitles(
-    List<SubtitleSource> primary,
-    List<SubtitleSource> embedded,
-  ) {
-    if (embedded.isEmpty) return primary;
-    final out = List<SubtitleSource>.of(primary);
-    final seenIndexes = <int>{
-      for (final s in primary)
-        if (s.index != null) s.index!,
-    };
-    for (final sub in embedded) {
-      if (sub.index != null && !seenIndexes.add(sub.index!)) continue;
-      out.add(sub);
-    }
-    return out;
-  }
-
-  /// Prefers Chinese subtitles (simplified > generic > traditional), breaking
-  /// ties in favor of SRT for broad DLNA TV compatibility.
-  int? _pickDefaultSubtitleIndex(List<SubtitleSource> subtitles) =>
-      pickDefaultCastSubtitleIndex(subtitles);
 }

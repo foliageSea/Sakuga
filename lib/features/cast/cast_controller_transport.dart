@@ -81,14 +81,16 @@ mixin _CastControllerTransport on _CastControllerBase {
     // from the media server. Falls back to Jellyfin/Emby server-side
     // PlaybackInfo negotiation when local FFmpeg is unavailable or fails.
     final isMediaBrowser = res.client is MediaBrowserClient;
-    final wantsLocalBurnSubtitle =
-        activeSub != null &&
-        (activeSub.embedded == true ||
-            (activeSub.embedded == false && isAssLikeSubtitle(activeSub)) ||
-            (isMediaBrowser && activeSub.url.isNotEmpty));
-    final wantsLocalRemux =
-        audioChanged || (activeSub == null && hasEmbeddedSubtitles);
-    if ((wantsLocalBurnSubtitle || wantsLocalRemux) &&
+    final mode = castTranscodeMode(
+      gateway: false,
+      mediaBrowser: isMediaBrowser,
+      selectedAudio: current.selectedAudioIndex,
+      defaultAudio: current.defaultAudioIndex,
+      subtitle: activeSub,
+      subtitles: current.subtitles,
+    );
+    final wantsLocalBurnSubtitle = mode == CastTranscodeMode.burnSubtitle;
+    if (mode != CastTranscodeMode.direct &&
         desktop_ffmpeg.isLocalFfmpegSupported) {
       final settings = ref.read(settingsProvider);
       if (settings.castLocalTranscodeEnabled) {
@@ -103,7 +105,7 @@ mixin _CastControllerTransport on _CastControllerBase {
         if (isStale()) return;
         final canHandleSub =
             !wantsLocalBurnSubtitle ||
-            (isBitmapSubtitleCodec(activeSub.codec)
+            (isBitmapSubtitleCodec(activeSub?.codec)
                 ? (caps?.hasOverlayFilter ?? false)
                 : (caps?.hasSubtitlesFilter ?? false));
         if (caps != null && caps.canTranscode && canHandleSub) {
@@ -283,8 +285,7 @@ mixin _CastControllerTransport on _CastControllerBase {
     }
 
     if (isStale()) return;
-    _consecutiveStoppedPolls = 0;
-    _consecutivePollErrors = 0;
+    _monitor.resetPollCounts();
     final transcodeLabel = localSession == null
         ? null
         : switch (localSession.mode) {
@@ -346,33 +347,22 @@ mixin _CastControllerTransport on _CastControllerBase {
       final posInfo = await gateway.getPositionInfo(current.device);
       final transport = await gateway.getTransportInfo(current.device);
       if (!ref.mounted || gen != _generation) return;
-      _consecutivePollErrors = 0;
 
       final latest = state.session;
       if (latest == null) return;
 
-      if (transport == DlnaTransportState.playing) {
-        _hasObservedPlaying = true;
-      }
-
       final res = _resources;
-      final localOffset =
-          res != null && res.isLocalTranscoding
-          ? res.localTranscodeOffset
-          : Duration.zero;
-      final isLocalTranscode = res != null && res.isLocalTranscoding;
-      final nextDuration = isLocalTranscode
-          ? (latest.duration > Duration.zero
-                ? latest.duration
-                : posInfo.duration)
-          : (posInfo.duration > Duration.zero
-                ? posInfo.duration
-                : latest.duration);
-      final hasRemotePosition =
-          posInfo.position > Duration.zero ||
-          transport == DlnaTransportState.playing;
-      final remotePosition = localOffset + posInfo.position;
-      var nextPosition = hasRemotePosition ? remotePosition : latest.position;
+      final timeline = _monitor.policy.timeline(
+        info: posInfo,
+        state: transport,
+        position: latest.position,
+        duration: latest.duration,
+        transcodeOffset: res != null && res.isLocalTranscoding
+            ? res.localTranscodeOffset
+            : null,
+      );
+      final nextDuration = timeline.duration;
+      var nextPosition = timeline.position;
       final pendingInitial = res?.pendingInitialSeek;
       if (pendingInitial != null && res != null) {
         final now = DateTime.now();
@@ -381,7 +371,7 @@ mixin _CastControllerTransport on _CastControllerBase {
         // while the renderer is still TRANSITIONING at 00:00.
         final reachedInitial =
             posInfo.position > Duration.zero &&
-            (remotePosition - pendingInitial).abs() <=
+            (timeline.position - pendingInitial).abs() <=
                 const Duration(seconds: 8);
         final timedOut =
             res.pendingInitialSeekStartedAt != null &&
@@ -434,48 +424,33 @@ mixin _CastControllerTransport on _CastControllerBase {
         ),
       );
 
-      final now = DateTime.now();
-      if (now.difference(_lastProgressSyncAt) >= _progressSyncInterval) {
-        _lastProgressSyncAt = now;
-        await _persistProgress(finalStop: false);
-      }
-
-      // Auto-advance or disconnect when the receiver finishes or stops.
-      final remoteStopped =
-          transport == DlnaTransportState.stopped ||
-          transport == DlnaTransportState.noMedia;
-      if (!remoteStopped) {
-        _consecutiveStoppedPolls = 0;
-      } else if (_hasObservedPlaying &&
-          _seekHoldUntil == null &&
-          res?.pendingInitialSeek == null) {
-        final reachedEnd =
-            nextDuration > const Duration(seconds: 30) &&
-            nextPosition.inMilliseconds >= nextDuration.inMilliseconds * 0.94;
-        if (reachedEnd) {
+      final action = _monitor.observe(
+        now: DateTime.now(),
+        state: transport,
+        position: nextPosition,
+        duration: nextDuration,
+        seeking: _seekHoldUntil != null || res?.pendingInitialSeek != null,
+      );
+      switch (action) {
+        case CastPollAction.none:
+          break;
+        case CastPollAction.saveProgress:
+          await _persistProgress(finalStop: false);
+        case CastPollAction.stopped:
+          await _endSessionFromRemote(forcePlayed: false);
+        case CastPollAction.completed:
           if (latest.hasNextEpisode) {
-            _hasObservedPlaying = false;
-            _consecutiveStoppedPolls = 0;
-            await _persistProgress(finalStop: true, forcePlayed: true);
-            if (!ref.mounted || gen != _generation) return;
+            // startCast finalizes the current episode before switching.
             await nextEpisode();
           } else {
             await _endSessionFromRemote(forcePlayed: true);
           }
-          return;
-        }
-        _consecutiveStoppedPolls++;
-        if (_consecutiveStoppedPolls >= _maxConsecutiveStoppedPolls) {
-          await _endSessionFromRemote(forcePlayed: false);
-          return;
-        }
       }
     } catch (_) {
       if (!ref.mounted || gen != _generation) return;
       // Tolerate transient LAN hiccups, but disconnect once the receiver stays
       // unreachable across consecutive polls.
-      _consecutivePollErrors++;
-      if (_consecutivePollErrors >= _maxConsecutivePollErrors) {
+      if (_monitor.recordFailure()) {
         await _endSessionFromRemote(forcePlayed: false);
       }
     } finally {
@@ -494,9 +469,7 @@ mixin _CastControllerTransport on _CastControllerBase {
     final position = current.position;
     final duration = current.duration;
     final played =
-        forcePlayed ||
-        (duration > const Duration(seconds: 30) &&
-            position.inMilliseconds >= duration.inMilliseconds * 0.9);
+        forcePlayed || CastPlaybackPolicy.native.isWatched(position, duration);
     final positionTicks = played ? 0 : position.inMicroseconds * 10;
 
     try {

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/cast/cast_playback.dart';
+import 'package:sakuga_media/data/cast/cast_tracks.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_client.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_playback_session.dart';
@@ -20,7 +22,6 @@ import '../downloads/download_platform.dart';
 import '../home/home_providers.dart';
 import '../library/library_providers.dart';
 import '../player/playback_progress_repository.dart';
-import '../player/subtitles/player_subtitle_selection.dart';
 import 'cast_platform.dart';
 import 'desktop_ffmpeg_models.dart';
 import 'desktop_ffmpeg_service_stub.dart'
@@ -31,6 +32,12 @@ import 'lan_cast_proxy_stub.dart'
     if (dart.library.io) 'lan_cast_proxy.dart'
     as lan_cast;
 
+export 'package:sakuga_media/data/cast/cast_tracks.dart'
+    show
+        applyJellyfinEmbyAudioTrack,
+        normalizeDlnaSubtitleUrl,
+        pickDefaultCastSubtitleIndex;
+
 export 'lan_cast_proxy_stub.dart'
     show DlnaTransportGateway, LanCastMediaTarget, LanCastRouteMode;
 
@@ -40,9 +47,6 @@ part 'cast_controller_transport.dart';
 part 'cast_controller_source.dart';
 
 const _pollInterval = Duration(milliseconds: 1500);
-const _progressSyncInterval = Duration(seconds: 15);
-const _maxConsecutiveStoppedPolls = 2;
-const _maxConsecutivePollErrors = 4;
 const _maxInitialSeekAttempts = 6;
 const _initialSeekTimeout = Duration(seconds: 30);
 
@@ -50,13 +54,13 @@ abstract class _CastControllerBase extends Notifier<CastState> {
   Timer? _pollTimer;
   StreamSubscription<CastNotificationAction>? _notificationSub;
   _ActiveCastResources? _resources;
-  DateTime _lastProgressSyncAt = DateTime.fromMillisecondsSinceEpoch(0);
+  CastPlaybackMonitor _monitor = CastPlaybackMonitor(
+    CastPlaybackPolicy.native,
+    DateTime.now(),
+  );
   DateTime? _seekHoldUntil;
   Duration? _pendingSeekTarget;
   bool _pollingInFlight = false;
-  bool _hasObservedPlaying = false;
-  int _consecutiveStoppedPolls = 0;
-  int _consecutivePollErrors = 0;
   int _generation = 0;
   int _pushRevision = 0;
 
@@ -256,8 +260,10 @@ class CastController extends _CastControllerBase
       final audioTracks = resolved.audioTracks.isNotEmpty
           ? resolved.audioTracks
           : (resolved.playbackSource?.audioTracks ?? const []);
-      final defaultAudioIndex = resolved.playbackSource?.activeAudioStreamIndex ??
-          (audioTracks.isEmpty ? null : audioTracks.first.index);
+      final defaultAudioIndex = defaultCastAudioIndex(
+        audioTracks,
+        resolved.playbackSource?.activeAudioStreamIndex,
+      );
       final selectedAudioIndex =
           preferredAudioIndex != null &&
               audioTracks.any((t) => t.index == preferredAudioIndex)
@@ -270,7 +276,7 @@ class CastController extends _CastControllerBase
               preferredSubtitleIndex >= 0 &&
               preferredSubtitleIndex < subtitles.length
           ? preferredSubtitleIndex
-          : _pickDefaultSubtitleIndex(subtitles);
+          : pickDefaultCastSubtitleIndex(subtitles);
 
       final initialPos = resolved.startPosition;
       final initialDuration =
@@ -347,12 +353,9 @@ class CastController extends _CastControllerBase
         );
       }
 
-      _hasObservedPlaying = false;
-      _consecutiveStoppedPolls = 0;
-      _consecutivePollErrors = 0;
       _seekHoldUntil = null;
       _pendingSeekTarget = null;
-      _lastProgressSyncAt = DateTime.now();
+      _monitor = CastPlaybackMonitor(CastPlaybackPolicy.native, DateTime.now());
       _startPolling();
       await _updateNotification();
       return true;
@@ -554,14 +557,14 @@ class CastController extends _CastControllerBase
   @override
   Future<void> nextEpisode() async {
     final current = state.session;
-    if (current == null || !current.hasNextEpisode) return;
-    await selectEpisode(current.episodes[current.currentEpisodeIndex + 1]);
+    final episode = current?.nextEpisode;
+    if (episode != null) await selectEpisode(episode);
   }
 
   Future<void> previousEpisode() async {
     final current = state.session;
-    if (current == null || !current.hasPreviousEpisode) return;
-    await selectEpisode(current.episodes[current.currentEpisodeIndex - 1]);
+    final episode = current?.previousEpisode;
+    if (episode != null) await selectEpisode(episode);
   }
 
   /// Switches audio track and re-pushes the stream from the current position.
@@ -643,9 +646,6 @@ class CastController extends _CastControllerBase
     _generation++;
     _seekHoldUntil = null;
     _pendingSeekTarget = null;
-    _hasObservedPlaying = false;
-    _consecutiveStoppedPolls = 0;
-    _consecutivePollErrors = 0;
     _pollTimer?.cancel();
     _pollTimer = null;
     await _persistProgress(finalStop: true);
@@ -661,9 +661,6 @@ class CastController extends _CastControllerBase
     _generation++;
     _seekHoldUntil = null;
     _pendingSeekTarget = null;
-    _hasObservedPlaying = false;
-    _consecutiveStoppedPolls = 0;
-    _consecutivePollErrors = 0;
     _pollTimer?.cancel();
     _pollTimer = null;
     await _persistProgress(finalStop: true, forcePlayed: forcePlayed);

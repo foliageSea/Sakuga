@@ -77,10 +77,11 @@ class CastSessionState {
   int get currentEpisodeIndex =>
       episodes.indexWhere((ep) => ep.id == item.id);
 
-  bool get hasPreviousEpisode => currentEpisodeIndex > 0;
-
-  bool get hasNextEpisode =>
-      currentEpisodeIndex >= 0 && currentEpisodeIndex + 1 < episodes.length;
+  MediaItem? get previousEpisode =>
+      episodes.adjacentEpisode(item.id, previous: true);
+  MediaItem? get nextEpisode => episodes.adjacentEpisode(item.id);
+  bool get hasPreviousEpisode => previousEpisode != null;
+  bool get hasNextEpisode => nextEpisode != null;
 
   PlaybackAudioTrack? get activeAudioTrack {
     if (audioTracks.isEmpty) return null;
@@ -92,11 +93,8 @@ class CastSessionState {
     return audioTracks.first;
   }
 
-  SubtitleSource? get activeSubtitle {
-    final idx = selectedSubtitleIndex;
-    if (idx == null || idx < 0 || idx >= subtitles.length) return null;
-    return subtitles[idx];
-  }
+  SubtitleSource? get activeSubtitle =>
+      selectedCastSubtitle(subtitles, selectedSubtitleIndex);
 
   CastSessionState copyWith({
     DlnaDevice? device,
@@ -254,50 +252,6 @@ final castControllerProvider = NotifierProvider<CastController, CastState>(
   CastController.new,
 );
 
-/// Builds a Jellyfin/Emby stream URL overridden with a specific
-/// `AudioStreamIndex` when the user chooses a non-default audio track during
-/// DLNA casting.
-Uri applyJellyfinEmbyAudioTrack(
-  Uri baseUri, {
-  required int? selectedAudioIndex,
-  required int? defaultAudioIndex,
-}) {
-  if (selectedAudioIndex == null || selectedAudioIndex == defaultAudioIndex) {
-    return baseUri;
-  }
-  if (!baseUri.path.contains('/Videos/') || !baseUri.path.endsWith('/stream')) {
-    return baseUri;
-  }
-  final query = Map<String, String>.from(baseUri.queryParameters);
-  query['static'] = 'false';
-  query['VideoCodec'] = 'copy';
-  query['AudioCodec'] = 'aac';
-  query['AudioStreamIndex'] = '$selectedAudioIndex';
-  return baseUri.replace(queryParameters: query);
-}
-
-/// Converts a Jellyfin/Emby ASS/SSA external subtitle URL (`.../Stream.ass`)
-/// to SRT (`.../Stream.srt`) for broader DLNA TV/renderer compatibility.
-String normalizeDlnaSubtitleUrl(
-  String subtitleUrl, {
-  required MediaServerType serverType,
-}) {
-  if (serverType != MediaServerType.jellyfin &&
-      serverType != MediaServerType.emby) {
-    return subtitleUrl;
-  }
-  final uri = Uri.tryParse(subtitleUrl);
-  if (uri == null) return subtitleUrl;
-  final match = RegExp(
-    r'(/Subtitles/[^/]+(?:/[^/]+)?/Stream)\.(ass|ssa)$',
-    caseSensitive: false,
-  ).firstMatch(uri.path);
-  if (match == null) return subtitleUrl;
-  final newPath =
-      '${uri.path.substring(0, match.start)}${match.group(1)}.srt';
-  return uri.replace(path: newPath).toString();
-}
-
 class _ActiveCastResources {
   _ActiveCastResources({
     required this.userId,
@@ -331,39 +285,6 @@ class _ActiveCastResources {
   DateTime? pendingInitialSeekStartedAt;
 
   bool get isLocalTranscoding => localTranscodeSession != null;
-}
-
-///
-/// Prefers Chinese tracks (simplified > generic > traditional), preferring SRT
-/// within the same Chinese tier for broad DLNA renderer compatibility. Falls
-/// back to the first SRT track when no Chinese track is present.
-int? pickDefaultCastSubtitleIndex(List<SubtitleSource> subtitles) {
-  if (subtitles.isEmpty) return null;
-  int? bestChineseIndex;
-  var bestChineseRank = -1;
-  int? fallbackSrt;
-  for (var i = 0; i < subtitles.length; i++) {
-    final sub = subtitles[i];
-    final codec = sub.codec?.trim().toLowerCase();
-    final isSrt =
-        codec == 'srt' ||
-        codec == 'subrip' ||
-        sub.url.toLowerCase().contains('.srt');
-    final tier = chineseSubtitleTier(
-      language: sub.language,
-      title: sub.title,
-    );
-    if (tier != null) {
-      final rank = tier * 2 + (isSrt ? 1 : 0);
-      if (rank > bestChineseRank) {
-        bestChineseRank = rank;
-        bestChineseIndex = i;
-      }
-    } else if (isSrt && fallbackSrt == null) {
-      fallbackSrt = i;
-    }
-  }
-  return bestChineseIndex ?? fallbackSrt;
 }
 
 class _ResolvedCastSource {

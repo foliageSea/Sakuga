@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:logging/logging.dart';
+import 'package:sakuga_media/data/cast/cast_playback.dart';
+import 'package:sakuga_media/data/cast/cast_tracks.dart';
 import 'package:sakuga_media/data/dlna/desktop_ffmpeg_service.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 import 'package:sakuga_media/data/dlna/lan_cast_proxy.dart';
@@ -276,48 +278,15 @@ class GatewayCastService {
         }
       case 'selectEpisode':
         if (episodeId == null || episodeId.isEmpty) throw ApiError.invalid;
-        final ep = await session.client.item(session.userId, episodeId);
-        await _persistProgress(session, force: true);
-        session.item = ep;
-        session.position = Duration.zero;
-        session.duration = ep.runtime ?? Duration.zero;
-        session.selectedAudioIndex = null;
-        session.selectedSubtitleIndex = null;
-        session.audioTracks = const [];
-        session.subtitles = const [];
-        session.subtitleOrdinals = const {};
-        await _pushActiveToDevice(
-          session,
-          gen,
-          startPosition: Duration.zero,
-          reprobeTracks: true,
-        );
+        await _switchEpisode(session, gen, episodeId);
       case 'next':
       case 'previous':
-        final idx = session.episodes.indexWhere((e) => e.id == session.item.id);
-        final targetIdx = action == 'next' ? idx + 1 : idx - 1;
-        if (idx < 0 || targetIdx < 0 || targetIdx >= session.episodes.length) {
-          throw ApiError.invalid;
-        }
-        final ep = await session.client.item(
-          session.userId,
-          session.episodes[targetIdx].id,
+        final episode = session.episodes.adjacentEpisode(
+          session.item.id,
+          previous: action == 'previous',
         );
-        await _persistProgress(session, force: true);
-        session.item = ep;
-        session.position = Duration.zero;
-        session.duration = ep.runtime ?? Duration.zero;
-        session.selectedAudioIndex = null;
-        session.selectedSubtitleIndex = null;
-        session.audioTracks = const [];
-        session.subtitles = const [];
-        session.subtitleOrdinals = const {};
-        await _pushActiveToDevice(
-          session,
-          gen,
-          startPosition: Duration.zero,
-          reprobeTracks: true,
-        );
+        if (episode == null) throw ApiError.invalid;
+        await _switchEpisode(session, gen, episode.id);
       case 'selectAudio':
         if (audioStreamIndex == null) throw ApiError.invalid;
         session.selectedAudioIndex = audioStreamIndex;
@@ -350,6 +319,46 @@ class GatewayCastService {
       'ffmpegAvailable': _ffmpegCaps?.canTranscode == true,
       'session': _active == null ? null : _encodeSession(_active!, owner),
     };
+  }
+
+  Future<void> _switchEpisode(
+    _ActiveGatewayCast session,
+    int gen,
+    String id, {
+    bool completed = false,
+  }) async {
+    final previous = session.item;
+    bool stale() =>
+        _closed ||
+        gen != _generation ||
+        _active != session ||
+        session.item != previous;
+    // An unavailable next episode must not lose the current completion.
+    // Manual switches only finalize after the requested item resolves.
+    if (completed) {
+      await _persistProgress(session, force: true, completed: true);
+      if (stale()) return;
+    }
+    final episode = await session.client.item(session.userId, id);
+    if (stale()) return;
+    if (!completed) {
+      await _persistProgress(session, force: true);
+      if (stale()) return;
+    }
+    session.item = episode;
+    session.position = Duration.zero;
+    session.duration = episode.runtime ?? Duration.zero;
+    session.selectedAudioIndex = null;
+    session.selectedSubtitleIndex = null;
+    session.audioTracks = const [];
+    session.subtitles = const [];
+    session.subtitleOrdinals = const {};
+    await _pushActiveToDevice(
+      session,
+      gen,
+      startPosition: Duration.zero,
+      reprobeTracks: true,
+    );
   }
 
   Future<void> stopSession() async {
@@ -427,7 +436,7 @@ class GatewayCastService {
               audioTracks = probed.audioTracks;
             }
             if (probed.subtitles.isNotEmpty) {
-              subtitles = [...subtitles, ...probed.subtitles];
+              subtitles = mergeCastSubtitles(subtitles, probed.subtitles);
               subtitleOrdinals = probed.subtitleOrdinals;
             }
             if (session.duration <= Duration.zero &&
@@ -438,24 +447,29 @@ class GatewayCastService {
           }
         }
         session.audioTracks = audioTracks;
-        session.defaultAudioIndex =
-            source.activeAudioStreamIndex ??
-            (audioTracks.isNotEmpty ? audioTracks.first.index : null);
+        session.defaultAudioIndex = defaultCastAudioIndex(
+          audioTracks,
+          source.activeAudioStreamIndex,
+        );
         session.selectedAudioIndex = session.defaultAudioIndex;
         session.subtitles = subtitles;
         session.subtitleOrdinals = subtitleOrdinals;
       }
 
       final activeSub = session.activeSubtitle;
-      final needsLocalTranscode = _shouldUseLocalTranscode(
-        session: session,
-        caps: caps,
-        isMediaBrowser: isMediaBrowser,
-        activeSub: activeSub,
+      final mode = castTranscodeMode(
+        gateway: true,
+        mediaBrowser: isMediaBrowser,
+        selectedAudio: session.selectedAudioIndex,
+        defaultAudio: session.defaultAudioIndex,
+        subtitle: activeSub,
+        subtitles: session.subtitles,
       );
 
       final LanCastMediaTarget target;
-      if (needsLocalTranscode && caps != null && caps.canTranscode) {
+      if (mode != CastTranscodeMode.direct &&
+          caps != null &&
+          caps.canTranscode) {
         final subOrdinal = activeSub?.index == null
             ? null
             : session.subtitleOrdinals[activeSub!.index!];
@@ -534,32 +548,13 @@ class GatewayCastService {
 
       session.position = startPosition;
       session.transportState = DlnaTransportState.playing;
-      session.hasSeenPlaying = false;
-      session.startedAt = DateTime.now();
+      session.monitor = CastPlaybackMonitor(
+        CastPlaybackPolicy.gateway,
+        DateTime.now(),
+      );
     } finally {
       session.busy = false;
     }
-  }
-
-  bool _shouldUseLocalTranscode({
-    required _ActiveGatewayCast session,
-    required DesktopFfmpegCapabilities? caps,
-    required bool isMediaBrowser,
-    required SubtitleSource? activeSub,
-  }) {
-    if (caps == null || !caps.canTranscode) return false;
-    if (activeSub != null) {
-      if (activeSub.embedded == true) return true;
-      final lower = '${activeSub.codec ?? ''} ${activeSub.url}'.toLowerCase();
-      if (lower.contains('ass') || lower.contains('ssa')) return true;
-    }
-    if (!isMediaBrowser &&
-        session.selectedAudioIndex != null &&
-        session.defaultAudioIndex != null &&
-        session.selectedAudioIndex != session.defaultAudioIndex) {
-      return true;
-    }
-    return false;
   }
 
   Future<void> _syncInitialVolume(_ActiveGatewayCast session, int gen) async {
@@ -594,66 +589,39 @@ class GatewayCastService {
       final posInfo = await _transport.getPositionInfo(session.device);
       if (_closed || gen != _generation || _active != session) return;
 
-      final offset = session.transcodeSession?.startOffset ?? Duration.zero;
-      final effectivePos = posInfo.position + offset;
+      final timeline = session.monitor.policy.timeline(
+        info: posInfo,
+        state: state,
+        position: session.position,
+        duration: session.duration,
+        transcodeOffset: session.transcodeSession?.startOffset,
+      );
       session.transportState = state;
-      if (effectivePos > Duration.zero || state == DlnaTransportState.playing) {
-        session.position = effectivePos;
-      }
-      if (posInfo.duration > Duration.zero &&
-          session.transcodeSession == null) {
-        session.duration = posInfo.duration;
-      }
-      if (state == DlnaTransportState.playing) {
-        session.hasSeenPlaying = true;
-      }
-
-      // Periodically persist playback progress every ~10 seconds.
-      final now = DateTime.now();
-      if (session.hasSeenPlaying &&
-          now.difference(session.lastProgressSavedAt) >=
-              const Duration(seconds: 10)) {
-        await _persistProgress(session, force: false);
-      }
-
-      // Detect natural end-of-playback -> advance to next episode or stop.
-      final elapsedSinceStart = now.difference(session.startedAt);
-      if (session.hasSeenPlaying &&
-          elapsedSinceStart > const Duration(seconds: 5) &&
-          (state == DlnaTransportState.stopped ||
-              state == DlnaTransportState.noMedia)) {
-        final nearEnd =
-            session.duration > Duration.zero &&
-            session.position >=
-                session.duration - const Duration(seconds: 15);
-        await _persistProgress(session, force: true, completed: nearEnd);
-        final idx = session.episodes.indexWhere((e) => e.id == session.item.id);
-        if (nearEnd && idx >= 0 && idx + 1 < session.episodes.length) {
-          final nextEp = await session.client.item(
-            session.userId,
-            session.episodes[idx + 1].id,
-          );
-          if (_closed || gen != _generation || _active != session) return;
-          session.item = nextEp;
-          session.position = Duration.zero;
-          session.duration = nextEp.runtime ?? Duration.zero;
-          session.selectedAudioIndex = null;
-          session.selectedSubtitleIndex = null;
-          session.audioTracks = const [];
-          session.subtitles = const [];
-          session.subtitleOrdinals = const {};
-          await _pushActiveToDevice(
-            session,
-            gen,
-            startPosition: Duration.zero,
-            reprobeTracks: true,
-          );
-        } else {
+      session.position = timeline.position;
+      session.duration = timeline.duration;
+      final action = session.monitor.observe(
+        now: DateTime.now(),
+        state: state,
+        position: session.position,
+        duration: session.duration,
+      );
+      switch (action) {
+        case CastPollAction.none:
+          break;
+        case CastPollAction.saveProgress:
+          await _persistProgress(session, force: false);
+        case CastPollAction.stopped:
           await _teardownActive(stopRemote: false);
-        }
+        case CastPollAction.completed:
+          final next = session.episodes.adjacentEpisode(session.item.id);
+          if (next == null) {
+            await _teardownActive(stopRemote: false, completed: true);
+          } else {
+            await _switchEpisode(session, gen, next.id, completed: true);
+          }
       }
     } catch (_) {
-      // Transient DLNA poll failures should not immediately tear down casting.
+      // The gateway keeps polling across transient receiver failures.
     } finally {
       _polling = false;
     }
@@ -665,7 +633,6 @@ class GatewayCastService {
     bool completed = false,
   }) async {
     if (!force && session.position <= Duration.zero) return;
-    session.lastProgressSavedAt = DateTime.now();
     try {
       if (session.server.profile.type == MediaServerType.jellyfin ||
           session.server.profile.type == MediaServerType.emby ||
@@ -723,13 +690,16 @@ class GatewayCastService {
     } catch (_) {}
   }
 
-  Future<void> _teardownActive({required bool stopRemote}) async {
+  Future<void> _teardownActive({
+    required bool stopRemote,
+    bool completed = false,
+  }) async {
     _pollTimer?.cancel();
     _pollTimer = null;
     final session = _active;
     _active = null;
     if (session == null) return;
-    await _persistProgress(session, force: true);
+    await _persistProgress(session, force: true, completed: completed);
     if (stopRemote) {
       try {
         await _transport.stop(session.device);
@@ -817,9 +787,7 @@ final class _ActiveGatewayCast {
     required this.episodes,
     required this.position,
     required this.duration,
-  }) : volumeSupported = device.supportsVolume,
-       startedAt = DateTime.now(),
-       lastProgressSavedAt = DateTime.now();
+  }) : volumeSupported = device.supportsVolume;
 
   final BoundServer server;
   final MediaServerClient client;
@@ -846,17 +814,12 @@ final class _ActiveGatewayCast {
   bool volumeSupported;
   bool busy = false;
   String? error;
-  bool hasSeenPlaying = false;
-  DateTime startedAt;
-  DateTime lastProgressSavedAt;
+  late CastPlaybackMonitor monitor;
 
   PlaybackSession? playbackSession;
   LanCastMediaTarget? mediaTarget;
   DesktopTranscodeSession? transcodeSession;
 
-  SubtitleSource? get activeSubtitle {
-    final idx = selectedSubtitleIndex;
-    if (idx == null || idx < 0 || idx >= subtitles.length) return null;
-    return subtitles[idx];
-  }
+  SubtitleSource? get activeSubtitle =>
+      selectedCastSubtitle(subtitles, selectedSubtitleIndex);
 }
