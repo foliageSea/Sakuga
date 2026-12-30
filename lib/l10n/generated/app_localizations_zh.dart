@@ -2124,4 +2124,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get seriesSkipSaved => '已保存片头片尾设置';
+
+  @override
+  String get checkForUpdates => '检查更新';
+
+  @override
+  String get updateChecking => '正在检查更新…';
+
+  @override
+  String get updateUpToDate => '已是最新版本';
+
+  @override
+  String updateAvailable(String version) {
+    return '发现新版本 $version';
+  }
+
+  @override
+  String get updateAvailableTitle => '发现新版本';
+
+  @override
+  String get updateCheckFailed => '检查更新失败，点击重试';
+
+  @override
+  String get updateCheckIdleSubtitle => 'GitHub Releases';
+
+  @override
+  String get updateGoToDownload => '前往下载';
+
+  @override
+  String get updateIgnoreVersion => '忽略此版本';
+
+  @override
+  String get updateRemindLater => '稍后提醒';
+
+  @override
+  String get updateNoReleaseNotes => '暂无更新日志';
 }

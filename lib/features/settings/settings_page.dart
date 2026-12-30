@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../shared/responsive_button.dart';
 
 import 'package:flutter/foundation.dart'
@@ -25,6 +27,8 @@ import '../downloads/download_platform.dart';
 import '../player/native/player_buffer.dart';
 import '../player/controls/player_playback_speed.dart';
 import '../player/controls/player_shortcuts.dart';
+import '../update/update_dialog.dart';
+import '../update/update_service.dart';
 import 'player_style_choices.dart';
 import 'runtime_environment_section.dart';
 import '../cast/desktop_ffmpeg_service_stub.dart'
@@ -244,6 +248,7 @@ class _SettingsTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scrollBehavior = ScrollConfiguration.of(context);
+    final disableSwipe = isDesktop || !isMobileLayout(context);
     return ScrollConfiguration(
       behavior: scrollBehavior.copyWith(
         dragDevices: {...scrollBehavior.dragDevices, PointerDeviceKind.mouse},
@@ -251,8 +256,8 @@ class _SettingsTabs extends StatelessWidget {
       child: FTabs(
         scrollable: true,
         expands: true,
-        // Desktop switches tabs by clicking only; no swipe or wheel paging.
-        contentPhysics: isDesktop
+        // Desktop and responsive wide layouts switch tabs by clicking only.
+        contentPhysics: disableSwipe
             ? const NeverScrollableScrollPhysics()
             : const BouncingScrollPhysics(),
         control: control,

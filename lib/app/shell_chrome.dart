@@ -200,6 +200,39 @@ class _HeaderTitle extends StatelessWidget {
   );
 }
 
+class _TabDotBadgeIcon extends StatelessWidget {
+  const _TabDotBadgeIcon({
+    required this.icon,
+    required this.color,
+    this.semanticLabel,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    key: const ValueKey('settings-update-dot'),
+    clipBehavior: Clip.none,
+    children: [
+      Icon(icon, semanticLabel: semanticLabel),
+      Positioned(
+        top: -2,
+        right: -3,
+        child: Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class _TabBadgeIcon extends StatelessWidget {
   const _TabBadgeIcon({
     required this.icon,

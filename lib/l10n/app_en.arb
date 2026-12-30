@@ -759,5 +759,21 @@
   "seriesSkipOutroLabel": "Outro lead time (seconds)",
   "seriesSkipUseCurrent": "Use current time",
   "seriesSkipClear": "Clear rule",
-  "seriesSkipSaved": "Skip timings saved"
+  "seriesSkipSaved": "Skip timings saved",
+  "checkForUpdates": "Check for updates",
+  "updateChecking": "Checking for updates…",
+  "updateUpToDate": "You're up to date",
+  "updateAvailable": "Update available: {version}",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "updateAvailableTitle": "Update Available",
+  "updateCheckFailed": "Failed to check for updates. Tap to retry",
+  "updateCheckIdleSubtitle": "GitHub Releases",
+  "updateGoToDownload": "Download",
+  "updateIgnoreVersion": "Skip this version",
+  "updateRemindLater": "Later",
+  "updateNoReleaseNotes": "No release notes provided."
 }
