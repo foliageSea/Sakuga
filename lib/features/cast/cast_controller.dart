@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/cast/cast_playback.dart';
+import 'package:sakuga_media/data/cast/cast_tracks.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_client.dart';
 import 'package:sakuga_media/data/media_browser/media_browser_playback_session.dart';
@@ -20,7 +22,6 @@ import '../downloads/download_platform.dart';
 import '../home/home_providers.dart';
 import '../library/library_providers.dart';
 import '../player/playback_progress_repository.dart';
-import '../player/subtitles/player_subtitle_selection.dart';
 import 'cast_platform.dart';
 import 'desktop_ffmpeg_models.dart';
 import 'desktop_ffmpeg_service_stub.dart'
@@ -31,6 +32,14 @@ import 'lan_cast_proxy_stub.dart'
     if (dart.library.io) 'lan_cast_proxy.dart'
     as lan_cast;
 
+export 'package:sakuga_media/data/cast/cast_session.dart'
+    show CastSessionPhase, CastFailure;
+export 'package:sakuga_media/data/cast/cast_tracks.dart'
+    show
+        applyJellyfinEmbyAudioTrack,
+        normalizeDlnaSubtitleUrl,
+        pickDefaultCastSubtitleIndex;
+
 export 'lan_cast_proxy_stub.dart'
     show DlnaTransportGateway, LanCastMediaTarget, LanCastRouteMode;
 
@@ -40,23 +49,13 @@ part 'cast_controller_transport.dart';
 part 'cast_controller_source.dart';
 
 const _pollInterval = Duration(milliseconds: 1500);
-const _progressSyncInterval = Duration(seconds: 15);
-const _maxConsecutiveStoppedPolls = 2;
-const _maxConsecutivePollErrors = 4;
-const _maxInitialSeekAttempts = 6;
-const _initialSeekTimeout = Duration(seconds: 30);
 
 abstract class _CastControllerBase extends Notifier<CastState> {
   Timer? _pollTimer;
   StreamSubscription<CastNotificationAction>? _notificationSub;
   _ActiveCastResources? _resources;
-  DateTime _lastProgressSyncAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime? _seekHoldUntil;
-  Duration? _pendingSeekTarget;
+  CastSession _monitor = CastSession(Duration.zero, DateTime.now());
   bool _pollingInFlight = false;
-  bool _hasObservedPlaying = false;
-  int _consecutiveStoppedPolls = 0;
-  int _consecutivePollErrors = 0;
   int _generation = 0;
   int _pushRevision = 0;
 
@@ -209,11 +208,14 @@ class CastController extends _CastControllerBase
     List<MediaItem>? episodesHint,
     int? preferredAudioIndex,
     int? preferredSubtitleIndex,
+    bool compatible = false,
   }) async {
     if (!isDlnaCastSupported) return false;
     if (kIsWeb) {
+      final rev = ++_webRevision;
       final server = ref.read(activeServerProvider);
       if (server == null) return false;
+      _webPending++;
       try {
         final data = await ref
             .read(gatewayCastClientProvider)
@@ -221,18 +223,26 @@ class CastController extends _CastControllerBase
               serverId: server.id,
               itemId: itemId,
               deviceUdn: device.udn,
+              autoNext: ref.read(settingsProvider).autoPlayNextEpisode,
+              allowTranscode: ref
+                  .read(settingsProvider)
+                  .castLocalTranscodeEnabled,
               startPosition: startPosition,
             );
-        if (!ref.mounted) return false;
+        if (!ref.mounted || rev != _webRevision) return false;
         _applyWebSession(data);
-        return data != null;
+        return data != null && data.phase != CastSessionPhase.failed;
       } catch (error) {
-        if (!ref.mounted) return false;
+        if (!ref.mounted || rev != _webRevision) return false;
         state = state.copyWith(scanError: error.toString());
         return false;
+      } finally {
+        _webPending--;
       }
     }
     final gen = ++_generation;
+    _pollTimer?.cancel();
+    _queuedSeek = null;
 
     // Tear down any previous cast session cleanly before starting a new one.
     if (state.session != null) {
@@ -256,8 +266,10 @@ class CastController extends _CastControllerBase
       final audioTracks = resolved.audioTracks.isNotEmpty
           ? resolved.audioTracks
           : (resolved.playbackSource?.audioTracks ?? const []);
-      final defaultAudioIndex = resolved.playbackSource?.activeAudioStreamIndex ??
-          (audioTracks.isEmpty ? null : audioTracks.first.index);
+      final defaultAudioIndex = defaultCastAudioIndex(
+        audioTracks,
+        resolved.playbackSource?.activeAudioStreamIndex,
+      );
       final selectedAudioIndex =
           preferredAudioIndex != null &&
               audioTracks.any((t) => t.index == preferredAudioIndex)
@@ -270,7 +282,7 @@ class CastController extends _CastControllerBase
               preferredSubtitleIndex >= 0 &&
               preferredSubtitleIndex < subtitles.length
           ? preferredSubtitleIndex
-          : _pickDefaultSubtitleIndex(subtitles);
+          : pickDefaultCastSubtitleIndex(subtitles);
 
       final initialPos = resolved.startPosition;
       final initialDuration =
@@ -298,6 +310,8 @@ class CastController extends _CastControllerBase
           routeMode: LanCastRouteMode.direct,
           transportState: DlnaTransportState.transitioning,
           position: initialPos,
+          confirmed: initialPos,
+          phase: CastSessionPhase.preparing,
           duration: initialDuration,
           volume: 50,
           muted: false,
@@ -310,6 +324,7 @@ class CastController extends _CastControllerBase
         ),
       );
 
+      _monitor = CastSession(initialPos, DateTime.now());
       _resources = _ActiveCastResources(
         userId: resolved.userId,
         serverId: resolved.serverId,
@@ -326,33 +341,16 @@ class CastController extends _CastControllerBase
       await _pushCurrentToDevice(
         device: device,
         seekTo: initialPos,
+        initial: compatible ? CastRoute.compatible : CastRoute.original,
         generation: gen,
       );
       if (!ref.mounted || gen != _generation) return false;
 
+      if (_monitor.phase == CastSessionPhase.failed) return false;
       // Read initial device volume/mute best-effort.
-      await _syncInitialVolume(device, gen);
-      if (!ref.mounted || gen != _generation) return false;
+      unawaited(_syncInitialVolume(device, gen));
 
-      // Report playback start to upstream server (Jellyfin/Emby/FnMovie).
-      if (resolved.client != null && resolved.playbackSource != null) {
-        unawaited(
-          resolved.client!
-              .reportPlaybackStarted(
-                resolved.playbackSource!.session,
-                position: initialPos,
-                isPaused: false,
-              )
-              .catchError((_) {}),
-        );
-      }
-
-      _hasObservedPlaying = false;
-      _consecutiveStoppedPolls = 0;
-      _consecutivePollErrors = 0;
-      _seekHoldUntil = null;
-      _pendingSeekTarget = null;
-      _lastProgressSyncAt = DateTime.now();
+      _seekRunning = false;
       _startPolling();
       await _updateNotification();
       return true;
@@ -367,7 +365,9 @@ class CastController extends _CastControllerBase
   /// Switches the active cast session to another DLNA device at current position.
   Future<void> switchDevice(DlnaDevice newDevice) async {
     final current = state.session;
-    if (current == null || current.device.udn == newDevice.udn) return;
+    if (current == null || current.device.udn == newDevice.udn || current.busy) {
+      return;
+    }
     if (kIsWeb) {
       await _webControl(action: 'switchDevice', deviceUdn: newDevice.udn);
       return;
@@ -375,10 +375,32 @@ class CastController extends _CastControllerBase
     await startCast(
       device: newDevice,
       itemId: current.item.id,
-      startPosition: current.position,
+      startPosition: current.confirmed ?? current.position,
       episodesHint: current.episodes,
       preferredAudioIndex: current.selectedAudioIndex,
       preferredSubtitleIndex: current.selectedSubtitleIndex,
+    );
+  }
+
+  Future<void> retryCast({bool compatible = false}) async {
+    final current = state.session;
+    if (current == null ||
+        current.busy ||
+        current.phase != CastSessionPhase.failed) {
+      return;
+    }
+    if (kIsWeb) {
+      await _webControl(action: compatible ? 'compatible' : 'retry');
+      return;
+    }
+    await startCast(
+      device: current.device,
+      itemId: current.item.id,
+      startPosition: current.confirmed ?? current.position,
+      episodesHint: current.episodes,
+      preferredAudioIndex: current.selectedAudioIndex,
+      preferredSubtitleIndex: current.selectedSubtitleIndex,
+      compatible: compatible,
     );
   }
 
@@ -393,6 +415,7 @@ class CastController extends _CastControllerBase
   }
 
   Future<void> play() async {
+    if (state.session?.blocked == true) return;
     final current = state.session;
     if (current == null) return;
     if (kIsWeb) {
@@ -415,6 +438,7 @@ class CastController extends _CastControllerBase
   }
 
   Future<void> pause() async {
+    if (state.session?.blocked == true) return;
     final current = state.session;
     if (current == null) return;
     if (kIsWeb) {
@@ -437,7 +461,29 @@ class CastController extends _CastControllerBase
     }
   }
 
+  bool _seekRunning = false;
+  Duration? _queuedSeek;
+
   Future<void> seek(Duration position) async {
+    final current = state.session;
+    if (current == null || current.blocked) return;
+    _queuedSeek = position;
+    if (_seekRunning) return;
+    final gen = _generation;
+    _seekRunning = true;
+    try {
+      while (ref.mounted && gen == _generation && _queuedSeek != null) {
+        final latest = _queuedSeek!;
+        _queuedSeek = null;
+        await _sendSeek(latest);
+      }
+    } finally {
+      if (gen == _generation) _seekRunning = false;
+    }
+  }
+
+  Future<void> _sendSeek(Duration position) async {
+    if (state.session?.blocked == true) return;
     final current = state.session;
     if (current == null) return;
     final clamped = position < Duration.zero
@@ -446,17 +492,17 @@ class CastController extends _CastControllerBase
         ? current.duration
         : position;
     if (kIsWeb) {
+      state = state.copyWith(
+        session: current.copyWith(
+          position: clamped,
+          phase: CastSessionPhase.seeking,
+        ),
+      );
       await _webControl(action: 'seek', positionMs: clamped.inMilliseconds);
       return;
     }
-    _pendingSeekTarget = clamped;
-    _seekHoldUntil = DateTime.now().add(const Duration(milliseconds: 1800));
     final res = _resources;
-    if (res != null) {
-      res.pendingInitialSeek = null;
-      res.pendingInitialSeekAttempts = 0;
-      res.pendingInitialSeekStartedAt = null;
-    }
+    _monitor.seek(clamped, DateTime.now());
     if (res != null && res.isLocalTranscoding) {
       final gen = _generation;
       state = state.copyWith(
@@ -466,6 +512,7 @@ class CastController extends _CastControllerBase
         await _pushCurrentToDevice(
           device: current.device,
           seekTo: clamped,
+          initial: _monitor.route,
           generation: gen,
           stopBeforePush: true,
         );
@@ -475,12 +522,18 @@ class CastController extends _CastControllerBase
       return;
     }
     state = state.copyWith(
-      session: current.copyWith(position: clamped, error: null),
+      session: current.copyWith(
+        position: clamped,
+        phase: CastSessionPhase.seeking,
+        error: null,
+      ),
     );
     try {
-      await ref.read(dlnaTransportGatewayProvider).seek(current.device, clamped);
-    } catch (error) {
-      _setSessionError(error.toString());
+      await ref
+          .read(dlnaTransportGatewayProvider)
+          .seek(current.device, clamped);
+    } catch (_) {
+      // The monitor retries and verifies the receiver position.
     }
   }
 
@@ -491,6 +544,7 @@ class CastController extends _CastControllerBase
   }
 
   Future<void> setVolume(int volume) async {
+    if (state.session?.blocked == true) return;
     final current = state.session;
     if (current == null || !current.volumeSupported) return;
     final clamped = volume.clamp(0, 100);
@@ -517,6 +571,7 @@ class CastController extends _CastControllerBase
   }
 
   Future<void> toggleMute() async {
+    if (state.session?.blocked == true) return;
     final current = state.session;
     if (current == null || !current.volumeSupported) return;
     final nextMuted = !current.muted;
@@ -554,18 +609,19 @@ class CastController extends _CastControllerBase
   @override
   Future<void> nextEpisode() async {
     final current = state.session;
-    if (current == null || !current.hasNextEpisode) return;
-    await selectEpisode(current.episodes[current.currentEpisodeIndex + 1]);
+    final episode = current?.nextEpisode;
+    if (episode != null) await selectEpisode(episode);
   }
 
   Future<void> previousEpisode() async {
     final current = state.session;
-    if (current == null || !current.hasPreviousEpisode) return;
-    await selectEpisode(current.episodes[current.currentEpisodeIndex - 1]);
+    final episode = current?.previousEpisode;
+    if (episode != null) await selectEpisode(episode);
   }
 
   /// Switches audio track and re-pushes the stream from the current position.
   Future<void> selectAudioTrack(int streamIndex) async {
+    if (state.session?.blocked == true) return;
     final current = state.session;
     if (current == null || current.selectedAudioIndex == streamIndex) return;
     if (kIsWeb) {
@@ -595,6 +651,7 @@ class CastController extends _CastControllerBase
   /// Switches subtitle (`null` disables subtitles) and re-pushes the stream
   /// from the current position.
   Future<void> selectSubtitle(int? subtitleIndex) async {
+    if (state.session?.blocked == true) return;
     final current = state.session;
     if (current == null || current.selectedSubtitleIndex == subtitleIndex) {
       return;
@@ -630,7 +687,9 @@ class CastController extends _CastControllerBase
   /// Stops casting cleanly, persists playback progress, and releases all
   /// local relay and Android foreground resources.
   Future<void> stopCast() async {
+    _queuedSeek = null;
     if (kIsWeb) {
+      _webRevision++;
       _pollTimer?.cancel();
       _pollTimer = null;
       try {
@@ -641,11 +700,6 @@ class CastController extends _CastControllerBase
       return;
     }
     _generation++;
-    _seekHoldUntil = null;
-    _pendingSeekTarget = null;
-    _hasObservedPlaying = false;
-    _consecutiveStoppedPolls = 0;
-    _consecutivePollErrors = 0;
     _pollTimer?.cancel();
     _pollTimer = null;
     await _persistProgress(finalStop: true);
@@ -659,11 +713,6 @@ class CastController extends _CastControllerBase
   @override
   Future<void> _endSessionFromRemote({required bool forcePlayed}) async {
     _generation++;
-    _seekHoldUntil = null;
-    _pendingSeekTarget = null;
-    _hasObservedPlaying = false;
-    _consecutiveStoppedPolls = 0;
-    _consecutivePollErrors = 0;
     _pollTimer?.cancel();
     _pollTimer = null;
     await _persistProgress(finalStop: true, forcePlayed: forcePlayed);
@@ -677,7 +726,10 @@ class CastController extends _CastControllerBase
   Future<({String itemId, Duration position})?> switchToLocalPlayback() async {
     final current = state.session;
     if (current == null) return null;
-    final resume = (itemId: current.item.id, position: current.position);
+    final resume = (
+      itemId: current.item.id,
+      position: current.confirmed ?? current.position,
+    );
     await stopCast();
     return resume;
   }

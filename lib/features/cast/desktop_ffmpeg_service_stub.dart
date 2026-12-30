@@ -30,6 +30,8 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
   SubtitleSource? subtitle,
   int? subtitleOrdinal,
   String? externalSubtitleLocalPath,
+  bool forceVideo = false,
+  bool lowBitrate = false,
   Duration startPosition = Duration.zero,
 }) async {
   throw UnsupportedError('Desktop FFmpeg transcoding is not supported here.');

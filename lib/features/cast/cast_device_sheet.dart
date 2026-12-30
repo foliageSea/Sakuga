@@ -48,14 +48,10 @@ Future<bool> showCastDevicePicker(
 
   if (switchOnly) {
     await controller.switchDevice(selected);
-    if (context.mounted) {
-      showAppToast(
-        context,
-        context.l10n.castSwitchedDevice(selected.friendlyName),
-        type: AppToastType.success,
-      );
-    }
-    return true;
+    final session = container.read(castControllerProvider).session;
+    return session != null &&
+        session.device.udn == selected.udn &&
+        session.phase != CastSessionPhase.failed;
   }
 
   if (itemId == null || itemId.isEmpty) return false;

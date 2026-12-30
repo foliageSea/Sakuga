@@ -10,6 +10,7 @@ class LanCastMediaTarget {
     this.subtitleUri,
     this.localHostIp,
     this.close,
+    this.lastRequest,
   });
 
   final Uri mediaUri;
@@ -18,6 +19,7 @@ class LanCastMediaTarget {
   final Uri? subtitleUri;
   final String? localHostIp;
   final Future<void> Function()? close;
+  final DateTime? Function()? lastRequest;
 }
 
 abstract interface class DlnaTransportGateway {

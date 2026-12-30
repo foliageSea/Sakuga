@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 
 import '../../app/theme.dart';
+import '../../core/settings/settings.dart';
 import '../../data/media_server/media_models.dart';
 import '../../data/media_server/playback_models.dart';
 import '../../shared/app_toast.dart';
@@ -114,17 +115,17 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
         child: CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.space): () {
-              if (!session.busy) {
+              if (!session.blocked) {
                 unawaited(controller.togglePlayPause());
               }
             },
             const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
-              if (!session.busy) {
+              if (!session.blocked) {
                 unawaited(controller.seekBy(const Duration(seconds: -15)));
               }
             },
             const SingleActivator(LogicalKeyboardKey.arrowRight): () {
-              if (!session.busy) {
+              if (!session.blocked) {
                 unawaited(controller.seekBy(const Duration(seconds: 15)));
               }
             },

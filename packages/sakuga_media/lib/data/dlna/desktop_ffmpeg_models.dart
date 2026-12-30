@@ -44,7 +44,12 @@ class DesktopMediaProbeResult {
   final Duration? duration;
 }
 
-enum DesktopTranscodeMode { remux, burnTextSubtitle, burnBitmapSubtitle }
+enum DesktopTranscodeMode {
+  remux,
+  compatible,
+  burnTextSubtitle,
+  burnBitmapSubtitle,
+}
 
 /// Running local FFmpeg HLS transcoding session managed by [CastController].
 class DesktopTranscodeSession {
@@ -263,6 +268,7 @@ List<String> buildDesktopTranscodeArgs({
   required String segmentPatternPath,
   required DesktopTranscodeMode mode,
   required String videoEncoder,
+  bool lowBitrate = false,
   Map<String, String> headers = const {},
   int? audioStreamIndex,
   String? externalSubtitlePath,
@@ -298,7 +304,11 @@ List<String> buildDesktopTranscodeArgs({
 
   final audioMap = audioStreamIndex != null ? '0:$audioStreamIndex' : '0:a:0?';
 
+  const scale =
+      "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
+  final videoArgs = _videoEncoderArgs(videoEncoder);
   switch (mode) {
+    case DesktopTranscodeMode.compatible:
     case DesktopTranscodeMode.remux:
       args.addAll([
         '-map',
@@ -306,8 +316,13 @@ List<String> buildDesktopTranscodeArgs({
         '-map',
         audioMap,
         '-sn',
-        '-c:v',
-        'copy',
+        if (mode == DesktopTranscodeMode.remux) ...[
+          '-c:v',
+          'copy',
+        ] else ...[
+          if (lowBitrate) ...['-vf', scale],
+          ...videoArgs,
+        ],
         '-c:a',
         'aac',
         '-b:a',
@@ -338,10 +353,10 @@ List<String> buildDesktopTranscodeArgs({
         audioMap,
         '-sn',
         '-vf',
-        vf,
+        lowBitrate ? '$vf,$scale' : vf,
         if (hasStart) '-af',
         if (hasStart) 'asetpts=PTS-STARTPTS',
-        ..._videoEncoderArgs(videoEncoder),
+        ...videoArgs,
         '-c:a',
         'aac',
         '-b:a',
@@ -354,13 +369,13 @@ List<String> buildDesktopTranscodeArgs({
       final subIdx = embeddedSubtitleStreamIndex ?? 0;
       args.addAll([
         '-filter_complex',
-        '[0:v:0][0:$subIdx]overlay=eof_action=pass[v]',
+        '[0:v:0][0:$subIdx]overlay=eof_action=pass${lowBitrate ? ',$scale' : ''}[v]',
         '-map',
         '[v]',
         '-map',
         audioMap,
         '-sn',
-        ..._videoEncoderArgs(videoEncoder),
+        ...videoArgs,
         '-c:a',
         'aac',
         '-b:a',
@@ -370,6 +385,17 @@ List<String> buildDesktopTranscodeArgs({
       ]);
   }
 
+  if (lowBitrate && mode != DesktopTranscodeMode.remux) {
+    for (final entry in const {
+      '-b:v': '3M',
+      '-maxrate': '4M',
+      '-bufsize': '8M',
+      '-b:a': '128k',
+    }.entries) {
+      final index = args.lastIndexOf(entry.key);
+      if (index >= 0) args[index + 1] = entry.value;
+    }
+  }
   args.addAll([
     '-f',
     'hls',

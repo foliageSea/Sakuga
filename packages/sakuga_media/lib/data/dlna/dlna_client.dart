@@ -219,7 +219,9 @@ class DlnaClient {
     request.headers.contentLength = bytes.length;
     request.add(bytes);
     final response = await request.close().timeout(const Duration(seconds: 6));
-    final responseBody = await utf8.decodeStream(response);
+    final responseBody = await utf8.decodeStream(
+      response.timeout(const Duration(seconds: 6)),
+    );
     return (statusCode: response.statusCode, body: responseBody);
   }
 

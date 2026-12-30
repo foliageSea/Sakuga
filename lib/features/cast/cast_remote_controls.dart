@@ -16,10 +16,11 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final statusDotColor = session.error != null
+    final statusDotColor =
+        session.error != null || session.phase == CastSessionPhase.failed
         ? const Color(0xFFFB7185)
-        : (session.busy ||
-                session.transportState == DlnaTransportState.transitioning)
+        : (session.blocked ||
+              session.transportState == DlnaTransportState.transitioning)
         ? const Color(0xFFFBBF24)
         : const Color(0xFF4ADE80);
     return Stack(
@@ -274,7 +275,7 @@ class _ControlsColumn extends ConsumerWidget {
             PlayerSlider(
               key: const ValueKey('cast-seek-slider'),
               value: effectiveProgress,
-              enabled: !session.busy && session.duration > Duration.zero,
+              enabled: !session.blocked && session.duration > Duration.zero,
               onChange: onScrubProgress,
               onEnd: onCommitProgress,
               tooltipBuilder: (value) => Text(
@@ -297,10 +298,14 @@ class _ControlsColumn extends ConsumerWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                Text(
-                  session.busy ? l.castConnecting : stateLabel,
-                  style: theme.typography.body.xs.copyWith(
-                    color: const Color(0xCCFFFFFF),
+                Flexible(
+                  child: Text(
+                    castStatus(context, session) ?? stateLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.xs.copyWith(
+                      color: const Color(0xCCFFFFFF),
+                    ),
                   ),
                 ),
                 Text(
@@ -320,7 +325,7 @@ class _ControlsColumn extends ConsumerWidget {
                   key: const ValueKey('cast-prev-episode'),
                   icon: FLucideIcons.skipBack,
                   semanticsLabel: l.castPreviousEpisode,
-                  enabled: session.hasPreviousEpisode && !session.busy,
+                  enabled: session.hasPreviousEpisode && !session.blocked,
                   onTap: () => unawaited(controller.previousEpisode()),
                 ),
                 _GlassIconCircle(
@@ -328,7 +333,7 @@ class _ControlsColumn extends ConsumerWidget {
                   icon: FLucideIcons.rotateCcw,
                   semanticsLabel: l.castSeekBack15,
                   badge: '15',
-                  enabled: !session.busy,
+                  enabled: !session.blocked,
                   onTap: () => unawaited(
                     controller.seekBy(const Duration(seconds: -15)),
                   ),
@@ -339,7 +344,7 @@ class _ControlsColumn extends ConsumerWidget {
                   child: _HoverableTap(
                     key: const ValueKey('cast-play-pause'),
                     borderRadius: BorderRadius.circular(999),
-                    enabled: !session.busy,
+                    enabled: !session.blocked,
                     onTap: () => unawaited(controller.togglePlayPause()),
                     builder: (hovered) => AnimatedScale(
                       scale: hovered ? 1.05 : 1.0,
@@ -358,7 +363,9 @@ class _ControlsColumn extends ConsumerWidget {
                             ),
                           ],
                         ),
-                        child: session.busy
+                        child:
+                            session.blocked &&
+                                session.phase != CastSessionPhase.failed
                             ? const Center(
                                 child: SizedBox(
                                   width: 22,
@@ -382,16 +389,15 @@ class _ControlsColumn extends ConsumerWidget {
                   icon: FLucideIcons.rotateCw,
                   semanticsLabel: l.castSeekForward15,
                   badge: '15',
-                  enabled: !session.busy,
-                  onTap: () => unawaited(
-                    controller.seekBy(const Duration(seconds: 15)),
-                  ),
+                  enabled: !session.blocked,
+                  onTap: () =>
+                      unawaited(controller.seekBy(const Duration(seconds: 15))),
                 ),
                 _GlassIconCircle(
                   key: const ValueKey('cast-next-episode'),
                   icon: FLucideIcons.skipForward,
                   semanticsLabel: l.castNextEpisode,
-                  enabled: session.hasNextEpisode && !session.busy,
+                  enabled: session.hasNextEpisode && !session.blocked,
                   onTap: () => unawaited(controller.nextEpisode()),
                 ),
               ],
@@ -469,6 +475,7 @@ class _ControlsColumn extends ConsumerWidget {
                 icon: FLucideIcons.headphones,
                 label: l.audioTracks,
                 valueLabel: audioShort,
+                enabled: !session.blocked,
                 onTap: onOpenAudio,
               ),
             ),
@@ -479,6 +486,7 @@ class _ControlsColumn extends ConsumerWidget {
                 icon: FLucideIcons.captions,
                 label: l.subtitles,
                 valueLabel: subShort,
+                enabled: !session.blocked,
                 onTap: onOpenSubtitle,
               ),
             ),
@@ -490,7 +498,7 @@ class _ControlsColumn extends ConsumerWidget {
                   icon: FLucideIcons.listVideo,
                   label: l.episodes,
                   valueLabel: epShort,
-                  enabled: session.episodes.isNotEmpty,
+                  enabled: !session.blocked && session.episodes.isNotEmpty,
                   onTap: onOpenEpisodes,
                 ),
               ),
@@ -499,7 +507,7 @@ class _ControlsColumn extends ConsumerWidget {
         ),
 
         // Desktop-only inline scrollable Episode Strip (all episodes + full list button)
-        if (wide && session.episodes.isNotEmpty)
+        if (wide && !session.blocked && session.episodes.isNotEmpty)
           _WideEpisodeStrip(
             episodes: session.episodes,
             activeItemId: session.item.id,
@@ -512,6 +520,32 @@ class _ControlsColumn extends ConsumerWidget {
             },
           ),
 
+        if (session.phase == CastSessionPhase.failed && !session.busy)
+          Row(
+            children: [
+              Expanded(
+                child: _ActionPillButton(
+                  key: const ValueKey('cast-retry'),
+                  icon: FLucideIcons.refreshCw,
+                  label: l.castRetry,
+                  onTap: () => unawaited(controller.retryCast()),
+                ),
+              ),
+              if (session.canTranscode &&
+                  ref.watch(settingsProvider).castLocalTranscodeEnabled) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _ActionPillButton(
+                    key: const ValueKey('cast-compatible'),
+                    icon: FLucideIcons.tv,
+                    label: l.castCompatible,
+                    onTap: () =>
+                        unawaited(controller.retryCast(compatible: true)),
+                  ),
+                ),
+              ],
+            ],
+          ),
         // Session Actions Row: Switch to Local + Stop Casting
         Row(
           children: [
@@ -547,4 +581,26 @@ class _ControlsColumn extends ConsumerWidget {
       ],
     );
   }
+}
+
+String? castStatus(BuildContext context, CastSessionState session) {
+  final l = context.l10n;
+  if (session.failure == CastFailure.seek) return l.castSeekFailed;
+  return switch (session.phase) {
+    CastSessionPhase.preparing => l.castPreparing,
+    CastSessionPhase.connecting => l.castConnecting,
+    CastSessionPhase.buffering => l.castBuffering,
+    CastSessionPhase.switching => l.castSwitching,
+    CastSessionPhase.seeking => l.castSeeking,
+    CastSessionPhase.recovering => l.castRecovering,
+    CastSessionPhase.reconnecting => l.castReconnecting,
+    CastSessionPhase.failed => switch (session.failure) {
+      CastFailure.network => l.castNetwork,
+      CastFailure.otherMedia => l.castOtherMedia,
+      CastFailure.unverified => l.castUnverified,
+      CastFailure.startup => l.castStartup,
+      _ => l.castIncompatible,
+    },
+    _ => session.busy ? l.castConnecting : null,
+  };
 }

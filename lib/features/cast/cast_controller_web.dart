@@ -1,12 +1,15 @@
 part of 'cast_controller.dart';
 
 mixin _CastControllerWeb on _CastControllerBase {
+  int _webRevision = 0;
+  int _webPending = 0;
   Future<void> _syncWebSessionOnce() async {
-    if (!kIsWeb || _pollingInFlight) return;
+    if (!kIsWeb || _pollingInFlight || _webPending > 0) return;
+    final rev = _webRevision;
     _pollingInFlight = true;
     try {
       final data = await ref.read(gatewayCastClientProvider).fetchSession();
-      if (!ref.mounted) return;
+      if (!ref.mounted || rev != _webRevision) return;
       _applyWebSession(data);
     } catch (_) {
       // Ignore transient web poll errors.
@@ -27,8 +30,12 @@ mixin _CastControllerWeb on _CastControllerBase {
     bool clearSubtitle = false,
   }) async {
     final current = state.session;
+    final rev = ++_webRevision;
+    _webPending++;
     if (current != null &&
-        (action == 'selectAudio' ||
+        (action == 'retry' ||
+            action == 'compatible' ||
+            action == 'selectAudio' ||
             action == 'selectSubtitle' ||
             action == 'selectEpisode' ||
             action == 'switchDevice')) {
@@ -48,11 +55,13 @@ mixin _CastControllerWeb on _CastControllerBase {
             subtitleIndex: subtitleIndex,
             clearSubtitle: clearSubtitle,
           );
-      if (!ref.mounted) return;
+      if (!ref.mounted || rev != _webRevision) return;
       _applyWebSession(data);
     } catch (error) {
       if (!ref.mounted) return;
-      _setSessionError(error.toString());
+      if (rev == _webRevision) _setSessionError(error.toString());
+    } finally {
+      _webPending--;
     }
   }
 
@@ -66,6 +75,10 @@ mixin _CastControllerWeb on _CastControllerBase {
       return;
     }
     final nextSession = CastSessionState(
+      canTranscode: data.canTranscode,
+      phase: data.phase,
+      failure: data.failure,
+      confirmed: data.confirmed,
       device: data.device,
       item: data.item,
       serverId: data.serverId,
