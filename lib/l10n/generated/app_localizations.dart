@@ -4117,6 +4117,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Skip timings saved'**
   String get seriesSkipSaved;
+
+  /// No description provided for @checkForUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get checkForUpdates;
+
+  /// No description provided for @updateChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates…'**
+  String get updateChecking;
+
+  /// No description provided for @updateUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re up to date'**
+  String get updateUpToDate;
+
+  /// No description provided for @updateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Update available: {version}'**
+  String updateAvailable(String version);
+
+  /// No description provided for @updateAvailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Available'**
+  String get updateAvailableTitle;
+
+  /// No description provided for @updateCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to check for updates. Tap to retry'**
+  String get updateCheckFailed;
+
+  /// No description provided for @updateCheckIdleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub Releases'**
+  String get updateCheckIdleSubtitle;
+
+  /// No description provided for @updateGoToDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get updateGoToDownload;
+
+  /// No description provided for @updateIgnoreVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this version'**
+  String get updateIgnoreVersion;
+
+  /// No description provided for @updateRemindLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get updateRemindLater;
+
+  /// No description provided for @updateNoReleaseNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'No release notes provided.'**
+  String get updateNoReleaseNotes;
 }
 
 class _AppLocalizationsDelegate

@@ -58,32 +58,93 @@ mixin _SettingsAboutTab on _SettingsPageBase {
     final isDark = colors.brightness == Brightness.dark;
     final radius = theme.style.borderRadius.md;
     final packageInfo = ref.watch(packageInfoProvider);
+    final showUpdateCheck = isAppUpdateCheckSupported;
+    final updateState = showUpdateCheck
+        ? ref.watch(updateControllerProvider)
+        : const UpdateCheckState();
 
-    Widget pill(String text, {IconData? icon}) => DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.muted,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colors.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 5,
-          children: [
-            if (icon != null)
-              Icon(icon, size: 12, color: colors.mutedForeground),
-            Text(
-              text,
-              style: theme.typography.body.xs.copyWith(
-                color: colors.mutedForeground,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
+    Future<void> handleUpdateTap() async {
+      final current = ref.read(updateControllerProvider);
+      if (current.isAvailable && current.release != null) {
+        final currentVer =
+            current.currentVersion ?? packageInfo.asData?.value.version ?? '';
+        if (mounted) {
+          await showAppUpdateDialog(
+            context,
+            ref,
+            release: current.release!,
+            currentVersion: currentVer,
+          );
+        }
+        return;
+      }
+      if (current.status == UpdateCheckStatus.checking) return;
+      final result = await ref
+          .read(updateControllerProvider.notifier)
+          .checkNow();
+      if (!context.mounted) return;
+      if (result.isAvailable && result.release != null) {
+        await showAppUpdateDialog(
+          context,
+          ref,
+          release: result.release!,
+          currentVersion:
+              result.currentVersion ?? packageInfo.asData?.value.version ?? '',
+        );
+      }
+    }
+
+    Widget pill(
+      String text, {
+      Key? key,
+      IconData? icon,
+      Color? backgroundColor,
+      Color? borderColor,
+      Color? foregroundColor,
+      FontWeight fontWeight = FontWeight.w500,
+      VoidCallback? onTap,
+    }) {
+      final fg = foregroundColor ?? colors.mutedForeground;
+      final content = DecoratedBox(
+        key: onTap == null ? key : null,
+        decoration: BoxDecoration(
+          color: backgroundColor ?? colors.muted,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borderColor ?? colors.border),
         ),
-      ),
-    );
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 26),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 5,
+              children: [
+                if (icon != null) Icon(icon, size: 12, color: fg),
+                Text(
+                  text,
+                  style: theme.typography.body.xs.copyWith(
+                    color: fg,
+                    fontWeight: fontWeight,
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (onTap == null) return content;
+      return GestureDetector(
+        key: key,
+        onTap: onTap,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: content,
+        ),
+      );
+    }
 
     return Align(
       alignment: AlignmentDirectional.topStart,
@@ -146,14 +207,29 @@ mixin _SettingsAboutTab on _SettingsPageBase {
               data: (info) => Wrap(
                 spacing: 8,
                 runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   pill('${l.version} ${info.version} (${info.buildNumber})'),
+                  if (showUpdateCheck &&
+                      updateState.isAvailable &&
+                      updateState.release != null)
+                    pill(
+                      updateState.release!.tagName,
+                      key: const ValueKey('about-update-pill'),
+                      icon: FLucideIcons.arrowUp,
+                      backgroundColor: colors.primary.withValues(alpha: 0.14),
+                      borderColor: colors.primary.withValues(alpha: 0.35),
+                      foregroundColor: colors.primary,
+                      fontWeight: FontWeight.w600,
+                      onTap: () => unawaited(handleUpdateTap()),
+                    ),
                   pill('Apache-2.0', icon: FLucideIcons.scale),
                 ],
               ),
               loading: () => Wrap(
                 spacing: 8,
                 runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   pill(l.loading),
                   pill('Apache-2.0', icon: FLucideIcons.scale),
@@ -207,6 +283,16 @@ mixin _SettingsAboutTab on _SettingsPageBase {
               ),
             );
 
+            final updateSubtitle = switch (updateState.status) {
+              UpdateCheckStatus.checking => l.updateChecking,
+              UpdateCheckStatus.available => l.updateAvailable(
+                updateState.release?.tagName ?? '',
+              ),
+              UpdateCheckStatus.upToDate => l.updateUpToDate,
+              UpdateCheckStatus.error => l.updateCheckFailed,
+              UpdateCheckStatus.idle => l.updateCheckIdleSubtitle,
+            };
+
             final actionsCard = Surface(
               key: const ValueKey('about-actions-card'),
               padding: 0,
@@ -215,6 +301,22 @@ mixin _SettingsAboutTab on _SettingsPageBase {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (showUpdateCheck) ...[
+                      _AboutActionRow(
+                        key: const ValueKey('check-for-updates'),
+                        icon: updateState.isAvailable
+                            ? FLucideIcons.arrowUp
+                            : FLucideIcons.refreshCw,
+                        title: l.checkForUpdates,
+                        subtitle: updateSubtitle,
+                        trailing: updateState.isAvailable
+                            ? FLucideIcons.chevronRight
+                            : FLucideIcons.refreshCw,
+                        compact: compact,
+                        onTap: () => unawaited(handleUpdateTap()),
+                      ),
+                      Divider(height: 1, thickness: 1, color: colors.border),
+                    ],
                     _AboutActionRow(
                       key: const ValueKey('github-repository'),
                       icon: FLucideIcons.code,

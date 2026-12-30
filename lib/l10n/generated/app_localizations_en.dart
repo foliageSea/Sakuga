@@ -2204,4 +2204,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seriesSkipSaved => 'Skip timings saved';
+
+  @override
+  String get checkForUpdates => 'Check for updates';
+
+  @override
+  String get updateChecking => 'Checking for updates…';
+
+  @override
+  String get updateUpToDate => 'You\'re up to date';
+
+  @override
+  String updateAvailable(String version) {
+    return 'Update available: $version';
+  }
+
+  @override
+  String get updateAvailableTitle => 'Update Available';
+
+  @override
+  String get updateCheckFailed => 'Failed to check for updates. Tap to retry';
+
+  @override
+  String get updateCheckIdleSubtitle => 'GitHub Releases';
+
+  @override
+  String get updateGoToDownload => 'Download';
+
+  @override
+  String get updateIgnoreVersion => 'Skip this version';
+
+  @override
+  String get updateRemindLater => 'Later';
+
+  @override
+  String get updateNoReleaseNotes => 'No release notes provided.';
 }

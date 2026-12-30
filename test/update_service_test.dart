@@ -1,0 +1,182 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sakuga/core/settings/settings.dart';
+import 'package:sakuga/features/update/app_version.dart';
+import 'package:sakuga/features/update/update_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+class _FakeReleaseFetcher implements ReleaseFetcher {
+  _FakeReleaseFetcher(this.handler);
+
+  final Future<ReleaseFetchResult> Function({
+    required String currentVersion,
+    String? etag,
+  })
+  handler;
+
+  int callCount = 0;
+  String? lastEtag;
+
+  @override
+  Future<ReleaseFetchResult> fetchLatest({
+    required String currentVersion,
+    String? etag,
+  }) {
+    callCount++;
+    lastEtag = etag;
+    return handler(currentVersion: currentVersion, etag: etag);
+  }
+}
+
+void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  group('AppVersion', () {
+    test('parses and compares SemVer strings including v-prefix and build', () {
+      final v050 = AppVersion.tryParse('0.5.0+15')!;
+      final v051 = AppVersion.tryParse('v0.5.1')!;
+      final v0100 = AppVersion.tryParse('V0.10.0')!;
+      final rc1 = AppVersion.tryParse('1.0.0-rc.1')!;
+      final rc2 = AppVersion.tryParse('1.0.0-rc.2')!;
+      final beta10 = AppVersion.tryParse('1.0.0-beta.10')!;
+      final beta2 = AppVersion.tryParse('1.0.0-beta.2')!;
+      final stable1 = AppVersion.tryParse('1.0.0')!;
+
+      expect(v051 > v050, isTrue);
+      expect(v0100 > v051, isTrue);
+      expect(stable1 > rc2, isTrue);
+      expect(rc2 > rc1, isTrue);
+      expect(beta10 > beta2, isTrue);
+      expect(AppVersion.tryParse('not-a-version'), isNull);
+    });
+  });
+
+  group('ReleaseInfo', () {
+    test('parses valid GitHub release and rejects drafts/prereleases/foreign urls', () {
+      final valid = ReleaseInfo.fromGithubPayload({
+        'tag_name': 'v0.5.1',
+        'name': 'Sakuga v0.5.1',
+        'body': '## Highlights\n- Intro skip\n- Directory filters',
+        'html_url': 'https://github.com/foliageSea/Sakuga/releases/tag/v0.5.1',
+        'published_at': '2026-12-30T00:00:00Z',
+        'draft': false,
+        'prerelease': false,
+      });
+      expect(valid, isNotNull);
+      expect(valid!.version, '0.5.1');
+      expect(valid.tagName, 'v0.5.1');
+
+      expect(
+        ReleaseInfo.fromGithubPayload({
+          'tag_name': 'v0.6.0-beta.1',
+          'html_url': 'https://github.com/foliageSea/Sakuga/releases/tag/v0.6.0-beta.1',
+          'prerelease': true,
+        }),
+        isNull,
+      );
+      expect(
+        ReleaseInfo.fromGithubPayload({
+          'tag_name': 'v0.5.2',
+          'html_url': 'https://evil.example/releases/v0.5.2',
+          'draft': false,
+          'prerelease': false,
+        }),
+        isNull,
+      );
+    });
+  });
+
+  group('UpdateController', () {
+    test('caches release for 24h, supports ETag 304, and dismiss clears unread badge', () async {
+      final release = ReleaseInfo(
+        tagName: 'v0.5.1',
+        version: '0.5.1',
+        name: 'v0.5.1',
+        body: '### Added\n- Feature A',
+        htmlUrl: 'https://github.com/foliageSea/Sakuga/releases/tag/v0.5.1',
+        publishedAt: DateTime.utc(2026, 12, 30),
+      );
+      final fetcher = _FakeReleaseFetcher(({
+        required String currentVersion,
+        String? etag,
+      }) async {
+        if (etag == '"etag-1"') {
+          return const ReleaseFetchResult(etag: '"etag-1"', notModified: true);
+        }
+        return ReleaseFetchResult(release: release, etag: '"etag-1"');
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          preferencesProvider.overrideWithValue(SharedPreferencesAsync()),
+          currentAppVersionProvider.overrideWith((_) async => '0.5.0'),
+          releaseFetcherProvider.overrideWithValue(fetcher),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final t0 = DateTime.utc(2026, 12, 30, 8, 0);
+      final first = await container
+          .read(updateControllerProvider.notifier)
+          .checkIfNeeded(now: t0);
+      expect(fetcher.callCount, 1);
+      expect(first.status, UpdateCheckStatus.available);
+      expect(first.hasUnreadUpdate, isTrue);
+      expect(container.read(hasUnreadAppUpdateProvider), isTrue);
+
+      // Second silent check within 24h hits local cache without network call.
+      final second = await container
+          .read(updateControllerProvider.notifier)
+          .checkIfNeeded(now: t0.add(const Duration(hours: 6)));
+      expect(fetcher.callCount, 1);
+      expect(second.status, UpdateCheckStatus.available);
+
+      // Manual check bypasses cooldown and sends cached ETag -> 304 reuses release.
+      final manual = await container
+          .read(updateControllerProvider.notifier)
+          .checkNow(now: t0.add(const Duration(hours: 6)));
+      expect(fetcher.callCount, 2);
+      expect(fetcher.lastEtag, '"etag-1"');
+      expect(manual.status, UpdateCheckStatus.available);
+      expect(manual.release?.version, '0.5.1');
+
+      // Dismissing clears the unread badge but keeps available status in About.
+      await container
+          .read(updateControllerProvider.notifier)
+          .dismissRelease('0.5.1');
+      expect(container.read(hasUnreadAppUpdateProvider), isFalse);
+      expect(container.read(updateControllerProvider).isAvailable, isTrue);
+    });
+
+    test('silent check swallows errors while manual check reports error', () async {
+      final fetcher = _FakeReleaseFetcher(({
+        required String currentVersion,
+        String? etag,
+      }) async => throw Exception('offline'));
+
+      final container = ProviderContainer(
+        overrides: [
+          preferencesProvider.overrideWithValue(SharedPreferencesAsync()),
+          currentAppVersionProvider.overrideWith((_) async => '0.5.0'),
+          releaseFetcherProvider.overrideWithValue(fetcher),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final silentState = await container
+          .read(updateControllerProvider.notifier)
+          .checkIfNeeded();
+      expect(silentState.status, UpdateCheckStatus.idle);
+
+      final manualState = await container
+          .read(updateControllerProvider.notifier)
+          .checkNow();
+      expect(manualState.status, UpdateCheckStatus.error);
+    });
+  });
+}

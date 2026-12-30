@@ -741,5 +741,21 @@
   "seriesSkipOutroLabel": "片尾提前量（秒）",
   "seriesSkipUseCurrent": "设为当前进度",
   "seriesSkipClear": "清除规则",
-  "seriesSkipSaved": "已保存片头片尾设置"
+  "seriesSkipSaved": "已保存片头片尾设置",
+  "checkForUpdates": "检查更新",
+  "updateChecking": "正在检查更新…",
+  "updateUpToDate": "已是最新版本",
+  "updateAvailable": "发现新版本 {version}",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "updateAvailableTitle": "发现新版本",
+  "updateCheckFailed": "检查更新失败，点击重试",
+  "updateCheckIdleSubtitle": "GitHub Releases",
+  "updateGoToDownload": "前往下载",
+  "updateIgnoreVersion": "忽略此版本",
+  "updateRemindLater": "稍后提醒",
+  "updateNoReleaseNotes": "暂无更新日志"
 }

@@ -22,6 +22,7 @@ import '../features/home/home_providers.dart';
 import '../features/library/library_providers.dart';
 import '../features/library/library_server_picker.dart';
 import '../features/settings/gateway_login_page.dart';
+import '../features/update/update_service.dart';
 import '../shared/language_options.dart';
 import '../shared/immersive.dart';
 import '../shared/localization.dart';
@@ -87,6 +88,10 @@ class AppShell extends ConsumerWidget {
       // Keep offline progress sync alive while the shell is mounted.
       ref.watch(offlineProgressSyncProvider);
     }
+    if (isAppUpdateCheckSupported) {
+      ref.read(updateControllerProvider.notifier).scheduleStartupCheck();
+    }
+    final hasUnreadUpdate = ref.watch(hasUnreadAppUpdateProvider);
     final isOffline =
         showDownloads &&
         ref.watch(downloadNetworkTypeProvider) == DownloadNetworkType.none;
@@ -106,6 +111,7 @@ class AppShell extends ConsumerWidget {
       FLucideIcons.settings2,
     ];
     final downloadsBranchIndex = showDownloads ? 2 : -1;
+    final settingsBranchIndex = labels.length - 1;
     return ListenableBuilder(
       listenable: window,
       builder: (context, _) => LayoutBuilder(
@@ -147,6 +153,11 @@ class AppShell extends ConsumerWidget {
                                 count: activeDownloadCount,
                                 color: colors.primary,
                                 foreground: colors.primaryForeground,
+                              )
+                            : i == settingsBranchIndex && hasUnreadUpdate
+                            ? _TabDotBadgeIcon(
+                                icon: icons[i],
+                                color: colors.destructive,
                               )
                             : Icon(icons[i]),
                         label: labels[i],
@@ -502,6 +513,16 @@ class AppShell extends ConsumerWidget {
                                                               foreground: colors
                                                                   .primaryForeground,
                                                             )
+                                                          : i ==
+                                                                    settingsBranchIndex &&
+                                                                hasUnreadUpdate
+                                                          ? _TabDotBadgeIcon(
+                                                              icon: icons[i],
+                                                              color: colors
+                                                                  .destructive,
+                                                              semanticLabel:
+                                                                  labels[i],
+                                                            )
                                                           : Icon(
                                                               icons[i],
                                                               semanticLabel:
@@ -517,6 +538,12 @@ class AppShell extends ConsumerWidget {
                                                     color: colors.primary,
                                                     foreground: colors
                                                         .primaryForeground,
+                                                  )
+                                                : i == settingsBranchIndex &&
+                                                      hasUnreadUpdate
+                                                ? _TabDotBadgeIcon(
+                                                    icon: icons[i],
+                                                    color: colors.destructive,
                                                   )
                                                 : Icon(icons[i]),
                                             label: compact
