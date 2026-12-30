@@ -1,11 +1,16 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sakuga/app/app.dart';
+import 'package:sakuga/app/router.dart';
 import 'package:sakuga/core/settings/settings.dart';
 import 'package:sakuga/features/update/app_version.dart';
 import 'package:sakuga/features/update/update_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'widget_test.dart' show appContainer, settle;
 
 class _FakeReleaseFetcher implements ReleaseFetcher {
   _FakeReleaseFetcher(this.handler);
@@ -177,6 +182,96 @@ void main() {
           .read(updateControllerProvider.notifier)
           .checkNow();
       expect(manualState.status, UpdateCheckStatus.error);
+    });
+  });
+
+  group('About update check toast', () {
+    Future<void> openAboutAndTapCheck(
+      WidgetTester tester,
+      ReleaseFetcher fetcher,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final base = appContainer();
+      addTearDown(base.dispose);
+      final container = ProviderContainer(
+        parent: base,
+        overrides: [
+          preferencesProvider.overrideWithValue(SharedPreferencesAsync()),
+          currentAppVersionProvider.overrideWith((_) async => '0.5.0'),
+          releaseFetcherProvider.overrideWithValue(fetcher),
+          updateControllerProvider.overrideWith(UpdateController.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SakugaApp(),
+        ),
+      );
+      container.read(routerProvider).go('/settings');
+      await settle(tester);
+
+      final about = find.text('About Sakuga');
+      await tester.ensureVisible(about);
+      await tester.tap(about);
+      await settle(tester);
+
+      final checkRow = find.byKey(const ValueKey('check-for-updates'));
+      await tester.ensureVisible(checkRow);
+      await tester.tap(checkRow);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    testWidgets('shows up-to-date toast when already on latest version', (
+      tester,
+    ) async {
+      final fetcher = _FakeReleaseFetcher(
+        ({required String currentVersion, String? etag}) async =>
+            const ReleaseFetchResult(
+              release: ReleaseInfo(
+                tagName: 'v0.5.0',
+                version: '0.5.0',
+                name: 'v0.5.0',
+                body: '',
+                htmlUrl:
+                    'https://github.com/foliageSea/Sakuga/releases/tag/v0.5.0',
+              ),
+            ),
+      );
+
+      await openAboutAndTapCheck(tester, fetcher);
+
+      final toast = find.byKey(const ValueKey('update-check-toast'));
+      expect(toast, findsOneWidget);
+      expect(tester.widget<Text>(toast).data, "You're up to date");
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+    });
+
+    testWidgets('shows error toast when update check fails', (tester) async {
+      final fetcher = _FakeReleaseFetcher(
+        ({required String currentVersion, String? etag}) async =>
+            throw Exception('offline'),
+      );
+
+      await openAboutAndTapCheck(tester, fetcher);
+
+      final toast = find.byKey(const ValueKey('update-check-toast'));
+      expect(toast, findsOneWidget);
+      expect(
+        tester.widget<Text>(toast).data,
+        'Failed to check for updates. Tap to retry',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
     });
   });
 }
