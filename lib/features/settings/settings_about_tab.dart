@@ -79,18 +79,40 @@ mixin _SettingsAboutTab on _SettingsPageBase {
         return;
       }
       if (current.status == UpdateCheckStatus.checking) return;
+      _updateToast?.dismiss();
       final result = await ref
           .read(updateControllerProvider.notifier)
           .checkNow();
       if (!context.mounted) return;
-      if (result.isAvailable && result.release != null) {
-        await showAppUpdateDialog(
-          context,
-          ref,
-          release: result.release!,
-          currentVersion:
-              result.currentVersion ?? packageInfo.asData?.value.version ?? '',
-        );
+      switch (result.status) {
+        case UpdateCheckStatus.available when result.release != null:
+          await showAppUpdateDialog(
+            context,
+            ref,
+            release: result.release!,
+            currentVersion:
+                result.currentVersion ??
+                packageInfo.asData?.value.version ??
+                '',
+          );
+        case UpdateCheckStatus.upToDate:
+          _updateToast = showAppToast(
+            context,
+            l.updateUpToDate,
+            type: AppToastType.success,
+            messageKey: const ValueKey('update-check-toast'),
+          );
+        case UpdateCheckStatus.error:
+          _updateToast = showAppToast(
+            context,
+            l.updateCheckFailed,
+            type: AppToastType.error,
+            messageKey: const ValueKey('update-check-toast'),
+          );
+        case UpdateCheckStatus.idle:
+        case UpdateCheckStatus.checking:
+        case UpdateCheckStatus.available:
+          break;
       }
     }
 

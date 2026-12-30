@@ -16,6 +16,7 @@ import '../../core/logging/runtime_environment_report.dart';
 import '../../core/runtime_environment.dart';
 import '../../core/settings/settings.dart';
 import '../../app/text_scaler.dart';
+import '../../shared/app_toast.dart';
 import '../../shared/language_options.dart';
 import '../../shared/localization.dart';
 import '../../shared/poster_hover_frame.dart';
@@ -64,7 +65,14 @@ abstract class _SettingsPageBase extends ConsumerState<SettingsPage> {
   bool _exportingLogs = false;
   bool _logExportFailed = false;
   LogExportResult? _logExportResult;
+  FToasterEntry? _updateToast;
   int _settingsTab = 0;
+
+  @override
+  void dispose() {
+    _updateToast?.dismiss();
+    super.dispose();
+  }
 
   Future<void> _exportLogs(BuildContext buttonContext) async {
     if (_exportingLogs) return;

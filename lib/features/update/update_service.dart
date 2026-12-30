@@ -5,18 +5,19 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:xml/xml.dart';
 
 import '../../core/logging.dart';
 import '../../core/settings/settings.dart';
 import 'app_version.dart';
 
-/// Update checking against GitHub Releases is native-only; the self-hosted Web
-/// edition runs behind a strict `default-src 'self'` CSP and updates with the
-/// gateway deployment.
+/// Update checking against GitHub Releases Atom feed is native-only; the
+/// self-hosted Web edition runs behind a strict `default-src 'self'` CSP and
+/// updates with the gateway deployment.
 bool get isAppUpdateCheckSupported => !kIsWeb;
 
-const githubReleasesLatestUrl =
-    'https://api.github.com/repos/foliageSea/Sakuga/releases/latest';
+const githubReleasesAtomUrl =
+    'https://github.com/foliageSea/Sakuga/releases.atom';
 const _allowedReleaseUrlPrefix = 'https://github.com/foliageSea/';
 
 class ReleaseInfo {
@@ -63,28 +64,199 @@ class ReleaseInfo {
     );
   }
 
-  static ReleaseInfo? fromGithubPayload(Map<String, dynamic> json) {
-    if (json['draft'] == true || json['prerelease'] == true) return null;
-    final tagName = json['tag_name']?.toString().trim() ?? '';
-    final parsed = AppVersion.tryParse(tagName);
-    if (parsed == null) return null;
-    final htmlUrl = json['html_url']?.toString().trim() ?? '';
-    if (!_isAllowedReleaseUrl(htmlUrl)) return null;
-    final title = json['name']?.toString().trim();
-    final publishedRaw = json['published_at']?.toString();
-    return ReleaseInfo(
-      tagName: tagName,
-      version: parsed.toString(),
-      name: (title != null && title.isNotEmpty) ? title : tagName,
-      body: (json['body']?.toString() ?? '').trim(),
-      htmlUrl: htmlUrl,
-      publishedAt: publishedRaw == null ? null : DateTime.tryParse(publishedRaw),
-    );
+  /// Parses a GitHub Releases Atom feed and returns the highest stable SemVer
+  /// release entry, ignoring pre-releases and entries with untrusted URLs.
+  static ReleaseInfo? fromAtomFeed(String xmlBody) {
+    final XmlDocument document;
+    try {
+      document = XmlDocument.parse(xmlBody);
+    } on XmlException catch (error) {
+      throw FormatException('Invalid GitHub Releases Atom feed: $error');
+    }
+
+    ReleaseInfo? bestRelease;
+    AppVersion? bestVersion;
+
+    for (final entry in document.findAllElements('entry')) {
+      final htmlUrl = _extractEntryLink(entry);
+      if (htmlUrl == null || !_isAllowedReleaseUrl(htmlUrl)) continue;
+
+      final tagName = _extractTagName(entry, htmlUrl);
+      if (tagName == null || tagName.isEmpty) continue;
+
+      final parsed = AppVersion.tryParse(tagName);
+      if (parsed == null || parsed.isPreRelease) continue;
+
+      if (bestVersion != null && parsed <= bestVersion) continue;
+
+      final title = entry.getElement('title')?.innerText.trim();
+      final updatedRaw = entry.getElement('updated')?.innerText.trim();
+      final contentEl = entry.getElement('content');
+      final rawContent = contentEl?.innerText ?? '';
+      final contentType = contentEl?.getAttribute('type')?.toLowerCase();
+      final body = contentType == 'html'
+          ? _htmlToMarkdown(rawContent)
+          : rawContent.trim();
+
+      bestVersion = parsed;
+      bestRelease = ReleaseInfo(
+        tagName: tagName,
+        version: parsed.toString(),
+        name: (title != null && title.isNotEmpty) ? title : tagName,
+        body: body,
+        htmlUrl: htmlUrl,
+        publishedAt: updatedRaw == null || updatedRaw.isEmpty
+            ? null
+            : DateTime.tryParse(updatedRaw),
+      );
+    }
+
+    return bestRelease;
+  }
+
+  static String? _extractEntryLink(XmlElement entry) {
+    for (final link in entry.findElements('link')) {
+      final rel = link.getAttribute('rel');
+      final href = link.getAttribute('href')?.trim();
+      if (href != null && href.isNotEmpty && (rel == null || rel == 'alternate')) {
+        return href;
+      }
+    }
+    return null;
+  }
+
+  static String? _extractTagName(XmlElement entry, String htmlUrl) {
+    final uri = Uri.tryParse(htmlUrl);
+    if (uri != null) {
+      final segments = uri.pathSegments;
+      final tagIndex = segments.indexOf('tag');
+      if (tagIndex >= 0 && tagIndex + 1 < segments.length) {
+        final rawTag = segments.sublist(tagIndex + 1).join('/');
+        if (rawTag.isNotEmpty) return Uri.decodeComponent(rawTag).trim();
+      }
+    }
+    final id = entry.getElement('id')?.innerText.trim();
+    if (id != null && id.contains('/')) {
+      final tail = id.split('/').last.trim();
+      if (tail.isNotEmpty) return tail;
+    }
+    return null;
   }
 
   static bool _isAllowedReleaseUrl(String url) =>
       url.toLowerCase().startsWith(_allowedReleaseUrlPrefix.toLowerCase());
 }
+
+/// Lightweight converter for GitHub Releases HTML notes into Markdown for
+/// [MarkdownBody].
+String _htmlToMarkdown(String html) {
+  if (html.trim().isEmpty) return '';
+  var text = html.replaceAll('\r\n', '\n');
+
+  // Preserve fenced code blocks with placeholders so later tag stripping and
+  // entity decoding do not mangle code content.
+  final codeBlocks = <String>[];
+  text = text.replaceAllMapped(
+    RegExp(
+      r'<pre[^>]*>\s*<code[^>]*>([\s\S]*?)</code>\s*</pre>',
+      caseSensitive: false,
+    ),
+    (m) {
+      final index = codeBlocks.length;
+      codeBlocks.add('```\n${_decodeHtmlEntities(m.group(1)!).trim()}\n```');
+      return '\n\u0000CODEBLOCK$index\u0000\n\n';
+    },
+  );
+
+  // Headings: <h1>..<h6>
+  text = text.replaceAllMapped(
+    RegExp(r'<h([1-6])[^>]*>([\s\S]*?)</h\1>', caseSensitive: false),
+    (m) {
+      final level = int.parse(m.group(1)!);
+      final heading = _stripTags(m.group(2)!).trim();
+      return '\n${'#' * level} $heading\n\n';
+    },
+  );
+
+  // Links: <a href="...">label</a>
+  text = text.replaceAllMapped(
+    RegExp(
+      r'<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)</a>',
+      caseSensitive: false,
+    ),
+    (m) {
+      final href = _decodeHtmlEntities(m.group(1)!).trim();
+      final label = _stripTags(m.group(2)!).trim();
+      if (href.isEmpty) return label;
+      return '[$label]($href)';
+    },
+  );
+
+  // Inline formatting
+  text = text.replaceAllMapped(
+    RegExp(r'<(?:strong|b)\b[^>]*>([\s\S]*?)</(?:strong|b)>', caseSensitive: false),
+    (m) => '**${m.group(1)!.trim()}**',
+  );
+  text = text.replaceAllMapped(
+    RegExp(r'<(?:em|i)\b[^>]*>([\s\S]*?)</(?:em|i)>', caseSensitive: false),
+    (m) => '*${m.group(1)!.trim()}*',
+  );
+  text = text.replaceAllMapped(
+    RegExp(r'<code\b[^>]*>([\s\S]*?)</code>', caseSensitive: false),
+    (m) => '`${m.group(1)!}`',
+  );
+
+  // Blockquotes
+  text = text.replaceAllMapped(
+    RegExp(r'<blockquote\b[^>]*>([\s\S]*?)</blockquote>', caseSensitive: false),
+    (m) {
+      final lines = _stripTags(m.group(1)!)
+          .trim()
+          .split('\n')
+          .map((l) => '> ${l.trim()}')
+          .join('\n');
+      return '\n$lines\n\n';
+    },
+  );
+
+  // List items, paragraphs, line breaks, horizontal rules
+  text = text.replaceAll(RegExp(r'<hr\b[^>]*/?>', caseSensitive: false), '\n---\n\n');
+  text = text.replaceAll(RegExp(r'<br\b[^>]*/?>', caseSensitive: false), '\n');
+  text = text.replaceAllMapped(
+    RegExp(r'<li\b[^>]*>([\s\S]*?)</li>', caseSensitive: false),
+    (m) => '- ${m.group(1)!.trim()}\n',
+  );
+  text = text.replaceAll(RegExp(r'</(?:ul|ol|p|div)>', caseSensitive: false), '\n\n');
+
+  // Strip remaining HTML tags and decode entities
+  text = _stripTags(text);
+  text = _decodeHtmlEntities(text);
+
+  // Restore fenced code blocks
+  for (var i = 0; i < codeBlocks.length; i++) {
+    text = text.replaceFirst('\u0000CODEBLOCK$i\u0000', codeBlocks[i]);
+  }
+
+  // Collapse excessive blank lines and trailing spaces per line
+  text = text
+      .split('\n')
+      .map((line) => line.trimRight())
+      .join('\n')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+  return text;
+}
+
+String _stripTags(String input) => input.replaceAll(RegExp(r'<[^>]+>'), '');
+
+String _decodeHtmlEntities(String input) => input
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&apos;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
 
 enum UpdateCheckStatus { idle, checking, upToDate, available, error }
 
@@ -152,7 +324,7 @@ class GithubReleaseFetcher implements ReleaseFetcher {
     this.client,
     Uri? endpoint,
     this.timeout = const Duration(seconds: 10),
-  }) : _endpoint = endpoint ?? Uri.parse(githubReleasesLatestUrl);
+  }) : _endpoint = endpoint ?? Uri.parse(githubReleasesAtomUrl);
 
   final http.Client? client;
   final Uri _endpoint;
@@ -167,7 +339,7 @@ class GithubReleaseFetcher implements ReleaseFetcher {
     final httpClient = client ?? http.Client();
     try {
       final headers = <String, String>{
-        'Accept': 'application/vnd.github+json',
+        'Accept': 'application/atom+xml, application/xml;q=0.9, */*;q=0.8',
         'User-Agent': 'Sakuga/$currentVersion',
         if (etag != null && etag.isNotEmpty) 'If-None-Match': etag,
       };
@@ -179,15 +351,11 @@ class GithubReleaseFetcher implements ReleaseFetcher {
       }
       if (response.statusCode != 200) {
         throw http.ClientException(
-          'GitHub Releases returned HTTP ${response.statusCode}',
+          'GitHub Releases Atom feed returned HTTP ${response.statusCode}',
           _endpoint,
         );
       }
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Unexpected GitHub Releases payload');
-      }
-      final release = ReleaseInfo.fromGithubPayload(decoded);
+      final release = ReleaseInfo.fromAtomFeed(response.body);
       final nextEtag = response.headers['etag'];
       return ReleaseFetchResult(release: release, etag: nextEtag);
     } finally {
