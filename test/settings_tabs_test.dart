@@ -404,6 +404,50 @@ void main() {
     }
   }
 
+  testWidgets(
+    'wide non-desktop layout disables horizontal swipe between settings tabs',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final container = appContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SakugaApp(),
+        ),
+      );
+      container.read(routerProvider).go('/settings');
+      await settle(tester);
+
+      final pages = find.descendant(
+        of: find.byKey(const ValueKey('settings-tabs')),
+        matching: find.byType(PageView),
+      );
+      final controller = tester.widget<PageView>(pages).controller!;
+      final width = tester.getSize(pages).width;
+
+      expect(controller.page, closeTo(0, 0.001));
+      await tester.drag(
+        pages,
+        Offset(-width * 0.7, 0),
+        kind: PointerDeviceKind.touch,
+      );
+      await settle(tester);
+      expect(controller.page, closeTo(0, 0.001));
+
+      await tester.tap(find.text('General'));
+      await settle(tester);
+      expect(controller.page, closeTo(1, 0.001));
+
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('overflowing settings tab labels support mouse dragging', (
     tester,
   ) async {

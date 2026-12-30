@@ -248,6 +248,7 @@ class _SettingsTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scrollBehavior = ScrollConfiguration.of(context);
+    final disableSwipe = isDesktop || !isMobileLayout(context);
     return ScrollConfiguration(
       behavior: scrollBehavior.copyWith(
         dragDevices: {...scrollBehavior.dragDevices, PointerDeviceKind.mouse},
@@ -255,8 +256,8 @@ class _SettingsTabs extends StatelessWidget {
       child: FTabs(
         scrollable: true,
         expands: true,
-        // Desktop switches tabs by clicking only; no swipe or wheel paging.
-        contentPhysics: isDesktop
+        // Desktop and responsive wide layouts switch tabs by clicking only.
+        contentPhysics: disableSwipe
             ? const NeverScrollableScrollPhysics()
             : const BouncingScrollPhysics(),
         control: control,
