@@ -1,3 +1,4 @@
+import 'package:sakuga_media/data/cast/cast_diagnostics.dart';
 import 'package:sakuga_media/data/cast/cast_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
@@ -18,6 +19,7 @@ class GatewayCastSessionData {
     required this.serverName,
     required this.serverType,
     required this.routeMode,
+    this.diagnostics = const CastDiagnostics(),
     this.canTranscode = true,
     this.phase,
     this.failure,
@@ -59,6 +61,7 @@ class GatewayCastSessionData {
   final String? localRelayIp;
   final String? mediaHost;
   final String? localTranscodeLabel;
+  final CastDiagnostics diagnostics;
   final bool canTranscode;
   final CastSessionPhase? phase;
   final CastFailure? failure;
@@ -151,6 +154,7 @@ class GatewayCastSessionData {
     ];
 
     return GatewayCastSessionData(
+      diagnostics: CastDiagnostics.fromJson(json['diagnostics']),
       canTranscode: json['canTranscode'] != false,
       phase: CastSessionPhase.values
           .where((v) => v.name == json['phase'])

@@ -20,6 +20,7 @@ import 'package:sakuga/features/cast/mini_cast_bar.dart';
 import 'package:sakuga/features/downloads/offline_poster_image.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 import 'package:sakuga/shared/poster_background.dart';
+import 'package:sakuga_media/data/cast/cast_diagnostics.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 
 class _FakeTransportGateway implements DlnaTransportGateway {
@@ -102,6 +103,12 @@ class _SeededCastController extends CastController {
   _SeededCastController(this._initialState);
 
   final CastState _initialState;
+
+  void updateDiagnostics(CastDiagnostics diagnostics) {
+    state = state.copyWith(
+      session: state.session?.copyWith(diagnostics: diagnostics),
+    );
+  }
 
   @override
   CastState build() {
@@ -472,6 +479,7 @@ void main() {
     testWidgets('CastRemotePage renders controls and supports audio/subtitle dialogs', (
       tester,
     ) async {
+      final seeded = _SeededCastController(buildSeededState());
       final gateway = _FakeTransportGateway();
       final theme = createAppTheme(
         const AppSettings(),
@@ -494,7 +502,7 @@ void main() {
               const NoopCastPlatformBridge(),
             ),
             castControllerProvider.overrideWith(
-              () => _SeededCastController(buildSeededState()),
+              () => seeded,
             ),
           ],
           child: WidgetsApp.router(
@@ -519,6 +527,48 @@ void main() {
       expect(find.byKey(const ValueKey('cast-subtitle-button')), findsOneWidget);
       expect(find.byKey(const ValueKey('cast-switch-local')), findsOneWidget);
       expect(find.byKey(const ValueKey('cast-stop')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('cast-diagnostics-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('播放信息与诊断'), findsOneWidget);
+      expect(find.text('输出码率'), findsNothing);
+      seeded.updateDiagnostics(
+        const CastDiagnostics(
+          video: 'hevc',
+          outputVideo: 'h264',
+          audio: 'dts',
+          outputAudio: 'aac',
+          resolution: '1920 × 1080',
+          outputResolution: '1280 × 720',
+          speed: 2.4,
+          outputBitrate: 4000000,
+          encoder: 'libx264',
+          subtitleMode: 'burn',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('HEVC → H.264'), findsOneWidget);
+      expect(find.text('DTS → AAC'), findsOneWidget);
+      expect(find.text('4.00 Mbps'), findsOneWidget);
+      expect(find.text('2.40×'), findsOneWidget);
+      expect(find.textContaining('烧录'), findsOneWidget);
+      await tester.binding.setSurfaceSize(const Size(360, 560));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('cast-diagnostics-content')),
+        const Offset(0, -330),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('关闭').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.binding.setSurfaceSize(null);
+      await tester.pumpAndSettle();
+      seeded.updateDiagnostics(const CastDiagnostics());
+      await tester.pumpAndSettle();
+      expect(find.text('输出码率'), findsNothing);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
 
       // Toggle Play -> Pause
       await tester.tap(find.byKey(const ValueKey('cast-play-pause')));

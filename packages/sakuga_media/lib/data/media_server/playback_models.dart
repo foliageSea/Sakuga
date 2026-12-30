@@ -1,3 +1,7 @@
+import 'stream_facts.dart';
+
+export 'stream_facts.dart';
+
 /// Adapter-owned state passed back to the client that created it.
 abstract interface class PlaybackSession {}
 
@@ -8,6 +12,7 @@ const defaultMaxStreamingBitrate = 120000000;
 
 class PlaybackSource {
   const PlaybackSource({
+    this.facts = const StreamFacts(),
     required this.url,
     required this.headers,
     required this.session,
@@ -21,6 +26,7 @@ class PlaybackSource {
     this.audioTracks = const [],
     this.activeAudioStreamIndex,
   }) : initialPosition = initialPosition ?? startPosition;
+  final StreamFacts facts;
   final String url;
   final PlayMethod playMethod;
   final Map<String, String> headers;

@@ -152,6 +152,10 @@ extension _MediaBrowserPlayback on MediaBrowserClient {
       playMethod: PlayMethod.transcode,
     );
     return PlaybackSource(
+      facts: StreamFacts.fromStreams(
+        source['MediaStreams'],
+        source['Bitrate'] ?? source['BitRate'],
+      ),
       url: fullUrl,
       headers: playbackHeaders(fullUrl, headers),
       startPosition: startPosition,
@@ -315,6 +319,10 @@ extension _MediaBrowserPlayback on MediaBrowserClient {
 
     if (playMethod == PlayMethod.directPlay) {
       return PlaybackSource(
+        facts: StreamFacts.fromStreams(
+          source['MediaStreams'],
+          source['Bitrate'] ?? source['BitRate'],
+        ),
         url: _url(
           '/Videos/$itemId/stream',
           queryParameters: {
@@ -345,6 +353,10 @@ extension _MediaBrowserPlayback on MediaBrowserClient {
           ? Duration.zero
           : _MediaBrowserStreams._durationFromTicks(startTimeTicks);
       return PlaybackSource(
+        facts: StreamFacts.fromStreams(
+          source['MediaStreams'],
+          source['Bitrate'] ?? source['BitRate'],
+        ),
         url: absoluteUrl(transcodingUrl),
         headers: playbackHeaders(absoluteUrl(transcodingUrl), headers),
         startPosition: isHls
@@ -366,6 +378,10 @@ extension _MediaBrowserPlayback on MediaBrowserClient {
 
     if (_allowDirectStream && source['SupportsDirectStream'] == true) {
       return PlaybackSource(
+        facts: StreamFacts.fromStreams(
+          source['MediaStreams'],
+          source['Bitrate'] ?? source['BitRate'],
+        ),
         url: _url(
           '/Videos/$itemId/stream',
           queryParameters: {

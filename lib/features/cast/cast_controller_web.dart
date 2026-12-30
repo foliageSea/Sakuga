@@ -75,6 +75,7 @@ mixin _CastControllerWeb on _CastControllerBase {
       return;
     }
     final nextSession = CastSessionState(
+      diagnostics: data.diagnostics,
       canTranscode: data.canTranscode,
       phase: data.phase,
       failure: data.failure,

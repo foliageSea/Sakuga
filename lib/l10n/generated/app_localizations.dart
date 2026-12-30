@@ -3425,8 +3425,104 @@ abstract class AppLocalizations {
   /// No description provided for @castDiagnostics.
   ///
   /// In en, this message translates to:
-  /// **'Cast connection info'**
+  /// **'Playback diagnostics'**
   String get castDiagnostics;
+
+  /// No description provided for @castStatusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get castStatusLabel;
+
+  /// No description provided for @castMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback mode'**
+  String get castMethod;
+
+  /// No description provided for @castServerTranscode.
+  ///
+  /// In en, this message translates to:
+  /// **'Server transcode'**
+  String get castServerTranscode;
+
+  /// No description provided for @castGatewayTranscode.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway transcode'**
+  String get castGatewayTranscode;
+
+  /// No description provided for @castOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original stream'**
+  String get castOriginal;
+
+  /// No description provided for @castRemux.
+  ///
+  /// In en, this message translates to:
+  /// **'Video copy · audio transcode'**
+  String get castRemux;
+
+  /// No description provided for @castVideoCodec.
+  ///
+  /// In en, this message translates to:
+  /// **'Video codec'**
+  String get castVideoCodec;
+
+  /// No description provided for @castAudioCodec.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio codec'**
+  String get castAudioCodec;
+
+  /// No description provided for @castResolution.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolution'**
+  String get castResolution;
+
+  /// No description provided for @castInputRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Source bitrate'**
+  String get castInputRate;
+
+  /// No description provided for @castOutputRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Output bitrate'**
+  String get castOutputRate;
+
+  /// No description provided for @castEncoder.
+  ///
+  /// In en, this message translates to:
+  /// **'Video encoder'**
+  String get castEncoder;
+
+  /// No description provided for @castSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Encoding speed'**
+  String get castSpeed;
+
+  /// No description provided for @castBurned.
+  ///
+  /// In en, this message translates to:
+  /// **'Burned in'**
+  String get castBurned;
+
+  /// No description provided for @castExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'External'**
+  String get castExternal;
+
+  /// No description provided for @castFallbacks.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallbacks'**
+  String get castFallbacks;
 
   /// No description provided for @castDeviceLabel.
   ///

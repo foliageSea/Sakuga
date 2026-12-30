@@ -1751,7 +1751,55 @@ class AppLocalizationsZh extends AppLocalizations {
   String get castExpand => '展开遥控器';
 
   @override
-  String get castDiagnostics => '投屏连接信息';
+  String get castDiagnostics => '播放信息与诊断';
+
+  @override
+  String get castStatusLabel => '播放状态';
+
+  @override
+  String get castMethod => '播放方式';
+
+  @override
+  String get castServerTranscode => '服务端转码';
+
+  @override
+  String get castGatewayTranscode => '网关转码';
+
+  @override
+  String get castOriginal => '原始媒体';
+
+  @override
+  String get castRemux => '视频直通 · 音频转码';
+
+  @override
+  String get castVideoCodec => '视频编码';
+
+  @override
+  String get castAudioCodec => '音频编码';
+
+  @override
+  String get castResolution => '分辨率';
+
+  @override
+  String get castInputRate => '片源码率';
+
+  @override
+  String get castOutputRate => '输出码率';
+
+  @override
+  String get castEncoder => '视频编码器';
+
+  @override
+  String get castSpeed => '转码速度';
+
+  @override
+  String get castBurned => '烧录';
+
+  @override
+  String get castExternal => '外挂';
+
+  @override
+  String get castFallbacks => '自动回退次数';
 
   @override
   String get castDeviceLabel => '目标设备';

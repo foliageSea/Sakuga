@@ -55,6 +55,8 @@ mixin _CastControllerTransport on _CastControllerBase {
     final current = state.session;
     final res = _resources;
     if (current == null || res == null) return;
+    res.upstream = res.playbackSource?.playMethod == PlayMethod.transcode;
+    res.serverSubtitle = false;
     final forced = route.needsFfmpeg;
     final gateway = ref.read(dlnaTransportGatewayProvider);
     if (stopBeforePush) {
@@ -224,6 +226,8 @@ mixin _CastControllerTransport on _CastControllerBase {
       }
 
       if (negotiated != null) {
+        res.upstream = true;
+        res.serverSubtitle = needsServerSubtitle && activeSub != null;
         res.activeTranscodeSession = negotiated.session;
         sourceUrl = negotiated.url;
         headers = negotiated.headers;
@@ -240,6 +244,7 @@ mixin _CastControllerTransport on _CastControllerBase {
                 defaultAudioIndex: current.defaultAudioIndex,
               )
             : parsed;
+        if (audioAdjusted != parsed) res.upstream = true;
         sourceUrl = audioAdjusted.toString();
         headers = res.playbackSource!.headers;
       }
@@ -319,9 +324,13 @@ mixin _CastControllerTransport on _CastControllerBase {
           };
     state = state.copyWith(
       session: state.session?.copyWith(
+        diagnostics: res.diagnostics(
+          current.selectedAudioIndex,
+          _monitor.attempts,
+        ),
         routeMode: lanTarget.routeMode,
         localRelayIp: lanTarget.localHostIp,
-        mediaHost: lanTarget.mediaUri.host,
+        mediaHost: Uri.tryParse(sourceUrl)?.host,
         localTranscodeLabel: transcodeLabel,
         phase: _monitor.phase,
         transportState: DlnaTransportState.transitioning,
@@ -365,6 +374,10 @@ mixin _CastControllerTransport on _CastControllerBase {
     state = state.copyWith(
       session: state.session?.copyWith(
         phase: _monitor.phase,
+        diagnostics: _resources?.diagnostics(
+          state.session?.selectedAudioIndex,
+          _monitor.attempts,
+        ),
         failure: failure,
         position: _monitor.confirmed,
         confirmed: _monitor.confirmed,
@@ -444,6 +457,10 @@ mixin _CastControllerTransport on _CastControllerBase {
         session: latest.copyWith(
           phase: monitor.phase,
           failure: monitor.failure,
+          diagnostics: res?.diagnostics(
+            latest.selectedAudioIndex,
+            monitor.attempts,
+          ),
           position: monitor.display,
           confirmed: monitor.confirmed,
         ),

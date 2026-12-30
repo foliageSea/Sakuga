@@ -9,6 +9,7 @@ class CastSessionState {
     required this.serverName,
     required this.serverType,
     required this.routeMode,
+    this.diagnostics = const CastDiagnostics(),
     this.canTranscode = true,
     this.phase,
     this.failure,
@@ -55,6 +56,7 @@ class CastSessionState {
   final String? localRelayIp;
   final String? mediaHost;
   final String? localTranscodeLabel;
+  final CastDiagnostics diagnostics;
   final bool canTranscode;
   final CastSessionPhase? phase;
   final CastFailure? failure;
@@ -123,6 +125,7 @@ class CastSessionState {
     Object? localRelayIp = _sentinel,
     Object? mediaHost = _sentinel,
     Object? localTranscodeLabel = _sentinel,
+    CastDiagnostics? diagnostics,
     CastSessionPhase? phase,
     Object? failure = _sentinel,
     Duration? confirmed,
@@ -169,6 +172,7 @@ class CastSessionState {
     localTranscodeLabel: identical(localTranscodeLabel, _sentinel)
         ? this.localTranscodeLabel
         : localTranscodeLabel as String?,
+    diagnostics: diagnostics ?? this.diagnostics,
     canTranscode: canTranscode,
     phase: phase ?? this.phase,
     failure: identical(failure, _sentinel)
@@ -275,6 +279,7 @@ final castControllerProvider = NotifierProvider<CastController, CastState>(
 
 class _ActiveCastResources {
   _ActiveCastResources({
+    required this.facts,
     required this.userId,
     required this.serverId,
     required this.itemId,
@@ -287,6 +292,7 @@ class _ActiveCastResources {
     this.subtitleOrdinals = const {},
   });
 
+  final StreamFacts facts;
   final String userId;
   final String serverId;
   final String itemId;
@@ -298,6 +304,17 @@ class _ActiveCastResources {
   final Map<int, String> localSubtitlePaths;
   final Map<int, int> subtitleOrdinals;
   bool reported = false;
+  bool upstream = false, serverSubtitle = false;
+  CastDiagnostics diagnostics(int? audioIndex, int attempts) =>
+      CastDiagnostics.snapshot(
+        input: facts,
+        audioIndex: audioIndex,
+        transcode: localTranscodeSession,
+        upstream: upstream,
+        externalSubtitle: lanTarget?.subtitleUri != null,
+        serverSubtitle: serverSubtitle,
+        attempts: attempts,
+      );
   lan_cast.LanCastMediaTarget? lanTarget;
   PlaybackSession? activeTranscodeSession;
   DesktopTranscodeSession? localTranscodeSession;
@@ -306,6 +323,7 @@ class _ActiveCastResources {
 
 class _ResolvedCastSource {
   const _ResolvedCastSource({
+    required this.facts,
     required this.userId,
     required this.serverId,
     required this.serverName,
@@ -328,6 +346,7 @@ class _ResolvedCastSource {
     this.localSubtitlePaths = const {},
   });
 
+  final StreamFacts facts;
   final String userId;
   final String serverId;
   final String serverName;

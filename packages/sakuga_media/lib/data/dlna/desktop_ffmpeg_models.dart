@@ -29,12 +29,14 @@ class DesktopFfmpegCapabilities {
 /// Container tracks discovered by `ffprobe` for non-MediaBrowser sources.
 class DesktopMediaProbeResult {
   const DesktopMediaProbeResult({
+    this.facts = const StreamFacts(),
     this.audioTracks = const [],
     this.subtitles = const [],
     this.subtitleOrdinals = const {},
     this.duration,
   });
 
+  final StreamFacts facts;
   final List<PlaybackAudioTrack> audioTracks;
   final List<SubtitleSource> subtitles;
 
@@ -51,9 +53,24 @@ enum DesktopTranscodeMode {
   burnBitmapSubtitle,
 }
 
+class CastTranscodeStats {
+  StreamFacts? output;
+  int? bitrate;
+  double? speed;
+  void progress(String line) {
+    if (line == 'progress=end') speed = null;
+    if (!line.startsWith('speed=')) return;
+    final value = double.tryParse(
+      line.substring(6).trim().replaceFirst(RegExp(r'x$'), ''),
+    );
+    speed = value != null && value.isFinite && value > 0 ? value : null;
+  }
+}
+
 /// Running local FFmpeg HLS transcoding session managed by [CastController].
 class DesktopTranscodeSession {
   const DesktopTranscodeSession({
+    this.stats,
     required this.hlsDirectoryPath,
     required this.playlistFileName,
     required this.mode,
@@ -62,6 +79,7 @@ class DesktopTranscodeSession {
     required this.close,
   });
 
+  final CastTranscodeStats? stats;
   final String hlsDirectoryPath;
   final String playlistFileName;
   final DesktopTranscodeMode mode;
@@ -178,8 +196,13 @@ DesktopMediaProbeResult parseFfprobeJson(String jsonText) {
   }
 
   final streams = decoded['streams'];
+  final facts = StreamFacts.fromStreams(
+    streams,
+    format is Map ? format['bit_rate'] : null,
+    ffprobe: true,
+  );
   if (streams is! List) {
-    return DesktopMediaProbeResult(duration: duration);
+    return DesktopMediaProbeResult(duration: duration, facts: facts);
   }
 
   final audioTracks = <PlaybackAudioTrack>[];
@@ -222,6 +245,7 @@ DesktopMediaProbeResult parseFfprobeJson(String jsonText) {
   }
 
   return DesktopMediaProbeResult(
+    facts: facts,
     audioTracks: List.unmodifiable(audioTracks),
     subtitles: List.unmodifiable(subtitles),
     subtitleOrdinals: Map.unmodifiable(subtitleOrdinals),
