@@ -506,12 +506,13 @@ class _ControlsColumn extends ConsumerWidget {
           ],
         ),
 
-        // Desktop-only inline scrollable Episode Strip (all episodes + full list button)
-        if (wide && !session.blocked && session.episodes.isNotEmpty)
+        // Desktop-only inline scrollable Episode Strip matching the detail page
+        if (wide && session.episodes.isNotEmpty)
           _WideEpisodeStrip(
             episodes: session.episodes,
             activeItemId: session.item.id,
             title: l.episodes,
+            enabled: !session.blocked,
             onOpenAll: onOpenEpisodes,
             onSelectEpisode: (ep) {
               if (ep.id != session.item.id) {

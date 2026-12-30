@@ -525,6 +525,12 @@ void main() {
       expect(find.byKey(const ValueKey('cast-play-pause')), findsOneWidget);
       expect(find.byKey(const ValueKey('cast-audio-button')), findsOneWidget);
       expect(find.byKey(const ValueKey('cast-subtitle-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cast-episodes-row')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cast-episode-card-ep-7')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cast-episode-card-ep-8')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cast-episode-active-ep-8')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cast-episodes-prev')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cast-episodes-next')), findsOneWidget);
       expect(find.byKey(const ValueKey('cast-switch-local')), findsOneWidget);
       expect(find.byKey(const ValueKey('cast-stop')), findsOneWidget);
 
