@@ -62,9 +62,9 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | 方法、路径（相对 `/api/v1`） | 说明 |
 | --- | --- |
 | `POST /cast/discover` | 通过 SSDP 扫描局域网 DLNA 渲染器并缓存合法私网设备，返回 `{devices}` |
-| `GET /cast/session` | 返回当前活跃投屏会话快照（`{session, ffmpegAvailable}`） |
-| `POST /cast/session` | 启动投屏 `{serverId, itemId, deviceUdn, startPositionMs?, seriesId?}` |
-| `POST /cast/session/control` | 控制当前投屏（`play` / `pause` / `toggle` / `seek` / `volume` / `mute` / `switchDevice` / `selectEpisode` / `next` / `previous` / `selectAudio` / `selectSubtitle`） |
+| `GET /cast/session` | 返回当前活跃投屏会话快照（`{session, ffmpegAvailable}`）。会话中的 `phase` 表示投屏阶段，`failure` 表示失败原因，`positionMs` 为显示位置，`confirmedMs` 为最后确认的进度，`canTranscode` 表示兼容模式是否可用 |
+| `POST /cast/session` | 启动投屏 `{serverId, itemId, deviceUdn, startPositionMs?, seriesId?, autoNext?, allowTranscode?}` |
+| `POST /cast/session/control` | 控制当前投屏（`play` / `pause` / `toggle` / `seek` / `volume` / `mute` / `switchDevice` / `selectEpisode` / `next` / `previous` / `selectAudio` / `selectSubtitle` / `retry` / `compatible`） |
 | `DELETE /cast/session` | 停止投屏并释放 FFmpeg 转码与局域网代理资源，返回 204 |
 
 ## 原生客户端同步（`/api/v1/sync/*`）

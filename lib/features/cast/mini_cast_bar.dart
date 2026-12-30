@@ -39,7 +39,7 @@ class MiniCastBar extends ConsumerWidget {
       if (session.item.episodeCode != null) session.item.episodeCode!,
       session.device.friendlyName,
     ];
-    final subtitle = subtitleParts.join(' · ');
+    final subtitle = castStatus(context, session) ?? subtitleParts.join(' · ');
 
     return KeyedSubtree(
       key: const ValueKey('mini-cast-bar'),
@@ -266,7 +266,9 @@ class MiniCastBar extends ConsumerWidget {
                           cursor: SystemMouseCursors.click,
                           child: GestureDetector(
                             key: const ValueKey('mini-cast-bar-play-pause'),
-                            onTap: () => unawaited(controller.togglePlayPause()),
+                            onTap: session.blocked
+                                ? null
+                                : () => unawaited(controller.togglePlayPause()),
                             child: Container(
                               width: 34,
                               height: 34,

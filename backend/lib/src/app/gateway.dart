@@ -448,6 +448,8 @@ class Gateway {
             server: server,
             itemId: itemId,
             deviceUdn: deviceUdn,
+            autoNext: flag(body, 'autoNext') ?? true,
+            allowTranscode: flag(body, 'allowTranscode') ?? true,
             startPosition: Duration(milliseconds: startMs),
             seriesId: seriesId,
           ),

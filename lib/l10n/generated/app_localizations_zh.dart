@@ -1663,6 +1663,48 @@ class AppLocalizationsZh extends AppLocalizations {
   String get castNoDevicesHint => '请确保当前设备与电视或播放器处于同一局域网，并已开启 DLNA 投屏接收。';
 
   @override
+  String get castPreparing => '正在准备媒体';
+
+  @override
+  String get castBuffering => '正在加载';
+
+  @override
+  String get castSeeking => '正在定位';
+
+  @override
+  String get castSwitching => '正在切换';
+
+  @override
+  String get castReconnecting => '正在重新连接';
+
+  @override
+  String get castRecovering => '正在尝试兼容模式';
+
+  @override
+  String get castRetry => '重新投屏';
+
+  @override
+  String get castCompatible => '兼容模式';
+
+  @override
+  String get castNetwork => '设备连接已断开';
+
+  @override
+  String get castOtherMedia => '设备正在播放其他内容';
+
+  @override
+  String get castUnverified => '无法确认播放内容';
+
+  @override
+  String get castStartup => '播放启动超时';
+
+  @override
+  String get castIncompatible => '无法播放此媒体';
+
+  @override
+  String get castSeekFailed => '定位失败';
+
+  @override
   String get castConnected => '已连接';
 
   @override

@@ -1730,6 +1730,48 @@ class AppLocalizationsEn extends AppLocalizations {
       'Make sure this device and your TV or player are on the same Wi-Fi network with DLNA enabled.';
 
   @override
+  String get castPreparing => 'Preparing media';
+
+  @override
+  String get castBuffering => 'Buffering';
+
+  @override
+  String get castSeeking => 'Seeking';
+
+  @override
+  String get castSwitching => 'Switching';
+
+  @override
+  String get castReconnecting => 'Reconnecting';
+
+  @override
+  String get castRecovering => 'Trying compatibility mode';
+
+  @override
+  String get castRetry => 'Cast again';
+
+  @override
+  String get castCompatible => 'Compatibility mode';
+
+  @override
+  String get castNetwork => 'Device disconnected';
+
+  @override
+  String get castOtherMedia => 'Other media playing';
+
+  @override
+  String get castUnverified => 'Unverified media';
+
+  @override
+  String get castStartup => 'Playback timed out';
+
+  @override
+  String get castIncompatible => 'Cannot play media';
+
+  @override
+  String get castSeekFailed => 'Seek failed';
+
+  @override
   String get castConnected => 'Connected';
 
   @override

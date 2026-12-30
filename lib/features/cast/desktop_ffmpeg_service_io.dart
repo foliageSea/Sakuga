@@ -48,6 +48,8 @@ Future<shared.DesktopTranscodeSession> startDesktopCastTranscode({
   SubtitleSource? subtitle,
   int? subtitleOrdinal,
   String? externalSubtitleLocalPath,
+  bool forceVideo = false,
+  bool lowBitrate = false,
   Duration startPosition = Duration.zero,
 }) async {
   final fontsDir = subtitle != null && !shared.isBitmapSubtitleCodec(subtitle.codec)
@@ -62,6 +64,8 @@ Future<shared.DesktopTranscodeSession> startDesktopCastTranscode({
     subtitleOrdinal: subtitleOrdinal,
     externalSubtitleLocalPath: externalSubtitleLocalPath,
     fontsDirOverride: fontsDir,
+    forceVideo: forceVideo,
+    lowBitrate: lowBitrate,
     startPosition: startPosition,
   );
 }

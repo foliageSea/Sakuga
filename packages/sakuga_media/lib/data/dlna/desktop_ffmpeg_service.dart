@@ -162,13 +162,17 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
   int? subtitleOrdinal,
   String? externalSubtitleLocalPath,
   String? fontsDirOverride,
+  bool forceVideo = false,
+  bool lowBitrate = false,
   Duration startPosition = Duration.zero,
 }) async {
   if (!isLocalFfmpegSupported) {
     throw UnsupportedError('Local FFmpeg transcoding is not supported here.');
   }
 
-  final mode = _resolveTranscodeMode(subtitle);
+  final mode = forceVideo && subtitle == null
+      ? DesktopTranscodeMode.compatible
+      : _resolveTranscodeMode(subtitle);
   final fontsDir = mode == DesktopTranscodeMode.burnTextSubtitle
       ? await _resolveFontsDir(fontsDirOverride)
       : null;
@@ -215,6 +219,7 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
         segmentPatternPath: segmentPattern,
         mode: mode,
         videoEncoder: encoder,
+        lowBitrate: lowBitrate,
         headers: headers,
         audioStreamIndex: audioStreamIndex,
         externalSubtitlePath: preparedExternalSubPath,

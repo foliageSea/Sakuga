@@ -112,6 +112,27 @@ void main() {
       );
       expect(remux, containsAllInOrder(['-map', '0:2', '-sn', '-c:v', 'copy']));
 
+      final compatible = buildDesktopTranscodeArgs(
+        inputUrlOrPath: 'video.mkv',
+        outputPlaylistPath: 'index.m3u8',
+        segmentPatternPath: 'seg_%05d.ts',
+        mode: DesktopTranscodeMode.compatible,
+        videoEncoder: 'libx264',
+        lowBitrate: true,
+      );
+      expect(
+        compatible,
+        containsAllInOrder([
+          '-vf',
+          startsWith('scale='),
+          '-c:v',
+          'libx264',
+          '-maxrate',
+          '4M',
+          '-c:a',
+          'aac',
+        ]),
+      );
       final burnEmbedded = buildDesktopTranscodeArgs(
         inputUrlOrPath: 'http://127.0.0.1:4321/tok/video.mkv',
         outputPlaylistPath: '/tmp/index.m3u8',

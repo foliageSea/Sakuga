@@ -11,6 +11,7 @@ Future<List<DlnaDevice>> discoverDlnaDevices({
 
 Future<LanCastMediaTarget> resolveLanCastTarget({
   required String targetDeviceHost,
+  bool forceRelay = false,
   required String sourceUrl,
   required Map<String, String> headers,
   required String filenameHint,

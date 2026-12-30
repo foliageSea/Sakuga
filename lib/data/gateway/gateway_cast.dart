@@ -1,3 +1,4 @@
+import 'package:sakuga_media/data/cast/cast_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
 import 'package:sakuga_media/data/dlna/lan_cast_types.dart';
@@ -17,6 +18,10 @@ class GatewayCastSessionData {
     required this.serverName,
     required this.serverType,
     required this.routeMode,
+    this.canTranscode = true,
+    this.phase,
+    this.failure,
+    this.confirmed,
     required this.transportState,
     required this.position,
     required this.duration,
@@ -54,6 +59,10 @@ class GatewayCastSessionData {
   final String? localRelayIp;
   final String? mediaHost;
   final String? localTranscodeLabel;
+  final bool canTranscode;
+  final CastSessionPhase? phase;
+  final CastFailure? failure;
+  final Duration? confirmed;
   final DlnaTransportState transportState;
   final Duration position;
   final Duration duration;
@@ -142,6 +151,19 @@ class GatewayCastSessionData {
     ];
 
     return GatewayCastSessionData(
+      canTranscode: json['canTranscode'] != false,
+      phase: CastSessionPhase.values
+          .where((v) => v.name == json['phase'])
+          .firstOrNull,
+      failure: CastFailure.values
+          .where((v) => v.name == json['failure'])
+          .firstOrNull,
+      confirmed: Duration(
+        milliseconds:
+            (json['confirmedMs'] as num?)?.toInt() ??
+            (json['positionMs'] as num?)?.toInt() ??
+            0,
+      ),
       device: device,
       item: item,
       serverId: (json['serverId'] as String?) ?? '',
@@ -205,12 +227,16 @@ class GatewayCastClient {
     required String deviceUdn,
     Duration? startPosition,
     String? seriesId,
+    bool autoNext = true,
+    bool allowTranscode = true,
   }) async {
     final raw = await _api.request(
       'POST',
       const ['cast', 'session'],
       body: {
         'serverId': serverId,
+        'autoNext': autoNext,
+        'allowTranscode': allowTranscode,
         'itemId': itemId,
         'deviceUdn': deviceUdn,
         if (startPosition != null && startPosition > Duration.zero)

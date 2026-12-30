@@ -6,18 +6,56 @@ mixin _CastControllerTransport on _CastControllerBase {
     required Duration seekTo,
     required int generation,
     bool stopBeforePush = false,
+    CastRoute initial = CastRoute.original,
+    bool recovering = false,
+  }) async {
+    final rev = ++_pushRevision;
+    bool stale() =>
+        !ref.mounted || generation != _generation || rev != _pushRevision;
+    final monitor = _monitor;
+    if (!recovering) monitor.prepare(DateTime.now(), switching: stopBeforePush);
+    try {
+      await monitor.push(
+        initial: initial,
+        allowTranscode:
+            ref.read(settingsProvider).castLocalTranscodeEnabled &&
+            desktop_ffmpeg.isLocalFfmpegSupported,
+        stale: stale,
+        send: (route) async {
+          state = state.copyWith(
+            session: state.session?.copyWith(
+              phase: monitor.phase,
+              busy: true,
+              failure: null,
+            ),
+          );
+          await _sendRoute(
+            device,
+            seekTo,
+            route,
+            stale,
+            stopBeforePush: stopBeforePush,
+          );
+        },
+      );
+    } catch (_) {
+      if (!stale()) {
+        await _failCast(monitor.failure ?? CastFailure.incompatible);
+      }
+    }
+  }
+
+  Future<void> _sendRoute(
+    DlnaDevice device,
+    Duration seekTo,
+    CastRoute route,
+    bool Function() isStale, {
+    required bool stopBeforePush,
   }) async {
     final current = state.session;
     final res = _resources;
     if (current == null || res == null) return;
-    final pushRev = ++_pushRevision;
-    bool isStale() =>
-        !ref.mounted || generation != _generation || pushRev != _pushRevision;
-
-    res.pendingInitialSeek = null;
-    res.pendingInitialSeekAttempts = 0;
-    res.pendingInitialSeekStartedAt = null;
-
+    final forced = route.needsFfmpeg;
     final gateway = ref.read(dlnaTransportGatewayProvider);
     if (stopBeforePush) {
       try {
@@ -47,7 +85,6 @@ mixin _CastControllerTransport on _CastControllerBase {
     // Stop any previous local FFmpeg transcode session before starting a new one.
     final prevLocalTranscode = res.localTranscodeSession;
     res.localTranscodeSession = null;
-    res.localTranscodeOffset = Duration.zero;
     if (prevLocalTranscode != null) {
       try {
         await prevLocalTranscode.close();
@@ -90,7 +127,7 @@ mixin _CastControllerTransport on _CastControllerBase {
       subtitles: current.subtitles,
     );
     final wantsLocalBurnSubtitle = mode == CastTranscodeMode.burnSubtitle;
-    if (mode != CastTranscodeMode.direct &&
+    if ((forced || mode != CastTranscodeMode.direct) &&
         desktop_ffmpeg.isLocalFfmpegSupported) {
       final settings = ref.read(settingsProvider);
       if (settings.castLocalTranscodeEnabled) {
@@ -121,6 +158,8 @@ mixin _CastControllerTransport on _CastControllerBase {
           try {
             localSession = await desktop_ffmpeg.startDesktopCastTranscode(
               capabilities: caps,
+              forceVideo: route.encodeVideo,
+              lowBitrate: route == CastRoute.lowBitrate,
               inputUrlOrPath: inputForFfmpeg,
               headers: headers,
               audioStreamIndex: current.selectedAudioIndex,
@@ -140,13 +179,13 @@ mixin _CastControllerTransport on _CastControllerBase {
           }
           if (localSession != null) {
             res.localTranscodeSession = localSession;
-            res.localTranscodeOffset = seekTo;
             subtitleHandledByServer = true;
           }
         }
       }
     }
 
+    if (forced && localSession == null) throw StateError('FFmpeg unavailable');
     if (localSession == null && res.localMediaPath == null) {
       final client = res.client;
       final needsServerSubtitle =
@@ -224,6 +263,7 @@ mixin _CastControllerTransport on _CastControllerBase {
     final resolver = ref.read(lanCastResolverProvider);
     final lanTarget = await resolver(
       targetDeviceHost: device.host,
+      forceRelay: route == CastRoute.relay,
       sourceUrl: sourceUrl,
       headers: headers,
       filenameHint: current.item.name,
@@ -249,6 +289,14 @@ mixin _CastControllerTransport on _CastControllerBase {
       duration: current.duration > Duration.zero ? current.duration : null,
     );
 
+    _monitor.connecting(
+      lanTarget.mediaUri,
+      CastRoute.resolved(lanTarget, localSession?.videoEncoder, route),
+      DateTime.now(),
+    );
+    state = state.copyWith(
+      session: state.session?.copyWith(phase: _monitor.phase),
+    );
     await gateway.setAvTransportUri(
       device,
       lanTarget.mediaUri,
@@ -258,38 +306,12 @@ mixin _CastControllerTransport on _CastControllerBase {
     await gateway.play(device);
     if (isStale()) return;
 
-    if (localSession == null && seekTo > const Duration(seconds: 2)) {
-      res.pendingInitialSeek = seekTo;
-      res.pendingInitialSeekAttempts = 0;
-      res.pendingInitialSeekStartedAt = DateTime.now();
-      // Some renderers need a brief moment after Play before accepting Seek.
-      // Only fire the eager seek if the renderer already reports ready;
-      // otherwise let _pollOnce issue and verify the seek once playback starts.
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-      if (isStale()) return;
-      try {
-        final transport = await gateway.getTransportInfo(device);
-        if (isStale()) return;
-        final posInfo = await gateway.getPositionInfo(device);
-        if (isStale()) return;
-        final ready =
-            posInfo.position > Duration.zero ||
-            (posInfo.duration > Duration.zero &&
-                (transport == DlnaTransportState.playing ||
-                    transport == DlnaTransportState.paused));
-        if (ready) {
-          res.pendingInitialSeekAttempts++;
-          await gateway.seek(device, seekTo);
-        }
-      } catch (_) {}
-    }
-
-    if (isStale()) return;
-    _monitor.resetPollCounts();
+    _monitor.pushed(DateTime.now(), seekTo, transcoding: localSession != null);
     final transcodeLabel = localSession == null
         ? null
         : switch (localSession.mode) {
-            DesktopTranscodeMode.remux => 'FFmpeg (${localSession.videoEncoder})',
+            DesktopTranscodeMode.compatible || DesktopTranscodeMode.remux =>
+              'FFmpeg (${localSession.videoEncoder})',
             DesktopTranscodeMode.burnTextSubtitle =>
               'FFmpeg (${localSession.videoEncoder} · ASS/SRT)',
             DesktopTranscodeMode.burnBitmapSubtitle =>
@@ -301,7 +323,8 @@ mixin _CastControllerTransport on _CastControllerBase {
         localRelayIp: lanTarget.localHostIp,
         mediaHost: lanTarget.mediaUri.host,
         localTranscodeLabel: transcodeLabel,
-        transportState: DlnaTransportState.playing,
+        phase: _monitor.phase,
+        transportState: DlnaTransportState.transitioning,
         busy: false,
         error: null,
       ),
@@ -335,123 +358,153 @@ mixin _CastControllerTransport on _CastControllerBase {
     _pollTimer = Timer.periodic(_pollInterval, (_) => unawaited(_pollOnce()));
   }
 
+  Future<void> _failCast(CastFailure failure) async {
+    if (_monitor.phase != CastSessionPhase.failed) _monitor.fail(failure);
+    _pollTimer?.cancel();
+    final gen = _generation;
+    state = state.copyWith(
+      session: state.session?.copyWith(
+        phase: _monitor.phase,
+        failure: failure,
+        position: _monitor.confirmed,
+        confirmed: _monitor.confirmed,
+        busy: true,
+      ),
+    );
+    await _persistProgress(finalStop: true);
+    if (!ref.mounted || gen != _generation) return;
+    await _cleanupResources(stopRemote: false);
+    if (ref.mounted && gen == _generation) {
+      state = state.copyWith(session: state.session?.copyWith(busy: false));
+    }
+  }
+
   Future<void> _pollOnce() async {
-    if (_pollingInFlight) return;
     final current = state.session;
-    if (current == null || current.busy) return;
+    final monitor = _monitor;
+    if (_pollingInFlight ||
+        current == null ||
+        current.busy ||
+        !monitor.due(DateTime.now())) {
+      return;
+    }
     _pollingInFlight = true;
     final gen = _generation;
-
+    final token = monitor.revision;
+    bool stale() =>
+        !ref.mounted ||
+        gen != _generation ||
+        monitor != _monitor ||
+        token != monitor.revision;
     try {
-      final gateway = ref.read(dlnaTransportGatewayProvider);
-      final posInfo = await gateway.getPositionInfo(current.device);
-      final transport = await gateway.getTransportInfo(current.device);
-      if (!ref.mounted || gen != _generation) return;
-
+      final res = _resources;
+      final action = await monitor.poll(
+        transport: ref.read(dlnaTransportGatewayProvider),
+        device: current.device,
+        stale: stale,
+        duration: current.duration,
+        saveInterval: CastPlaybackPolicy.native.saveInterval,
+        offset: res?.localTranscodeSession?.startOffset,
+        target: res?.lanTarget,
+        update: (duration, transport) {
+          final latest = state.session;
+          if (latest == null) return;
+          state = state.copyWith(
+            session: latest.copyWith(
+              duration: duration,
+              transportState: transport == DlnaTransportState.unknown
+                  ? latest.transportState
+                  : transport,
+              error: null,
+            ),
+          );
+        },
+      );
+      if (stale()) return;
       final latest = state.session;
       if (latest == null) return;
-
-      final res = _resources;
-      final timeline = _monitor.policy.timeline(
-        info: posInfo,
-        state: transport,
-        position: latest.position,
-        duration: latest.duration,
-        transcodeOffset: res != null && res.isLocalTranscoding
-            ? res.localTranscodeOffset
-            : null,
-      );
-      final nextDuration = timeline.duration;
-      var nextPosition = timeline.position;
-      final pendingInitial = res?.pendingInitialSeek;
-      if (pendingInitial != null && res != null) {
-        final now = DateTime.now();
-        // Only treat the initial seek as reached based on the actual remote
-        // position reported by the renderer — never the local fallback value
-        // while the renderer is still TRANSITIONING at 00:00.
-        final reachedInitial =
-            posInfo.position > Duration.zero &&
-            (timeline.position - pendingInitial).abs() <=
-                const Duration(seconds: 8);
-        final timedOut =
-            res.pendingInitialSeekStartedAt != null &&
-            now.difference(res.pendingInitialSeekStartedAt!) >
-                _initialSeekTimeout;
-        if (reachedInitial ||
-            timedOut ||
-            res.pendingInitialSeekAttempts >= _maxInitialSeekAttempts) {
-          res.pendingInitialSeek = null;
-          res.pendingInitialSeekAttempts = 0;
-          res.pendingInitialSeekStartedAt = null;
-        } else {
-          final ready =
-              posInfo.position > Duration.zero ||
-              (posInfo.duration > Duration.zero &&
-                  (transport == DlnaTransportState.playing ||
-                      transport == DlnaTransportState.paused));
-          if (ready) {
-            res.pendingInitialSeekAttempts++;
-            try {
-              await gateway.seek(current.device, pendingInitial);
-            } catch (_) {}
-            if (!ref.mounted || gen != _generation) return;
-          }
-          nextPosition = pendingInitial;
+      if (res != null &&
+          !res.reported &&
+          (monitor.phase == CastSessionPhase.playing ||
+              monitor.phase == CastSessionPhase.paused)) {
+        res.reported = true;
+        if (res.client != null && res.playbackSource != null) {
+          unawaited(
+            res.client!
+                .reportPlaybackStarted(
+                  res.playbackSource!.session,
+                  position: monitor.confirmed,
+                  isPaused: monitor.phase == CastSessionPhase.paused,
+                )
+                .catchError((_) {}),
+          );
         }
       }
-      if (_seekHoldUntil != null) {
-        final now = DateTime.now();
-        final target = _pendingSeekTarget;
-        final reachedTarget =
-            target != null &&
-            (nextPosition - target).abs() <= const Duration(seconds: 3);
-        if (reachedTarget || !now.isBefore(_seekHoldUntil!)) {
-          _seekHoldUntil = null;
-          _pendingSeekTarget = null;
-        } else {
-          nextPosition = latest.position;
-        }
-      }
-
       state = state.copyWith(
         session: latest.copyWith(
-          position: nextPosition,
-          duration: nextDuration,
-          transportState: transport == DlnaTransportState.unknown
-              ? latest.transportState
-              : transport,
-          error: null,
+          phase: monitor.phase,
+          failure: monitor.failure,
+          position: monitor.display,
+          confirmed: monitor.confirmed,
         ),
       );
-
-      final action = _monitor.observe(
-        now: DateTime.now(),
-        state: transport,
-        position: nextPosition,
-        duration: nextDuration,
-        seeking: _seekHoldUntil != null || res?.pendingInitialSeek != null,
-      );
+      if (latest.phase != monitor.phase && res != null && !monitor.detached) {
+        unawaited(_updateNotification());
+      }
       switch (action) {
-        case CastPollAction.none:
+        case CastPollAction.none || CastPollAction.seek:
           break;
         case CastPollAction.saveProgress:
           await _persistProgress(finalStop: false);
         case CastPollAction.stopped:
           await _endSessionFromRemote(forcePlayed: false);
         case CastPollAction.completed:
-          if (latest.hasNextEpisode) {
-            // startCast finalizes the current episode before switching.
+          if (latest.hasNextEpisode &&
+              ref.read(settingsProvider).autoPlayNextEpisode) {
             await nextEpisode();
           } else {
             await _endSessionFromRemote(forcePlayed: true);
           }
-      }
-    } catch (_) {
-      if (!ref.mounted || gen != _generation) return;
-      // Tolerate transient LAN hiccups, but disconnect once the receiver stays
-      // unreachable across consecutive polls.
-      if (_monitor.recordFailure()) {
-        await _endSessionFromRemote(forcePlayed: false);
+        case CastPollAction.rediscover:
+          final bridge = ref.read(castPlatformBridgeProvider);
+          try {
+            await bridge.acquireMulticastLock();
+            if (stale()) return;
+            final devices = await ref.read(dlnaDiscoveryProvider)(
+              timeout: const Duration(seconds: 2),
+            );
+            final device = devices
+                .where((d) => d.udn == current.device.udn)
+                .firstOrNull;
+            if (!stale() && device != null) {
+              state = state.copyWith(
+                session: state.session?.copyWith(device: device),
+              );
+            }
+          } catch (_) {
+          } finally {
+            await bridge.releaseMulticastLock();
+          }
+        case CastPollAction.failed:
+          await _failCast(monitor.failure!);
+        case CastPollAction.fallback:
+          final route = monitor.fallback(
+            DateTime.now(),
+            allowTranscode:
+                ref.read(settingsProvider).castLocalTranscodeEnabled &&
+                desktop_ffmpeg.isLocalFfmpegSupported,
+          );
+          if (route == null) {
+            await _failCast(CastFailure.startup);
+          } else {
+            await _pushCurrentToDevice(
+              device: current.device,
+              seekTo: monitor.display,
+              generation: gen,
+              initial: route,
+              recovering: true,
+            );
+          }
       }
     } finally {
       _pollingInFlight = false;
@@ -464,9 +517,9 @@ mixin _CastControllerTransport on _CastControllerBase {
   }) async {
     final current = state.session;
     final res = _resources;
-    if (current == null || res == null) return;
+    if (current == null || res == null || !res.reported) return;
 
-    final position = current.position;
+    final position = current.confirmed ?? current.position;
     final duration = current.duration;
     final played =
         forcePlayed || CastPlaybackPolicy.native.isWatched(position, duration);
@@ -538,7 +591,10 @@ mixin _CastControllerTransport on _CastControllerBase {
     final res = _resources;
     _resources = null;
 
-    if (stopRemote && current != null) {
+    if (stopRemote &&
+        current != null &&
+        !_monitor.detached &&
+        _monitor.phase != CastSessionPhase.ended) {
       try {
         await ref.read(dlnaTransportGatewayProvider).stop(current.device);
       } catch (_) {}

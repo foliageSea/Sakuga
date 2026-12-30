@@ -3254,6 +3254,90 @@ abstract class AppLocalizations {
   /// **'Make sure this device and your TV or player are on the same Wi-Fi network with DLNA enabled.'**
   String get castNoDevicesHint;
 
+  /// No description provided for @castPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing media'**
+  String get castPreparing;
+
+  /// No description provided for @castBuffering.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffering'**
+  String get castBuffering;
+
+  /// No description provided for @castSeeking.
+  ///
+  /// In en, this message translates to:
+  /// **'Seeking'**
+  String get castSeeking;
+
+  /// No description provided for @castSwitching.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching'**
+  String get castSwitching;
+
+  /// No description provided for @castReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting'**
+  String get castReconnecting;
+
+  /// No description provided for @castRecovering.
+  ///
+  /// In en, this message translates to:
+  /// **'Trying compatibility mode'**
+  String get castRecovering;
+
+  /// No description provided for @castRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Cast again'**
+  String get castRetry;
+
+  /// No description provided for @castCompatible.
+  ///
+  /// In en, this message translates to:
+  /// **'Compatibility mode'**
+  String get castCompatible;
+
+  /// No description provided for @castNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Device disconnected'**
+  String get castNetwork;
+
+  /// No description provided for @castOtherMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Other media playing'**
+  String get castOtherMedia;
+
+  /// No description provided for @castUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Unverified media'**
+  String get castUnverified;
+
+  /// No description provided for @castStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback timed out'**
+  String get castStartup;
+
+  /// No description provided for @castIncompatible.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot play media'**
+  String get castIncompatible;
+
+  /// No description provided for @castSeekFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Seek failed'**
+  String get castSeekFailed;
+
   /// No description provided for @castConnected.
   ///
   /// In en, this message translates to:

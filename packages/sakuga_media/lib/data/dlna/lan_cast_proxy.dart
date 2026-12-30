@@ -95,6 +95,7 @@ bool shouldRelayForDlna({
 /// IPv4 interface sharing the target device's subnet.
 Future<LanCastMediaTarget> resolveLanCastTarget({
   required String targetDeviceHost,
+  bool forceRelay = false,
   required String sourceUrl,
   required Map<String, String> headers,
   required String filenameHint,
@@ -124,20 +125,25 @@ Future<LanCastMediaTarget> resolveLanCastTarget({
       routeMode: LanCastRouteMode.relay,
       localHostIp: localIp,
       close: proxy.close,
+      lastRequest: () => proxy.lastRequest,
     );
   }
 
   final sourceUri = Uri.parse(sourceUrl);
   final mimeType = inferDlnaVideoMimeType(
-    localFilePath ?? (sourceUri.path.isNotEmpty ? sourceUri.path : filenameHint),
+    localFilePath ??
+        (sourceUri.path.isNotEmpty ? sourceUri.path : filenameHint),
   );
-  final needsMediaRelay = shouldRelayForDlna(
-    sourceUri: sourceUri,
-    headers: headers,
-    localFilePath: localFilePath,
-  );
-  final subUri =
-      subtitleUrl != null && subtitleUrl.isNotEmpty ? Uri.tryParse(subtitleUrl) : null;
+  final needsMediaRelay =
+      forceRelay ||
+      shouldRelayForDlna(
+        sourceUri: sourceUri,
+        headers: headers,
+        localFilePath: localFilePath,
+      );
+  final subUri = subtitleUrl != null && subtitleUrl.isNotEmpty
+      ? Uri.tryParse(subtitleUrl)
+      : null;
   final needsSubtitleRelay =
       (subtitleLocalPath != null && subtitleLocalPath.isNotEmpty) ||
       (subUri != null &&
@@ -178,6 +184,7 @@ Future<LanCastMediaTarget> resolveLanCastTarget({
     subtitleUri: needsSubtitleRelay ? proxy.subtitleUri : subUri,
     localHostIp: localIp,
     close: proxy.close,
+    lastRequest: () => proxy.lastRequest,
   );
 }
 
@@ -195,6 +202,7 @@ class LanCastProxy {
   final HttpClient _client;
   final Uri? mediaUri;
   final Uri? subtitleUri;
+  DateTime? lastRequest;
   bool _closed = false;
 
   static Future<LanCastProxy> start({
@@ -252,6 +260,12 @@ class LanCastProxy {
         ? Uri.parse('http://$bindAddress:${server.port}$subPath')
         : null;
 
+    final proxy = LanCastProxy._(
+      server,
+      client,
+      mediaUri: mediaUri,
+      subtitleUri: subtitleUri,
+    );
     server.listen((request) async {
       final response = request.response;
       try {
@@ -282,6 +296,9 @@ class LanCastProxy {
           final file = File(
             '${localHlsDirectory.path}${Platform.pathSeparator}$rel',
           );
+          if (request.method == 'GET' && await file.exists()) {
+            proxy.lastRequest = DateTime.now();
+          }
           if (lower.endsWith('.m3u8')) {
             response.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
             await _serveLocalFile(
@@ -302,6 +319,7 @@ class LanCastProxy {
         }
 
         if (request.uri.path == mediaPath) {
+          if (request.method == 'GET') proxy.lastRequest = DateTime.now();
           if (subtitleUri != null) {
             response.headers.set('CaptionInfo.sec', subtitleUri.toString());
           }
@@ -400,12 +418,7 @@ class LanCastProxy {
       }
     });
 
-    return LanCastProxy._(
-      server,
-      client,
-      mediaUri: mediaUri,
-      subtitleUri: subtitleUri,
-    );
+    return proxy;
   }
 
   static Future<void> _serveLocalFile(

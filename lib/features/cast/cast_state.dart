@@ -9,6 +9,10 @@ class CastSessionState {
     required this.serverName,
     required this.serverType,
     required this.routeMode,
+    this.canTranscode = true,
+    this.phase,
+    this.failure,
+    this.confirmed,
     required this.transportState,
     required this.position,
     required this.duration,
@@ -51,6 +55,10 @@ class CastSessionState {
   final String? localRelayIp;
   final String? mediaHost;
   final String? localTranscodeLabel;
+  final bool canTranscode;
+  final CastSessionPhase? phase;
+  final CastFailure? failure;
+  final Duration? confirmed;
   final DlnaTransportState transportState;
   final Duration position;
   final Duration duration;
@@ -64,9 +72,11 @@ class CastSessionState {
   final bool busy;
   final String? error;
 
+  bool get blocked => busy || phase?.blocked == true;
   bool get isPlaying =>
-      transportState == DlnaTransportState.playing ||
-      transportState == DlnaTransportState.transitioning;
+      !blocked &&
+      (transportState == DlnaTransportState.playing ||
+          transportState == DlnaTransportState.transitioning);
 
   double get progress {
     final total = duration.inMilliseconds;
@@ -113,6 +123,9 @@ class CastSessionState {
     Object? localRelayIp = _sentinel,
     Object? mediaHost = _sentinel,
     Object? localTranscodeLabel = _sentinel,
+    CastSessionPhase? phase,
+    Object? failure = _sentinel,
+    Duration? confirmed,
     DlnaTransportState? transportState,
     Duration? position,
     Duration? duration,
@@ -156,6 +169,12 @@ class CastSessionState {
     localTranscodeLabel: identical(localTranscodeLabel, _sentinel)
         ? this.localTranscodeLabel
         : localTranscodeLabel as String?,
+    canTranscode: canTranscode,
+    phase: phase ?? this.phase,
+    failure: identical(failure, _sentinel)
+        ? this.failure
+        : failure as CastFailure?,
+    confirmed: confirmed ?? this.confirmed,
     transportState: transportState ?? this.transportState,
     position: position ?? this.position,
     duration: duration ?? this.duration,
@@ -234,19 +253,21 @@ final castPlatformBridgeProvider = Provider<CastPlatformBridge>((ref) {
 });
 
 /// Injectable LAN target resolver for tests.
-final lanCastResolverProvider = Provider<
-  Future<lan_cast.LanCastMediaTarget> Function({
-    required String targetDeviceHost,
-    required String sourceUrl,
-    required Map<String, String> headers,
-    required String filenameHint,
-    String? localFilePath,
-    String? localHlsDirectoryPath,
-    String localHlsPlaylistName,
-    String? subtitleUrl,
-    String? subtitleLocalPath,
-  })
->((ref) => lan_cast.resolveLanCastTarget);
+final lanCastResolverProvider =
+    Provider<
+      Future<lan_cast.LanCastMediaTarget> Function({
+        required String targetDeviceHost,
+        bool forceRelay,
+        required String sourceUrl,
+        required Map<String, String> headers,
+        required String filenameHint,
+        String? localFilePath,
+        String? localHlsDirectoryPath,
+        String localHlsPlaylistName,
+        String? subtitleUrl,
+        String? subtitleLocalPath,
+      })
+    >((ref) => lan_cast.resolveLanCastTarget);
 
 final castControllerProvider = NotifierProvider<CastController, CastState>(
   CastController.new,
@@ -276,14 +297,10 @@ class _ActiveCastResources {
   final String? localMediaPath;
   final Map<int, String> localSubtitlePaths;
   final Map<int, int> subtitleOrdinals;
+  bool reported = false;
   lan_cast.LanCastMediaTarget? lanTarget;
   PlaybackSession? activeTranscodeSession;
   DesktopTranscodeSession? localTranscodeSession;
-  Duration localTranscodeOffset = Duration.zero;
-  Duration? pendingInitialSeek;
-  int pendingInitialSeekAttempts = 0;
-  DateTime? pendingInitialSeekStartedAt;
-
   bool get isLocalTranscoding => localTranscodeSession != null;
 }
 
