@@ -1818,7 +1818,55 @@ class AppLocalizationsEn extends AppLocalizations {
   String get castExpand => 'Open remote';
 
   @override
-  String get castDiagnostics => 'Cast connection info';
+  String get castDiagnostics => 'Playback diagnostics';
+
+  @override
+  String get castStatusLabel => 'Status';
+
+  @override
+  String get castMethod => 'Playback mode';
+
+  @override
+  String get castServerTranscode => 'Server transcode';
+
+  @override
+  String get castGatewayTranscode => 'Gateway transcode';
+
+  @override
+  String get castOriginal => 'Original stream';
+
+  @override
+  String get castRemux => 'Video copy · audio transcode';
+
+  @override
+  String get castVideoCodec => 'Video codec';
+
+  @override
+  String get castAudioCodec => 'Audio codec';
+
+  @override
+  String get castResolution => 'Resolution';
+
+  @override
+  String get castInputRate => 'Source bitrate';
+
+  @override
+  String get castOutputRate => 'Output bitrate';
+
+  @override
+  String get castEncoder => 'Video encoder';
+
+  @override
+  String get castSpeed => 'Encoding speed';
+
+  @override
+  String get castBurned => 'Burned in';
+
+  @override
+  String get castExternal => 'External';
+
+  @override
+  String get castFallbacks => 'Fallbacks';
 
   @override
   String get castDeviceLabel => 'Device';

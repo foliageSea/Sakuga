@@ -229,10 +229,15 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
         startPosition: startPosition,
       );
 
+      args.insertAll(0, const ['-nostats', '-progress', 'pipe:1']);
       final process = await Process.start(capabilities.ffmpegPath, args);
+      final stats = CastTranscodeStats();
       // Drain stdout/stderr so buffers never block ffmpeg.
       final stderrLines = <String>[];
-      final stdoutSub = process.stdout.listen((_) {});
+      final stdoutSub = process.stdout
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen(stats.progress);
       final stderrSub = process.stderr
           .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter())
@@ -273,10 +278,46 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
         continue;
       }
 
+      // Probe one locally generated segment, never reopen the remote source.
+      final probe = capabilities.ffprobePath;
+      if (probe != null && probe.isNotEmpty) {
+        final segment = File(
+          '${tempDir.path}${Platform.pathSeparator}seg_00000.ts',
+        );
+        unawaited(
+          probeDesktopMedia(
+            ffprobePath: probe,
+            inputUrlOrPath: segment.path,
+            timeout: const Duration(seconds: 3),
+          ).then((result) {
+            stats.output = result?.facts;
+          }),
+        );
+      }
       var closed = false;
+      var sampling = false;
+      Future<void> sample() async {
+        if (closed || sampling) return;
+        sampling = true;
+        try {
+          final rate = await measureCastBitrate(File(playlistPath));
+          if (!closed && rate != null) stats.bitrate = rate;
+        } on FileSystemException {
+          // The playlist may be replaced or removed while the sample is read.
+        } finally {
+          sampling = false;
+        }
+      }
+
+      unawaited(sample());
+      final timer = Timer.periodic(const Duration(seconds: 2), (timer) {
+        if (exited) timer.cancel();
+        unawaited(sample());
+      });
       Future<void> closeSession() async {
         if (closed) return;
         closed = true;
+        timer.cancel();
         try {
           process.kill(ProcessSignal.sigterm);
         } catch (_) {}
@@ -297,6 +338,7 @@ Future<DesktopTranscodeSession> startDesktopCastTranscode({
       }
 
       return DesktopTranscodeSession(
+        stats: stats,
         hlsDirectoryPath: tempDir.path,
         playlistFileName: playlistName,
         mode: mode,
@@ -484,4 +526,25 @@ Future<String?> _runQuiet(
   } catch (_) {
     return null;
   }
+}
+
+/// Average muxed bitrate of the last three completed local HLS segments.
+Future<int?> measureCastBitrate(File playlist) async {
+  final lines = await playlist.readAsLines();
+  var count = 0, bytes = 0;
+  var seconds = 0.0;
+  for (var i = lines.length - 1; i > 0 && count < 3; i--) {
+    final name = lines[i].trim();
+    if (!RegExp(r'^seg_[0-9]+[.]ts$').hasMatch(name)) continue;
+    final tag = lines[i - 1];
+    if (!tag.startsWith('#EXTINF:')) continue;
+    final duration = double.tryParse(tag.substring(8).split(',').first);
+    if (duration == null || !duration.isFinite || duration <= 0) continue;
+    final length = await File.fromUri(playlist.uri.resolve(name)).length();
+    if (length <= 0) continue;
+    bytes += length;
+    seconds += duration;
+    count++;
+  }
+  return seconds > 0 ? (bytes * 8 / seconds).round() : null;
 }

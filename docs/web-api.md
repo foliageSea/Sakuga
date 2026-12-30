@@ -67,6 +67,8 @@ Jellyfin／Emby 响应可附带 `mediaSourceId`、`audioTracks`（条目含 `ind
 | `POST /cast/session/control` | 控制当前投屏（`play` / `pause` / `toggle` / `seek` / `volume` / `mute` / `switchDevice` / `selectEpisode` / `next` / `previous` / `selectAudio` / `selectSubtitle` / `retry` / `compatible`） |
 | `DELETE /cast/session` | 停止投屏并释放 FFmpeg 转码与局域网代理资源，返回 204 |
 
+投屏会话的可选 `diagnostics` 字段包含片源的 `video`、`audio`、`resolution`、`bitrate` 及转码后的 `outputVideo`、`outputAudio`、`outputResolution`、`outputBitrate`。码率单位为 bit/s。`speed` 为实时转码倍速，`encoder` 为视频编码器或 `copy`，`subtitleMode` 为字幕处理方式，`upstream` 表示上游转码，`attempts` 为自动回退次数。未知指标省略。
+
 ## 原生客户端同步（`/api/v1/sync/*`）
 
 原生端使用独立的设备同步令牌（`Authorization: Bearer <token>`），与 Web 会话 Cookie 隔离：同步令牌仅允许访问 `/api/v1/sync/*`，不能访问 Web 媒体代理或其他接口；服务端在 `EncryptedStore` 中仅存储令牌的 SHA-256 哈希。

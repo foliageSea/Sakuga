@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -173,12 +174,9 @@ class _CastRemotePageState extends ConsumerState<CastRemotePage> {
                       _TopBar(
                         session: session,
                         onCollapse: () => _collapse(context),
-                        onSwitchDevice: () => showCastDevicePicker(
-                          context,
-                          switchOnly: true,
-                        ),
-                        onShowDiagnostics: () =>
-                            _showDiagnostics(context, session),
+                        onSwitchDevice: () =>
+                            showCastDevicePicker(context, switchOnly: true),
+                        onShowDiagnostics: () => _showDiagnostics(context),
                       ),
                       Expanded(
                         child: LayoutBuilder(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:logging/logging.dart';
+import 'package:sakuga_media/data/cast/cast_diagnostics.dart';
 import 'package:sakuga_media/data/cast/cast_playback.dart';
 import 'package:sakuga_media/data/cast/cast_tracks.dart';
 import 'package:sakuga_media/data/dlna/desktop_ffmpeg_service.dart';
@@ -458,6 +459,7 @@ class GatewayCastService {
   }
 
   Future<void> _failSession(_ActiveGatewayCast session) async {
+    session.lastDiagnostics = session.diagnostics;
     session.position = session.monitor.confirmed;
     session.busy = true;
     try {
@@ -475,6 +477,7 @@ class GatewayCastService {
     bool reprobeTracks,
     CastRoute route,
   ) async {
+    session.lastDiagnostics = null;
     // Tear down previous proxy / transcode / playback session cleanly.
     await _cleanupMediaResources(session);
 
@@ -512,6 +515,8 @@ class GatewayCastService {
       return;
     }
     session.playbackSession = source.session;
+    session.upstream = source.playMethod == PlayMethod.transcode;
+    if (reprobeTracks || isMediaBrowser) session.facts = source.facts;
 
     if (reprobeTracks) {
       var audioTracks = List<PlaybackAudioTrack>.from(source.audioTracks);
@@ -527,6 +532,7 @@ class GatewayCastService {
           headers: source.headers,
         );
         if (probed != null) {
+          session.facts = probed.facts;
           if (probed.audioTracks.isNotEmpty) {
             audioTracks = probed.audioTracks;
           }
@@ -900,6 +906,7 @@ class GatewayCastService {
       'routeMode': session.routeMode.name,
       'localRelayIp': session.localRelayIp,
       'mediaHost': session.mediaHost,
+      'diagnostics': session.diagnostics.toJson(),
       'localTranscodeLabel': session.localTranscodeLabel,
       'canTranscode':
           session.allowTranscode && _ffmpegCaps?.canTranscode == true,
@@ -950,6 +957,19 @@ final class _ActiveGatewayCast {
   LanCastRouteMode routeMode = LanCastRouteMode.direct;
   String? localRelayIp;
   String? mediaHost;
+  CastDiagnostics? lastDiagnostics;
+  CastDiagnostics get diagnostics =>
+      lastDiagnostics ??
+      CastDiagnostics.snapshot(
+        input: facts,
+        audioIndex: selectedAudioIndex,
+        transcode: transcodeSession,
+        upstream: upstream,
+        externalSubtitle: mediaTarget?.subtitleUri != null,
+        attempts: monitor.attempts,
+      );
+  StreamFacts facts = const StreamFacts();
+  bool upstream = false;
   String? localTranscodeLabel;
   DlnaTransportState transportState = DlnaTransportState.transitioning;
   Duration position;

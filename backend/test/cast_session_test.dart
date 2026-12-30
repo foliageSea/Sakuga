@@ -56,7 +56,19 @@ class _Client extends _Fake implements MediaServerClient {
     Duration? startPosition,
     int? maxStreamingBitrate,
     int? maxVideoHeight,
-  }) async => PlaybackSource(url: _url, headers: const {}, session: _Session());
+  }) async => PlaybackSource(
+    url: _url,
+    headers: const {},
+    session: _Session(),
+    facts: const StreamFacts(
+      video: 'hevc',
+      width: 1920,
+      height: 1080,
+      bitrate: 8200000,
+      audio: {5: 'dts'},
+    ),
+    activeAudioStreamIndex: 5,
+  );
   @override
   Future<void> stopTranscoding(PlaybackSession session) async {}
 }
@@ -165,7 +177,14 @@ void main() {
     );
   });
   test('gateway confirms playback, honors disabled autoplay and commits completion once', () async {
-    expect((await snapshot())?['phase'], 'buffering');
+    final initial = await snapshot();
+    expect(initial?['phase'], 'buffering');
+    final diag = initial?['diagnostics'] as Map;
+    expect(diag['resolution'], '1920 × 1080');
+    expect(diag['audio'], 'dts');
+    expect(diag['bitrate'], 8200000);
+    expect(diag.containsKey('speed'), isFalse);
+    expect(diag.toString(), isNot(contains(_url)));
     await tv.seen.future;
     await Future<void>.delayed(Duration.zero);
     expect((await snapshot())?['phase'], 'playing');

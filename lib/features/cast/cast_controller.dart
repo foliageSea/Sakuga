@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sakuga_media/data/cast/cast_diagnostics.dart';
 import 'package:sakuga_media/data/cast/cast_playback.dart';
 import 'package:sakuga_media/data/cast/cast_tracks.dart';
 import 'package:sakuga_media/data/dlna/dlna_models.dart';
@@ -326,6 +327,7 @@ class CastController extends _CastControllerBase
 
       _monitor = CastSession(initialPos, DateTime.now());
       _resources = _ActiveCastResources(
+        facts: resolved.facts,
         userId: resolved.userId,
         serverId: resolved.serverId,
         itemId: itemId,

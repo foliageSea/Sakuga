@@ -71,6 +71,7 @@ class CastSession {
   // the new segment. Keep the requested offset visible until it starts.
   Duration? _bufferingOffset;
   Duration get display => requested ?? _bufferingOffset ?? confirmed;
+  int get attempts => _attempts;
   bool get hasPlayed => _played;
   bool get detached =>
       phase == CastSessionPhase.failed ||
