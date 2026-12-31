@@ -98,7 +98,7 @@ void main() {
         findsOneWidget,
       );
       await _open(tester);
-      expect(find.text(language == 'zh' ? '最高画质' : 'Maximum'), findsOneWidget);
+      expect(find.text(language == 'zh' ? '原画' : 'Maximum'), findsOneWidget);
       expect(find.text('1080p (20 Mbps)'), findsOneWidget);
       expect(find.text('360p (1 Mbps)'), findsOneWidget);
       // Only the options: no play method or explanatory text.
