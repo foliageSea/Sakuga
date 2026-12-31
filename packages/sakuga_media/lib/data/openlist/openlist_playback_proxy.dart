@@ -68,6 +68,7 @@ class OpenListPlaybackProxy implements WebDavPlaybackResource {
           language: sub.language,
           index: i,
           embedded: false,
+          codec: subExt,
         ),
       );
     }

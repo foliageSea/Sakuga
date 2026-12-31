@@ -548,11 +548,16 @@ child?auth=transcode
     expect(otherRequests, 0);
   });
 
-  test('converts SRT, preserves VTT, caps subtitles, and emits translated validators', () async {
+  test('converts SRT, preserves VTT and ASS, caps subtitles, and emits translated validators', () async {
+    const assBody =
+        '[Script Info]\nScriptType: v4.00+\n[Events]\n'
+        'Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\c&H0000FF&}特效字幕\n';
     final upstream = <String, String>{
       'en.srt': '1\r\n00:01:02,003 --> 00:01:04,005\r\nSome dialogue.\r\n',
       'es.vtt': 'WEBVTT\n\n00:01:02.003 --> 00:01:04.005\nOtra voz.\n',
+      'zh.ass': assBody,
       'bad.srt': '<html>private</html>',
+      'bad.ass': '<html>private</html>',
       'huge.srt': List.filled(130, 'x').join(),
     };
     serve = (req) =>
@@ -560,7 +565,7 @@ child?auth=transcode
     final ref = playback(
       '/movie.mp4',
       subtitles: [
-        for (final track in [...upstream.keys, 'unsupported.ass'])
+        for (final track in [...upstream.keys, 'unsupported.sup'])
           SubtitleSource(
             url: base.resolve('/subs/$track').toString(),
             language: track.split('.').first,
@@ -569,15 +574,20 @@ child?auth=transcode
           ),
       ],
     );
-    expect(ref.subtitles, hasLength(4));
+    expect(ref.subtitles, hasLength(6));
     expect(ref.subtitles[0].index, 4);
     expect(ref.subtitles.map((track) => track.embedded), [
       false,
       true,
       false,
       false,
+      false,
+      false,
     ]);
     expect(ref.subtitles[0].url, startsWith('/media/'));
+    expect(ref.subtitles[0].url, endsWith('.vtt'));
+    expect(ref.subtitles[2].url, endsWith('.ass'));
+    expect(ref.subtitles[2].codec, 'ass');
     final en = await request(ref.subtitles[0].url);
     expect(en.status, 200);
     expect(en.headers.contentType?.mimeType, 'text/vtt');
@@ -589,12 +599,24 @@ child?auth=transcode
       utf8.decode((await request(ref.subtitles[1].url)).bytes),
       upstream['es.vtt'],
     );
-    expect((await request(ref.subtitles[2].url)).status, 502);
+    final zhAss = await request(ref.subtitles[2].url);
+    expect(zhAss.status, 200);
+    expect(zhAss.headers.contentType?.mimeType, 'text/x-ssa');
+    expect(utf8.decode(zhAss.bytes), assBody);
     expect((await request(ref.subtitles[3].url)).status, 502);
+    expect((await request(ref.subtitles[4].url)).status, 502);
+    expect((await request(ref.subtitles[5].url)).status, 502);
     expect(
       (await request(
         ref.subtitles[0].url,
         headers: {'if-none-match': en.headers.value('etag')!},
+      )).status,
+      304,
+    );
+    expect(
+      (await request(
+        ref.subtitles[2].url,
+        headers: {'if-none-match': zhAss.headers.value('etag')!},
       )).status,
       304,
     );

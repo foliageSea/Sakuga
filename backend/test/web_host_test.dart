@@ -25,9 +25,14 @@ void main() {
     await put('flutter_bootstrap.js', '// bootstrap');
     await put('main.dart.js', 'console.log("Sakuga");');
     await put('sakuga_upscaler.js', '// upscaler');
+    await put('sakuga_ass_renderer.js', '// ass renderer');
     await put('canvaskit/canvaskit.wasm', 'sample wasm');
     await put('vendor/hls.js/1.7.4/hls.min.js', '// hls');
     await put('vendor/anime4k-webgpu/1.0.0/index.js', '// anime4k');
+    await put('vendor/jassub/1.8.8/jassub.umd.js', '// jassub');
+    await put('vendor/jassub/1.8.8/jassub-worker.js', '// worker');
+    await put('vendor/jassub/1.8.8/jassub-worker.wasm', 'wasm');
+    await put('vendor/jassub/1.8.8/COPYRIGHT', 'copyright');
     await put('vendor/flutter-fonts/fallback.woff2', 'sample font');
     await put('assets/FontManifest.json', '{}');
     await put('LICENSE', 'license');
@@ -155,6 +160,30 @@ void main() {
         upscaler.headers.value(HttpHeaders.cacheControlHeader),
         'public, no-cache',
       );
+      final assRenderer = await request('/sakuga_ass_renderer.js');
+      expect(assRenderer.status, 200);
+      expect(assRenderer.headers.contentType?.mimeType, 'text/javascript');
+      expect(
+        assRenderer.headers.value(HttpHeaders.cacheControlHeader),
+        'public, no-cache',
+      );
+      final jassubJs = await request('/vendor/jassub/1.8.8/jassub.umd.js');
+      expect(jassubJs.status, 200);
+      expect(jassubJs.headers.contentType?.mimeType, 'text/javascript');
+      expect(
+        jassubJs.headers.value(HttpHeaders.cacheControlHeader),
+        'public, max-age=31536000, immutable',
+      );
+      final jassubWasm = await request('/vendor/jassub/1.8.8/jassub-worker.wasm');
+      expect(jassubWasm.status, 200);
+      expect(jassubWasm.headers.contentType?.mimeType, 'application/wasm');
+      expect(
+        jassubWasm.headers.value(HttpHeaders.cacheControlHeader),
+        'public, max-age=31536000, immutable',
+      );
+      final jassubCopyright = await request('/vendor/jassub/1.8.8/COPYRIGHT');
+      expect(jassubCopyright.status, 200);
+      expect(jassubCopyright.headers.contentType?.mimeType, 'text/plain');
     },
   );
 

@@ -15,6 +15,16 @@
 - 首次播放、切集和切换画质时启动自动策略；自动模式下新到达的外挂轨道也参与排序。手动选轨或关闭后，不因新轨道到达而自动切换；再次选择「自动选择」才重新应用策略。即便自动选中了具体轨道，菜单仍会勾选「自动选择」。
 - 原生字幕截图使用 `includeLibassSubtitles=true`；普通文本截图保留视频帧与 Flutter 字幕合成。
 
+## Web 端原生 ASS/SSA（JASSUB）
+
+Web 端通过按需懒加载的 `JASSUB 1.8.8`（`libass` WASM + Web Worker）在独立 `<canvas>` 上渲染原始 ASS/SSA 特效字幕：
+
+- 协议与网关层：Jellyfin、Emby、本地挂载、WebDAV、OpenList 均保留原始 `.ass` / `.ssa` 字幕及 `codec` 元数据，由网关原样校验后以 `text/x-ssa; charset=utf-8` 透传，不再强转 WebVTT；SRT/VTT 仍走原有 WebVTT / Flutter 文本层。
+- 字体与静态资源：构建脚本 `deploy/fetch-web-assets.sh` 固定拉取并校验 `vendor/jassub/1.8.8/`（`jassub.umd.js`、`jassub-worker.js`、`jassub-worker.wasm`、`jassub-worker-modern.wasm`、`default.woff2`、`COPYRIGHT`、`LICENSE`），以随包分发的 `assets/MiSans-Regular.ttf` 作为默认 CJK 回退字体（`default.woff2` 作为拉丁回退）。
+- 播放器集成：封装在 `web/sakuga_ass_renderer.js` 与 `lib/features/player/web/web_ass_renderer.dart`；ASS 画布叠在 `<video>` 与 WebGPU 超分画布之上，可与 WebGPU 超分同时开启，并支持画面比例切换（`fit`/`cover`/`fill`）与截图合成。
+- 自动选轨与样式菜单：Web 端「自动选择」对齐原生端策略（简中 → 泛中 → 繁中，同语言级别优先 ASS/SSA）；选中 ASS/SSA 时隐藏普通文本字幕样式入口，切回 SRT/VTT 或关闭后恢复。
+- iOS 原生全屏：系统全屏会遮挡页面自定义 `<canvas>`，进入 iOS 原生全屏时隐藏 ASS 画布。
+
 ## 自动验证
 
 在仓库根目录运行：

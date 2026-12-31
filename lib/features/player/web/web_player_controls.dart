@@ -72,14 +72,18 @@ mixin _WebPlayerControls on _WebPlayerPageBase {
   SubtitleSource? _preferredSubtitle(_ActivePlayback active) {
     SubtitleSource? preferred;
     var rank = -1;
+    var preferredIsAss = false;
     for (final track in active.source.subtitles) {
       final tier = chineseSubtitleTier(
         language: track.language,
         title: track.title,
       );
-      if (tier != null && tier > rank) {
+      if (tier == null) continue;
+      final isAss = WebVideoController.isAssSubtitleSource(track);
+      if (tier > rank || (tier == rank && isAss && !preferredIsAss)) {
         rank = tier;
         preferred = track;
+        preferredIsAss = isAss;
       }
     }
     return preferred;
@@ -130,6 +134,7 @@ mixin _WebPlayerControls on _WebPlayerPageBase {
         browserSubtitleText: _controller.browserSubtitleText,
         subtitleStyle: _subtitleStyle(ref.read(settingsProvider)),
         drawVideoFrame: _controller.drawUpscaledFrame,
+        drawSubtitleOverlay: _controller.drawAssSubtitleFrame,
       );
       if (!mounted || _exiting) return;
       if (preview == null) {
@@ -425,7 +430,7 @@ mixin _WebPlayerControls on _WebPlayerPageBase {
           icon: FLucideIcons.captions,
           enabled: enabled,
           style: controlStyle,
-          showSubtitleStyle: true,
+          showSubtitleStyle: !_controller.usingAssSubtitle.value,
           choices: [
             _WebTrackChoice(
               key: const ValueKey('web-subtitle-auto'),

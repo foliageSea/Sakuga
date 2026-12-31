@@ -123,10 +123,8 @@ void main() {
           expect(profile['SubtitleProfiles'], [
             {'Format': 'vtt', 'Method': 'External'},
             {'Format': 'srt', 'Method': 'External'},
-            if (type == MediaServerType.jellyfin) ...[
-              {'Format': 'ass', 'Method': 'External'},
-              {'Format': 'ssa', 'Method': 'External'},
-            ],
+            {'Format': 'ass', 'Method': 'External'},
+            {'Format': 'ssa', 'Method': 'External'},
           ]);
         },
       );
@@ -519,29 +517,24 @@ void main() {
           );
           final playback = await client(adapter.dio)
               .playbackSource('user', 'item');
-          final jellyfin = type == MediaServerType.jellyfin;
-          expect(playback.subtitles.map((track) => track.index), [
-            2,
-            3,
-            if (jellyfin) ...[5, 8],
-          ]);
-          final [vtt, srt, ...converted] = playback.subtitles;
-          for (final track in converted) {
-            final url = Uri.parse(track.url);
-            expect(
-              url.path,
-              endsWith(
-                '/Videos/item/mp4/Subtitles/${track.index}/0/Stream.vtt',
-              ),
-            );
-            expect(url.queryParameters['CopyTimestamps'], 'true');
-          }
-          if (jellyfin) {
-            expect(converted.first.embedded, isFalse);
-            expect(converted.last.embedded, isTrue);
-            expect(converted.last.title, 'Simplified - Chinese - SSA');
-            expect(converted.last.language, 'chi');
-          }
+          expect(playback.subtitles.map((track) => track.index), [2, 3, 5, 8]);
+          final [vtt, srt, ass, ssa] = playback.subtitles;
+          expect(
+            Uri.parse(ass.url).path,
+            endsWith('/Videos/item/original.ass'),
+          );
+          expect(ass.embedded, isFalse);
+          expect(ass.codec, 'ass');
+          final ssaUri = Uri.parse(ssa.url);
+          expect(
+            ssaUri.path,
+            endsWith('/Videos/item/mp4/Subtitles/8/0/Stream.ssa'),
+          );
+          expect(ssaUri.queryParameters['CopyTimestamps'], 'true');
+          expect(ssa.embedded, isTrue);
+          expect(ssa.title, 'Simplified - Chinese - SSA');
+          expect(ssa.language, 'chi');
+          expect(ssa.codec, 'ssa');
           expect(
             Uri.parse(vtt.url).path,
             endsWith('/Videos/item/negotiated.vtt'),

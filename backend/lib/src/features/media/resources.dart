@@ -49,6 +49,7 @@ class ResourceService {
     this.metadataImagePolicy,
     this.manifestLimit = 2 * 1024 * 1024,
     this.subtitleLimit = 2 * 1024 * 1024,
+    this.assSubtitleLimit,
     this.idleTimeout = const Duration(hours: 12),
     this.maxGroups = 4096,
     this.maxGroupResources = 8192,
@@ -56,6 +57,7 @@ class ResourceService {
   }) : _monotonicNow = monotonicNow,
        assert(manifestLimit > 0),
        assert(subtitleLimit > 0),
+       assert(assSubtitleLimit == null || assSubtitleLimit > 0),
        assert(maxGroups > 0),
        assert(maxGroupResources > 0);
 
@@ -64,6 +66,10 @@ class ResourceService {
   final OutboundPolicy? Function(Uri target)? metadataImagePolicy;
   final int manifestLimit;
   final int subtitleLimit;
+  final int? assSubtitleLimit;
+  int get effectiveAssSubtitleLimit =>
+      assSubtitleLimit ??
+      (subtitleLimit < 2 * 1024 * 1024 ? subtitleLimit : 16 * 1024 * 1024);
   final Duration idleTimeout;
   final int maxGroups;
   final int maxGroupResources;
@@ -263,7 +269,11 @@ class ResourceService {
         try {
           final target = _target(origin, track.url);
           if (_unsupportedSubtitlePath(target)) continue;
-          final resource = _child(group, target, _ResourceKind.subtitle);
+          final codec = _normalizedSubtitleCodec(track.codec, target);
+          final kind = _isAssCodec(codec)
+              ? _ResourceKind.assSubtitle
+              : _ResourceKind.subtitle;
+          final resource = _child(group, target, kind);
           subtitles.add(
             SubtitleSource(
               url: resource.url,
@@ -271,6 +281,7 @@ class ResourceService {
               language: track.language,
               index: track.index,
               embedded: track.embedded,
+              codec: codec,
             ),
           );
         } on FormatException {
@@ -397,7 +408,11 @@ class ResourceService {
         try {
           final subTarget = policy.requireAllowed(track.uri, origin: origin);
           if (_unsupportedSubtitlePath(subTarget)) continue;
-          final resource = _child(group, subTarget, _ResourceKind.subtitle);
+          final codec = _normalizedSubtitleCodec(track.extension, subTarget);
+          final kind = _isAssCodec(codec)
+              ? _ResourceKind.assSubtitle
+              : _ResourceKind.subtitle;
+          final resource = _child(group, subTarget, kind);
           registeredSubtitles.add(
             SubtitleSource(
               url: resource.url,
@@ -405,6 +420,7 @@ class ResourceService {
               language: track.language,
               index: i,
               embedded: false,
+              codec: codec,
             ),
           );
         } on FormatException {
@@ -466,7 +482,11 @@ class ResourceService {
           }
           final subUri = Uri.file(canonicalSub);
           if (_unsupportedSubtitlePath(subUri)) continue;
-          final resource = _childLocal(group, subUri, _ResourceKind.subtitle);
+          final codec = _normalizedSubtitleCodec(track.extension, subUri);
+          final kind = _isAssCodec(codec)
+              ? _ResourceKind.assSubtitle
+              : _ResourceKind.subtitle;
+          final resource = _childLocal(group, subUri, kind);
           registeredSubtitles.add(
             SubtitleSource(
               url: resource.url,
@@ -474,6 +494,7 @@ class ResourceService {
               language: track.language,
               index: i,
               embedded: false,
+              codec: codec,
             ),
           );
         } catch (_) {}
@@ -551,7 +572,11 @@ class ResourceService {
           if (subTarget == null || _unsupportedSubtitlePath(subTarget)) {
             continue;
           }
-          final resource = _child(group, subTarget, _ResourceKind.subtitle);
+          final codec = _normalizedSubtitleCodec(track.extension, subTarget);
+          final kind = _isAssCodec(codec)
+              ? _ResourceKind.assSubtitle
+              : _ResourceKind.subtitle;
+          final resource = _child(group, subTarget, kind);
           registeredSubtitles.add(
             SubtitleSource(
               url: resource.url,
@@ -559,6 +584,7 @@ class ResourceService {
               language: track.language,
               index: i,
               embedded: false,
+              codec: codec,
             ),
           );
         } on FormatException {
@@ -829,6 +855,7 @@ class ResourceService {
     }
     final suffix = switch (kind) {
       _ResourceKind.subtitle => '.vtt',
+      _ResourceKind.assSubtitle => '.ass',
       _ => '',
     };
     final url = '/media/${_token()}$suffix';
@@ -851,6 +878,7 @@ class ResourceService {
     final suffix = switch (kind) {
       _ResourceKind.manifest => '.m3u8',
       _ResourceKind.subtitle => '.vtt',
+      _ResourceKind.assSubtitle => '.ass',
       _ => '',
     };
     final url = '/media/${_token()}$suffix';
@@ -893,7 +921,7 @@ class ResourceService {
   }
 }
 
-enum _ResourceKind { image, file, manifest, segment, key, subtitle }
+enum _ResourceKind { image, file, manifest, segment, key, subtitle, assSubtitle }
 
 class _ResourceGroup {
   _ResourceGroup(
@@ -978,13 +1006,32 @@ Map<String, String> _profileHeaders(
 
 bool _manifestPath(Uri target) => target.path.toLowerCase().endsWith('.m3u8');
 bool _unsupportedSubtitlePath(Uri target) => const [
-  '.ass',
-  '.ssa',
   '.sub',
   '.sup',
   '.idx',
   '.ttml',
 ].any(target.path.toLowerCase().endsWith);
+
+String? _normalizedSubtitleCodec(String? codec, Uri target) {
+  final normalized = codec?.trim().toLowerCase();
+  if (normalized != null && normalized.isNotEmpty) {
+    return switch (normalized) {
+      'ass' => 'ass',
+      'ssa' => 'ssa',
+      'vtt' || 'webvtt' => 'vtt',
+      'srt' || 'subrip' => 'srt',
+      _ => null,
+    };
+  }
+  final path = target.path.toLowerCase();
+  if (path.endsWith('.ass')) return 'ass';
+  if (path.endsWith('.ssa')) return 'ssa';
+  if (path.endsWith('.vtt')) return 'vtt';
+  if (path.endsWith('.srt')) return 'srt';
+  return null;
+}
+
+bool _isAssCodec(String? codec) => codec == 'ass' || codec == 'ssa';
 
 class _GatewayLocalPlaybackSession implements PlaybackSession {
   const _GatewayLocalPlaybackSession(this.resource);

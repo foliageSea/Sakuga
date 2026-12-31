@@ -73,16 +73,24 @@ void main() {
         ..srcObject = stream;
       try {
         await video.play().toDart.timeout(const Duration(seconds: 5));
-        Future<web.Blob?> capture() => copyWebPlayerScreenshot(
-          video: video,
-          subtitles:
-              boundary.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary,
-          pixelRatio: 1,
-          browserSubtitleText: '',
-          subtitleStyle: _style,
-        );
-        final pending = capture();
+        Future<web.Blob?> capture({bool withAssOverlay = false}) =>
+            copyWebPlayerScreenshot(
+              video: video,
+              subtitles:
+                  boundary.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary,
+              pixelRatio: 1,
+              browserSubtitleText: '',
+              subtitleStyle: _style,
+              drawSubtitleOverlay: withAssOverlay
+                  ? (ctx, dx, dy, dw, dh) {
+                      ctx.fillStyle = '#00f'.toJS;
+                      ctx.fillRect(dx + 4, dy + 4, 12, 12);
+                      return true;
+                    }
+                  : null,
+            );
+        final pending = capture(withAssOverlay: true);
         expect(writes, 1, reason: 'write must start before encoding completes');
         expect(await pending.timeout(const Duration(seconds: 5)), isNull);
         expect(png.type, 'image/png');
@@ -99,6 +107,7 @@ void main() {
               context.getImageData(x, y, 1, 1).data.toDart;
           expect(pixel(40, 4), [0, 0, 0, 255]);
           expect(pixel(40, 40).first, greaterThan(240));
+          expect(pixel(8, 28), [0, 0, 255, 255]);
           expect(pixel(40, 74), [0, 255, 0, 255]);
         } finally {
           bitmap.close();

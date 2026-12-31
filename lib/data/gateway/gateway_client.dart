@@ -345,6 +345,7 @@ class GatewayMediaServerClient
               language: subtitle['language'] as String?,
               index: _streamIndex(subtitle['index']),
               embedded: subtitle['embedded'] as bool?,
+              codec: subtitle['codec'] as String?,
             ),
           ),
         );

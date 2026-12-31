@@ -197,6 +197,8 @@ class PlaybackManager {
                 ..._trackLabels(subtitle.title, subtitle.language, profile),
                 if (subtitle.index != null) 'index': subtitle.index,
                 if (subtitle.embedded != null) 'embedded': subtitle.embedded,
+                if (subtitle.codec != null && subtitle.codec!.isNotEmpty)
+                  'codec': subtitle.codec,
               },
           ],
           if (sourceId != null) 'mediaSourceId': sourceId,
