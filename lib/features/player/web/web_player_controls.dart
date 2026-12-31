@@ -295,7 +295,8 @@ mixin _WebPlayerControls on _WebPlayerPageBase {
             enabled: enabled,
             onChanged: (quality) => _setQuality(active, quality),
           ),
-        PlayerShortcutsButton(style: controlStyle),
+        if (isPlayerShortcutsSupported)
+          PlayerShortcutsButton(style: controlStyle),
         PlayerStatsButton(
           active: _showStats,
           style: controlStyle,

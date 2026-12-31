@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -8,6 +9,7 @@ import 'package:sakuga/app/app.dart';
 import 'package:sakuga/app/router.dart';
 import 'package:sakuga/app/theme.dart';
 import 'package:sakuga/core/settings/settings.dart';
+import 'package:sakuga/features/player/controls/player_controls.dart';
 import 'package:sakuga/features/player/controls/player_shortcuts.dart';
 import 'package:sakuga/l10n/generated/app_localizations.dart';
 import 'package:sakuga/shared/widgets.dart';
@@ -342,5 +344,21 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
+  });
+
+  test('player shortcuts control is only enabled on desktop platforms', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(isPlayerShortcutsSupported, isTrue, reason: '$platform');
+    }
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(isPlayerShortcutsSupported, isFalse, reason: '$platform');
+    }
   });
 }

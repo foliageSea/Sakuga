@@ -255,6 +255,11 @@ class PlayerSubtitleStyleButton extends StatelessWidget {
   );
 }
 
+bool get isPlayerShortcutsSupported =>
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.linux;
+
 class PlayerShortcutsButton extends StatelessWidget {
   const PlayerShortcutsButton({
     this.style = PlayerControlStyle.classic,
