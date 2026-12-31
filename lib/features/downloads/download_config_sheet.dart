@@ -548,6 +548,7 @@ class _DownloadConfigSheetContentState
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
+                            const SizedBox(height: 4),
                             Text(
                               quality == DownloadQuality.original
                                   ? l.downloadQualityOriginalDesc

@@ -710,7 +710,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playbackQuality => '播放质量';
 
   @override
-  String get playbackQualityMaximum => '最高画质';
+  String get playbackQualityMaximum => '原画';
 
   @override
   String get trackLanguageChinese => '中文';
@@ -1334,7 +1334,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadQualityLabel => '画质与流类型';
 
   @override
-  String get downloadQualityOriginal => '原画直链';
+  String get downloadQualityOriginal => '原画';
 
   @override
   String get downloadQualityOriginalDesc => '保留全部原盘音轨与字幕';
@@ -1345,7 +1345,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get downloadServerOriginalOnly => '当前服务器仅支持原画直链缓存';
+  String get downloadServerOriginalOnly => '当前服务器仅支持原画缓存';
 
   @override
   String downloadEstimatedSummary(int count, String size) {
