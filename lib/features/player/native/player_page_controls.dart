@@ -476,7 +476,8 @@ mixin _PlayerPageControls on _PlayerPageBase {
               onChanged: (quality) => _setQuality(quality, generation),
             ),
           ),
-        PlayerShortcutsButton(style: controlStyle),
+        if (isPlayerShortcutsSupported)
+          PlayerShortcutsButton(style: controlStyle),
         PlayerStatsButton(
           active: _showStats,
           style: controlStyle,

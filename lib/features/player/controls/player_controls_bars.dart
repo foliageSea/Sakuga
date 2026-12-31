@@ -291,11 +291,16 @@ mixin _PlayerControlsBars on _PlayerControlsBase {
       final hasScreenshot =
           (narrow || includeCinemaItems) && widget.onScreenshot != null;
       final hasSkipRule = widget.onConfigureSkipRule != null;
+      final hasSubtitleStyle =
+          includeCinemaItems && widget.subtitleStyleAvailable;
+      final showShortcuts =
+          includeCinemaItems && isPlayerShortcutsSupported;
       if (!hasChapters &&
           !hasDisplayMode &&
           !hasScreenshot &&
           !hasSkipRule &&
-          !includeCinemaItems) {
+          !hasSubtitleStyle &&
+          !showShortcuts) {
         return null;
       }
       return _PlayerMoreMenu(
@@ -312,9 +317,8 @@ mixin _PlayerControlsBars on _PlayerControlsBase {
               }
             : null,
         playbackEnabled: widget.playbackEnabled,
-        subtitleStyleAvailable:
-            includeCinemaItems && widget.subtitleStyleAvailable,
-        showShortcuts: includeCinemaItems,
+        subtitleStyleAvailable: hasSubtitleStyle,
+        showShortcuts: showShortcuts,
         onScreenshot: hasScreenshot ? widget.onScreenshot : null,
         onConfigureSkipRule: widget.onConfigureSkipRule,
       );
