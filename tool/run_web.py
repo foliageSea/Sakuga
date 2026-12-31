@@ -26,7 +26,17 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 HLS_ASSET_REL = Path('hls.js/1.7.4/hls.min.js')
 ANIME4K_ASSET_REL = Path('anime4k-webgpu/1.0.0/index.js')
+JASSUB_ASSET_RELS = (
+    Path('jassub/1.8.8/jassub.umd.js'),
+    Path('jassub/1.8.8/jassub-worker.js'),
+    Path('jassub/1.8.8/jassub-worker.wasm'),
+    Path('jassub/1.8.8/jassub-worker-modern.wasm'),
+    Path('jassub/1.8.8/default.woff2'),
+)
 ROBO_ASSET_REL = Path('flutter-fonts/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2')
+
+mimetypes.add_type('application/wasm', '.wasm')
+mimetypes.add_type('font/woff2', '.woff2')
 
 
 def ensure_secret(path, value):
@@ -98,6 +108,7 @@ def ensure_vendor_cache(state):
     if (
         (vendor_dir / HLS_ASSET_REL).is_file()
         and (vendor_dir / ANIME4K_ASSET_REL).is_file()
+        and all((vendor_dir / rel).is_file() for rel in JASSUB_ASSET_RELS)
         and (vendor_dir / ROBO_ASSET_REL).is_file()
     ):
         return vendor_dir

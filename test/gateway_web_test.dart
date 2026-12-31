@@ -257,6 +257,14 @@ void main() {
                 'index': 3,
                 'embedded': true,
                 'language': 'eng',
+                'codec': 'vtt',
+              },
+              {
+                'url': '/media/play/selected/sub.ass',
+                'index': 8,
+                'embedded': true,
+                'language': 'chi',
+                'codec': 'ass',
               },
             ],
           });
@@ -276,9 +284,14 @@ void main() {
       expect(source.audioTracks.first.title, 'Second audio');
       expect(source.audioTracks.first.language, 'jpn');
       expect(source.activeAudioStreamIndex, 7);
-      expect(source.subtitles.single.index, 3);
-      expect(source.subtitles.single.embedded, isTrue);
-      expect(source.subtitles.single.url, '/media/play/selected/sub.vtt');
+      expect(source.subtitles, hasLength(2));
+      expect(source.subtitles.first.index, 3);
+      expect(source.subtitles.first.embedded, isTrue);
+      expect(source.subtitles.first.url, '/media/play/selected/sub.vtt');
+      expect(source.subtitles.first.codec, 'vtt');
+      expect(source.subtitles.last.index, 8);
+      expect(source.subtitles.last.url, '/media/play/selected/sub.ass');
+      expect(source.subtitles.last.codec, 'ass');
     },
   );
 

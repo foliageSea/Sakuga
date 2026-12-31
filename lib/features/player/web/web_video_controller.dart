@@ -9,6 +9,7 @@ import 'package:web/web.dart' as web;
 import '../../../data/media_server/playback_models.dart';
 import '../controls/player_controls_controller.dart';
 import '../controls/player_display_mode.dart';
+import 'web_ass_renderer.dart';
 import 'web_super_resolution.dart';
 
 @JS('Hls')
@@ -37,7 +38,8 @@ typedef WebSubtitleStyle = ({
 
 /// Browser media element with the control contract shared by the native UI.
 class WebVideoController extends PlayerControlsController {
-  WebVideoController() {
+  WebVideoController({WebAssRendererFactory? assRendererFactory})
+    : _assRendererFactory = assRendererFactory ?? createWebAssRendererSession {
     video
       ..playsInline = true
       ..preload = 'auto'
@@ -78,10 +80,22 @@ class WebVideoController extends PlayerControlsController {
   }
 
   static int _nextCaptionId = 0;
+
+  static bool isAssSubtitleSource(SubtitleSource source) {
+    final codec = source.codec?.trim().toLowerCase();
+    if (codec == 'ass' || codec == 'ssa') return true;
+    final path = Uri.tryParse(source.url)?.path.toLowerCase() ?? '';
+    return path.endsWith('.ass') || path.endsWith('.ssa');
+  }
+
+  final WebAssRendererFactory _assRendererFactory;
   final video = web.HTMLVideoElement();
   web.HTMLElement? _host;
   web.HTMLCanvasElement? _upscalerCanvas;
   WebUpscalerSession? _upscaler;
+  web.HTMLCanvasElement? _assCanvas;
+  WebAssRenderer? _assRenderer;
+  final usingAssSubtitle = ValueNotifier(false);
   WebSuperResolutionMode _superResolutionMode = WebSuperResolutionMode.off;
   WebUpscalerBackend _superResolutionBackend = WebUpscalerBackend.none;
   Future<WebUpscalerBackend>? _backendDetection;
@@ -166,11 +180,14 @@ class WebVideoController extends PlayerControlsController {
       ..position = 'relative'
       ..width = '100%'
       ..height = '100%'
+      ..overflow = 'hidden'
       ..pointerEvents = 'none';
     host.appendChild(video);
     if (_upscalerCanvas case final canvas?) host.appendChild(canvas);
+    if (_assCanvas case final canvas?) host.appendChild(canvas);
     host.appendChild(_captionStylesheet);
     _syncUpscalerVisibility();
+    _assRenderer?.resize();
   }
 
   void setDisplayMode(PlayerVideoDisplayMode mode) {
@@ -179,6 +196,7 @@ class WebVideoController extends PlayerControlsController {
     _objectFit = nextFit;
     video.style.objectFit = nextFit;
     _upscalerCanvas?.style.objectFit = nextFit;
+    _assRenderer?.setObjectFit(nextFit);
   }
 
   WebSuperResolutionMode get superResolutionMode => _superResolutionMode;
@@ -214,7 +232,14 @@ class WebVideoController extends PlayerControlsController {
       ..objectFit = _objectFit
       ..pointerEvents = 'none'
       ..display = 'none';
-    _host?.appendChild(canvas);
+    final host = _host;
+    if (host != null) {
+      if (_assCanvas case final assCanvas? when assCanvas.parentNode == host) {
+        host.insertBefore(canvas, assCanvas);
+      } else {
+        host.appendChild(canvas);
+      }
+    }
 
     try {
       final session = await createWebUpscalerSession(
@@ -289,6 +314,22 @@ class WebVideoController extends PlayerControlsController {
     return session.captureFrame(context, dx, dy, dw, dh);
   }
 
+  bool drawAssSubtitleFrame(
+    web.CanvasRenderingContext2D context,
+    double dx,
+    double dy,
+    double dw,
+    double dh,
+  ) {
+    final renderer = _assRenderer;
+    if (renderer == null ||
+        _iosFullscreen ||
+        web.document.fullscreenElement == video) {
+      return false;
+    }
+    return renderer.captureFrame(context, dx, dy, dw, dh);
+  }
+
   void setSubtitleStyle(WebSubtitleStyle style) {
     if (_subtitleStyle == style) return;
     _subtitleStyle = style;
@@ -348,6 +389,11 @@ class WebVideoController extends PlayerControlsController {
       final track = element.track;
       final mode = _browserSubtitleVisible ? 'showing' : 'hidden';
       if (track.mode != mode) track.mode = mode;
+    }
+    if (_assRenderer case final renderer?) {
+      final assVisible =
+          !_iosFullscreen && web.document.fullscreenElement != video;
+      renderer.setVisible(assVisible);
     }
     _syncUpscalerVisibility();
     _updateSubtitleText();
@@ -532,7 +578,7 @@ class WebVideoController extends PlayerControlsController {
     _removeSubtitle();
   }
 
-  void _removeSubtitle() {
+  void _removeVttSubtitle() {
     if (_subtitle case final element?) {
       element.track.removeEventListener('cuechange', _cueChanged);
       element.remove();
@@ -541,6 +587,85 @@ class WebVideoController extends PlayerControlsController {
     _cueChanged = null;
     _subtitleNeedsBrowser = false;
     subtitleText.value = '';
+  }
+
+  void _removeAssSubtitle() {
+    _assRenderer?.destroy();
+    _assRenderer = null;
+    _assCanvas?.remove();
+    _assCanvas = null;
+    usingAssSubtitle.value = false;
+  }
+
+  void _removeSubtitle() {
+    _removeVttSubtitle();
+    _removeAssSubtitle();
+  }
+
+  Future<bool> _selectAssSubtitle(String url) async {
+    var cancelled = false;
+    _cancelSubtitle = () => cancelled = true;
+    final existing = _assRenderer;
+    if (existing != null) {
+      try {
+        await existing.setTrackByUrl(url);
+        if (cancelled || _disposed || !identical(_assRenderer, existing)) {
+          return false;
+        }
+        _cancelSubtitle = null;
+        _syncSubtitleMode();
+        return true;
+      } catch (error) {
+        if (cancelled || _disposed) return false;
+        _cancelSubtitle = null;
+        rethrow;
+      }
+    }
+
+    final canvas = web.HTMLCanvasElement();
+    canvas.style
+      ..position = 'absolute'
+      ..top = '0'
+      ..left = '0'
+      ..pointerEvents = 'none'
+      ..display = 'none';
+    final host = _host;
+    if (host != null) {
+      if (_captionStylesheet.parentNode == host) {
+        host.insertBefore(canvas, _captionStylesheet);
+      } else {
+        host.appendChild(canvas);
+      }
+    }
+
+    WebAssRenderer? created;
+    try {
+      created = await _assRendererFactory(
+        video,
+        canvas,
+        url,
+        objectFit: _objectFit,
+        onError: (_) {},
+      );
+      if (cancelled || _disposed) {
+        created.destroy();
+        canvas.remove();
+        return false;
+      }
+      _cancelSubtitle = null;
+      _removeSubtitle();
+      _assRenderer = created;
+      _assCanvas = canvas;
+      usingAssSubtitle.value = true;
+      _syncSubtitleMode();
+      return true;
+    } catch (error) {
+      created?.destroy();
+      canvas.remove();
+      if (cancelled || _disposed) return false;
+      _cancelSubtitle = null;
+      rethrow;
+    }
   }
 
   /// Keep any playing subtitle until its replacement has actually loaded.
@@ -552,9 +677,13 @@ class WebVideoController extends PlayerControlsController {
     _cancelSubtitle?.call();
     if (source == null) {
       _clearSubtitle();
+      _syncSubtitleMode();
       return true;
     }
     final url = GatewayCodec.mediaPath(source.url);
+    if (isAssSubtitleSource(source)) {
+      return _selectAssSubtitle(url);
+    }
     final track = web.HTMLTrackElement()
       ..kind = 'subtitles'
       ..src = url
@@ -704,6 +833,7 @@ class WebVideoController extends PlayerControlsController {
     _captionStylesheet.remove();
     fullscreenState.dispose();
     subtitleText.dispose();
+    usingAssSubtitle.dispose();
     super.dispose();
   }
 }

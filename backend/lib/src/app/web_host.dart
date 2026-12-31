@@ -16,6 +16,7 @@ final class WebHost {
     'flutter_bootstrap.js',
     'main.dart.js',
     'sakuga_upscaler.js',
+    'sakuga_ass_renderer.js',
     'version.json',
     'LICENSE',
     'THIRD_PARTY_NOTICES.md',
@@ -167,14 +168,16 @@ final class WebHost {
       );
 
   static bool _isBuildAsset(String name) =>
-      name == 'LICENSE' || _assetExtension.hasMatch(name);
+      name == 'LICENSE' ||
+      name == 'COPYRIGHT' ||
+      _assetExtension.hasMatch(name);
 
   static final _assetExtension = RegExp(
     r'[.](json|bin|frag|glsl|m?js|css|map|symbols|wasm|png|gif|jpe?g|svg|webp|avif|ico|woff2?|ttf|otf|txt|md)$',
     caseSensitive: false,
   );
   static final _versionedVendor = RegExp(
-    r'^vendor/(hls[.]js|anime4k-webgpu)/[0-9]+[.][0-9]+[.][0-9]+/',
+    r'^vendor/(hls[.]js|anime4k-webgpu|jassub)/[0-9]+[.][0-9]+[.][0-9]+/',
   );
   static bool _isAppRoute(List<String> parts) => switch (parts) {
     [] || ['home' || 'library' || 'settings' || 'login' || 'player'] => true,
@@ -183,7 +186,11 @@ final class WebHost {
   };
 
   static ContentType _contentType(String name) {
-    final ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
+    final slash = name.lastIndexOf('/');
+    final base = (slash < 0 ? name : name.substring(slash + 1)).toLowerCase();
+    if (base == 'license' || base == 'copyright') return ContentType.text;
+    final dot = base.lastIndexOf('.');
+    final ext = dot < 0 ? '' : base.substring(dot + 1);
     return switch (ext) {
       'html' => ContentType.html,
       'js' || 'mjs' => ContentType('text', 'javascript', charset: 'utf-8'),
@@ -195,7 +202,7 @@ final class WebHost {
       'jpg' || 'jpeg' => ContentType('image', 'jpeg'),
       'ico' => ContentType('image', 'x-icon'),
       'svg' => ContentType('image', 'svg+xml'),
-      'license' || 'md' || 'txt' => ContentType.text,
+      'md' || 'txt' => ContentType.text,
       _ => ContentType.binary,
     };
   }

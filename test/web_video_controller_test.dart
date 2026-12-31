@@ -13,10 +13,59 @@ import 'package:web/web.dart' as web;
 
 import 'package:sakuga/core/settings/settings.dart';
 import 'package:sakuga/data/media_server/playback_models.dart';
+import 'package:sakuga/features/player/controls/player_display_mode.dart';
 import 'package:sakuga/features/player/playback_progress_repository.dart';
+import 'package:sakuga/features/player/web/web_ass_renderer.dart';
 import 'package:sakuga/features/player/web/web_video_controller.dart';
 
 class _FakePlaybackSession implements PlaybackSession {}
+
+class _FakeAssRenderer implements WebAssRenderer {
+  _FakeAssRenderer(this.initialUrl);
+
+  final String initialUrl;
+  final List<String> trackUrls = [];
+  final List<String> objectFits = [];
+  final List<bool> visibilities = [];
+  bool failNextTrack = false;
+  bool destroyed = false;
+  bool captured = false;
+
+  @override
+  Future<void> setTrackByUrl(String url) async {
+    if (failNextTrack) {
+      failNextTrack = false;
+      throw StateError('failed to load ASS track');
+    }
+    trackUrls.add(url);
+  }
+
+  @override
+  void setObjectFit(String fit) => objectFits.add(fit);
+
+  @override
+  void setVisible(bool visible) => visibilities.add(visible);
+
+  @override
+  void resize() {}
+
+  @override
+  bool captureFrame(
+    web.CanvasRenderingContext2D context,
+    double dx,
+    double dy,
+    double dw,
+    double dh,
+  ) {
+    captured = true;
+    return true;
+  }
+
+  @override
+  void destroy() {
+    destroyed = true;
+  }
+}
 
 @JS('Function')
 external JSFunction _jsFunction(String body);
@@ -373,6 +422,120 @@ void main() {
       );
       expect(controller.video.querySelector('track'), isNull);
     }
+  });
+
+  test('ASS subtitles use JASSUB canvas, switch cleanly, and support screenshots', () async {
+    final created = <_FakeAssRenderer>[];
+    var failCreate = false;
+    final controller = WebVideoController(
+      assRendererFactory:
+          (
+            video,
+            canvas,
+            subUrl, {
+            objectFit = 'contain',
+            timeOffset = 0,
+            onError,
+          }) async {
+            if (failCreate) {
+              failCreate = false;
+              throw StateError('worker init failed');
+            }
+            final fake = _FakeAssRenderer(subUrl);
+            created.add(fake);
+            return fake;
+          },
+    );
+    addTearDown(controller.dispose);
+    final host = web.HTMLDivElement();
+    web.document.body!.appendChild(host);
+    addTearDown(() => host.remove());
+    controller.attach(host);
+
+    // Load a VTT track first, then fail an ASS switch: VTT must stay active.
+    final vttLoad = controller.selectSubtitle(
+      const SubtitleSource(url: '/media/vtt/sub.vtt', codec: 'vtt'),
+      'External',
+    );
+    final vttTrack =
+        controller.video.querySelector('track') as web.HTMLTrackElement;
+    vttTrack.dispatchEvent(web.Event('load'));
+    expect(await vttLoad, isTrue);
+    expect(controller.usingAssSubtitle.value, isFalse);
+
+    failCreate = true;
+    await expectLater(
+      controller.selectSubtitle(
+        const SubtitleSource(url: '/media/ass/broken.ass', codec: 'ass'),
+        'External',
+      ),
+      throwsStateError,
+    );
+    expect(controller.usingAssSubtitle.value, isFalse);
+    expect(controller.video.querySelector('track'), vttTrack);
+
+    // Switch to ASS: VTT track is removed and ASS canvas is mounted.
+    expect(
+      await controller.selectSubtitle(
+        const SubtitleSource(url: '/media/ass/zh.ass', codec: 'ass'),
+        'External',
+      ),
+      isTrue,
+    );
+    expect(controller.usingAssSubtitle.value, isTrue);
+    expect(controller.video.querySelector('track'), isNull);
+    expect(created, hasLength(1));
+    expect(created.single.initialUrl, '/media/ass/zh.ass');
+    expect(created.single.visibilities.last, isTrue);
+    expect(host.querySelectorAll('canvas').length, 1);
+
+    // Switching to another ASS track reuses the same worker instance.
+    expect(
+      await controller.selectSubtitle(
+        const SubtitleSource(url: '/media/ass/jp.ssa'),
+        'External',
+      ),
+      isTrue,
+    );
+    expect(created, hasLength(1));
+    expect(created.single.trackUrls, ['/media/ass/jp.ssa']);
+
+    // A failed ASS->ASS track switch keeps the current ASS session alive.
+    created.single.failNextTrack = true;
+    await expectLater(
+      controller.selectSubtitle(
+        const SubtitleSource(url: '/media/ass/fail.ass', codec: 'ass'),
+        'External',
+      ),
+      throwsStateError,
+    );
+    expect(controller.usingAssSubtitle.value, isTrue);
+    expect(created.single.destroyed, isFalse);
+
+    // Display mode propagates to ASS renderer.
+    controller.setDisplayMode(PlayerVideoDisplayMode.cover);
+    expect(created.single.objectFits.last, 'cover');
+
+    // Screenshot helper delegates to active ASS renderer.
+    final captureCanvas = web.HTMLCanvasElement()
+      ..width = 16
+      ..height = 16;
+    final ctx = captureCanvas.getContext('2d') as web.CanvasRenderingContext2D;
+    expect(controller.drawAssSubtitleFrame(ctx, 0, 0, 16, 16), isTrue);
+    expect(created.single.captured, isTrue);
+
+    // iOS native fullscreen hides the custom ASS canvas.
+    controller.video.dispatchEvent(web.Event('webkitbeginfullscreen'));
+    expect(created.single.visibilities.last, isFalse);
+    expect(controller.drawAssSubtitleFrame(ctx, 0, 0, 16, 16), isFalse);
+    controller.video.dispatchEvent(web.Event('webkitendfullscreen'));
+    expect(created.single.visibilities.last, isTrue);
+
+    // Clearing subtitles destroys the ASS renderer and removes its canvas.
+    expect(await controller.selectSubtitle(null, 'External'), isTrue);
+    expect(controller.usingAssSubtitle.value, isFalse);
+    expect(created.single.destroyed, isTrue);
+    expect(host.querySelectorAll('canvas').length, 0);
   });
 
   test('gateway progress does not consult browser storage', () async {

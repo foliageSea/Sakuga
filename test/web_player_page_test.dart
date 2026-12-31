@@ -113,6 +113,8 @@ class _Video extends WebVideoController {
   @override
   Future<bool> selectSubtitle(SubtitleSource? source, String label) async {
     subtitle = source;
+    usingAssSubtitle.value =
+        source != null && WebVideoController.isAssSubtitleSource(source);
     return true;
   }
 }
@@ -507,6 +509,53 @@ void main() {
     await _tap(tester, _subtitles);
     await _tap(tester, const ValueKey('web-subtitle-auto'));
     expect(video.subtitle?.url, '/media/audio-auto/2.vtt');
+  });
+
+  testWidgets('subtitle Auto prefers ASS within simplified Chinese and hides style menu for ASS', (
+    tester,
+  ) async {
+    final source = PlaybackSource(
+      url: '/media/ass-pref/video',
+      headers: const {},
+      session: GatewayPlaybackSession(
+        id: 'ass-pref',
+        format: 'file',
+        serverId: _server.id,
+      ),
+      mediaSourceId: 'source',
+      subtitles: const [
+        SubtitleSource(
+          url: '/media/ass-pref/1.vtt',
+          title: '简体中文 SRT',
+          language: 'zh-Hans',
+          index: 1,
+          codec: 'srt',
+        ),
+        SubtitleSource(
+          url: '/media/ass-pref/2.ass',
+          title: '简体中文 ASS',
+          language: 'zh-Hans',
+          index: 2,
+          codec: 'ass',
+        ),
+      ],
+    );
+    gateway.next.add(Future.value(source));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(video.subtitle?.index, 2);
+    expect(video.usingAssSubtitle.value, isTrue);
+
+    await _tap(tester, _subtitles);
+    expect(find.byKey(const ValueKey('subtitle-style')), findsNothing);
+    await _tap(tester, const ValueKey('web-subtitle-1'));
+    expect(video.subtitle?.index, 1);
+    expect(video.usingAssSubtitle.value, isFalse);
+
+    await _tap(tester, _subtitles);
+    expect(find.byKey(const ValueKey('subtitle-style')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   testWidgets(

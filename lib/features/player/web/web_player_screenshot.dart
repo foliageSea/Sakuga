@@ -26,6 +26,14 @@ Future<web.Blob?> copyWebPlayerScreenshot({
     double dh,
   )?
   drawVideoFrame,
+  bool Function(
+    web.CanvasRenderingContext2D context,
+    double dx,
+    double dy,
+    double dw,
+    double dh,
+  )?
+  drawSubtitleOverlay,
 }) async {
   if (video.readyState < web.HTMLMediaElement.HAVE_CURRENT_DATA ||
       video.videoWidth <= 0 ||
@@ -69,6 +77,14 @@ Future<web.Blob?> copyWebPlayerScreenshot({
       destination.height,
     );
   }
+
+  drawSubtitleOverlay?.call(
+    context,
+    destination.left,
+    destination.top,
+    destination.width,
+    destination.height,
+  );
 
   if (browserSubtitleText.isNotEmpty) {
     _drawBrowserSubtitle(

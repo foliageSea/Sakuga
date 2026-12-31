@@ -372,6 +372,7 @@ class LocalMediaServerClient extends DirectoryMediaClient {
             title: sub.title,
             language: sub.language,
             embedded: false,
+            codec: sub.extension.isEmpty ? null : sub.extension.toLowerCase(),
           ),
       ],
       playMethod: PlayMethod.directPlay,

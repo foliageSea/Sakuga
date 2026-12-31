@@ -5,7 +5,7 @@ extension _MediaBrowserStreams on MediaBrowserClient {
   static const _browserAudioCodecs = {'aac'};
   static final _safeSourceId = RegExp(r'[A-Za-z0-9_-]{1,128}');
   static final _browserTextSubtitlePath = RegExp(
-    r'[.](srt|vtt)$',
+    r'[.](srt|vtt|ass|ssa)$',
     caseSensitive: false,
   );
 
@@ -252,9 +252,8 @@ extension _MediaBrowserStreams on MediaBrowserClient {
       switch (codec?.toString().toLowerCase()) {
         'vtt' || 'webvtt' => 'vtt',
         'srt' || 'subrip' => 'srt',
-        // Jellyfin can extract and convert these tracks to WebVTT. Never
-        // hand the raw ASS/SSA stream to the browser's HTML text track.
-        'ass' || 'ssa' when !emby => 'vtt',
+        'ass' => 'ass',
+        'ssa' => 'ssa',
         _ => null,
       };
 
@@ -405,10 +404,8 @@ extension _MediaBrowserStreams on MediaBrowserClient {
     'SubtitleProfiles': [
       {'Format': 'vtt', 'Method': 'External'},
       {'Format': 'srt', 'Method': 'External'},
-      if (!emby) ...[
-        {'Format': 'ass', 'Method': 'External'},
-        {'Format': 'ssa', 'Method': 'External'},
-      ],
+      {'Format': 'ass', 'Method': 'External'},
+      {'Format': 'ssa', 'Method': 'External'},
     ],
   };
 

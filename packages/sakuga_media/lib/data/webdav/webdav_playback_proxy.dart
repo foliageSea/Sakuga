@@ -61,6 +61,7 @@ class WebDavPlaybackProxy implements WebDavPlaybackResource {
           language: sub.language,
           index: i,
           embedded: false,
+          codec: subExt,
         ),
       );
     }

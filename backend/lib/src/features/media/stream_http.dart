@@ -14,8 +14,14 @@ const _subtitleTypes = {
   'text/vtt',
   'text/plain',
   'text/srt',
+  'text/x-ssa',
+  'text/x-ass',
+  'text/ass',
+  'text/ssa',
   'application/srt',
   'application/x-subrip',
+  'application/x-ass',
+  'application/x-ssa',
   'application/octet-stream',
 };
 const _audioVideoTypes = {
@@ -268,6 +274,7 @@ Future<void> _serveResource(
   final transformed = {
     _ResourceKind.manifest,
     _ResourceKind.subtitle,
+    _ResourceKind.assSubtitle,
     _ResourceKind.key,
   }.contains(resource.kind);
   final range = transformed
@@ -471,22 +478,40 @@ Future<void> _serveLocalFileResource(
   final etag = '"${stat.size}-${stat.modified.millisecondsSinceEpoch}"';
   final lastMod = stat.modified.toUtc();
 
-  if (resource.kind == _ResourceKind.subtitle) {
-    if (stat.size > service.subtitleLimit) {
+  if (resource.kind == _ResourceKind.subtitle ||
+      resource.kind == _ResourceKind.assSubtitle) {
+    final isAss = resource.kind == _ResourceKind.assSubtitle;
+    final limit = isAss
+        ? service.effectiveAssSubtitleLimit
+        : service.subtitleLimit;
+    if (stat.size > limit) {
       throw const FormatException('Subtitle file too large');
     }
     transfer.phase = _MediaPhase.read;
     final bytes = await file.readAsBytes();
     transfer.phase = _MediaPhase.validate;
-    final decoded = utf8.decode(bytes, allowMalformed: true).replaceFirst('\ufeff', '');
+    final decoded = utf8
+        .decode(bytes, allowMalformed: true)
+        .replaceFirst('\ufeff', '');
     if (decoded.contains('\u0000')) {
       throw const FormatException('Invalid subtitle document');
     }
-    final output = utf8.encode(_asVtt(decoded));
+    final List<int> output;
+    final String contentType;
+    if (isAss) {
+      output = utf8.encode(_validateAss(decoded));
+      contentType = 'text/x-ssa; charset=utf-8';
+    } else {
+      output = utf8.encode(_asVtt(decoded));
+      contentType = 'text/vtt; charset=utf-8';
+    }
     response.statusCode = HttpStatus.ok;
-    response.headers.set(HttpHeaders.contentTypeHeader, 'text/vtt; charset=utf-8');
+    response.headers.set(HttpHeaders.contentTypeHeader, contentType);
     response.headers.set(_entityTag, etag);
-    response.headers.set(HttpHeaders.lastModifiedHeader, HttpDate.format(lastMod));
+    response.headers.set(
+      HttpHeaders.lastModifiedHeader,
+      HttpDate.format(lastMod),
+    );
     response.contentLength = output.length;
     transfer.started = true;
     if (request.method != 'HEAD') {
@@ -814,7 +839,8 @@ Future<void> _serveTransformed(
   if (mime.isNotEmpty &&
       !(switch (kind) {
         _ResourceKind.manifest => _manifestTypes.contains(mime),
-        _ResourceKind.subtitle => _subtitleTypes.contains(mime),
+        _ResourceKind.subtitle ||
+        _ResourceKind.assSubtitle => _subtitleTypes.contains(mime),
         _ResourceKind.key => mime == 'application/octet-stream',
         _ => false,
       })) {
@@ -823,6 +849,7 @@ Future<void> _serveTransformed(
   final limit = switch (kind) {
     _ResourceKind.manifest => service.manifestLimit,
     _ResourceKind.subtitle => service.subtitleLimit,
+    _ResourceKind.assSubtitle => service.effectiveAssSubtitleLimit,
     _ => 16,
   };
   if (source.response.contentLength > limit)
@@ -857,6 +884,9 @@ Future<void> _serveTransformed(
         _rewriteHls(service, resource, source.target, decoded),
       );
       outputType = 'application/vnd.apple.mpegurl';
+    } else if (kind == _ResourceKind.assSubtitle) {
+      output = utf8.encode(_validateAss(decoded));
+      outputType = 'text/x-ssa; charset=utf-8';
     } else {
       output = utf8.encode(_asVtt(decoded));
       outputType = 'text/vtt; charset=utf-8';
@@ -911,6 +941,34 @@ String _asVtt(String text) {
     out.writeln();
   }
   return out.toString();
+}
+
+final _assSectionHeader = RegExp(
+  r'^\s*\[(?:script info|v4\+ styles|v4 styles|events)\]\s*$',
+  caseSensitive: false,
+  multiLine: true,
+);
+
+String _validateAss(String text) {
+  final trimmed = text.trimLeft();
+  if (trimmed.isEmpty) {
+    throw const FormatException('Empty ASS subtitle');
+  }
+  final lowerHead = trimmed
+      .substring(0, min(trimmed.length, 256))
+      .toLowerCase();
+  if (lowerHead.startsWith('<') ||
+      lowerHead.startsWith('#extm3u') ||
+      lowerHead.startsWith('javascript:') ||
+      lowerHead.startsWith('{"') ||
+      lowerHead.startsWith('[{') ||
+      lowerHead.startsWith('%pdf-')) {
+    throw const FormatException('Invalid ASS subtitle');
+  }
+  if (!_assSectionHeader.hasMatch(text)) {
+    throw const FormatException('Missing ASS/SSA section header');
+  }
+  return text;
 }
 
 bool _looksActive(List<int> bytes) {
