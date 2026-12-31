@@ -90,6 +90,13 @@ void main() {
           },
         ),
       );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('quality-menu')),
+          matching: find.text('HD'),
+        ),
+        findsOneWidget,
+      );
       await _open(tester);
       expect(find.text(language == 'zh' ? '最高画质' : 'Maximum'), findsOneWidget);
       expect(find.text('1080p (20 Mbps)'), findsOneWidget);
@@ -112,6 +119,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('quality-720')));
       await tester.pumpAndSettle();
       expect(requests, [const PlaybackQuality(720, 8000000)]);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('quality-menu')),
+          matching: find.text('720p'),
+        ),
+        findsOneWidget,
+      );
 
       await _open(tester);
       expect(
@@ -123,6 +137,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('quality-max')));
       await tester.pumpAndSettle();
       expect(requests.last, isNull);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('quality-menu')),
+          matching: find.text('HD'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   }

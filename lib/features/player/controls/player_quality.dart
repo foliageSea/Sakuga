@@ -17,6 +17,8 @@ class PlaybackQuality {
   /// Bits per second.
   final int bitrate;
 
+  String get shortLabel => '${height}p';
+
   String get label => '${height}p (${formatBitrate(bitrate)})';
 
   @override
@@ -93,19 +95,43 @@ class PlayerQualityMenu extends StatelessWidget {
           ],
         ),
       ],
-      builder: (context, controller, _) => FButton.icon(
-        key: const ValueKey('quality-menu'),
-        variant: .ghost,
-        style: playerOverlayButtonStyleFor(style),
-        size: .sm,
-        onPress: enabled ? controller.toggle : null,
-        semanticsLabel: l10n.playbackQuality,
-        child: const Icon(
-          FLucideIcons.gauge,
-          size: 18,
-          color: Color(0xFFFFFFFF),
-        ),
-      ),
+      builder: (context, controller, _) {
+        final active = selected != null;
+        final label = selected?.shortLabel ?? 'HD';
+        final color = !enabled
+            ? const Color(0x61FFFFFF)
+            : active
+            ? context.theme.colors.primary
+            : const Color(0xFFFFFFFF);
+        return FButton.icon(
+          key: const ValueKey('quality-menu'),
+          variant: .ghost,
+          style: playerOverlayButtonStyleFor(style),
+          size: .sm,
+          onPress: enabled ? controller.toggle : null,
+          semanticsLabel:
+              '${l10n.playbackQuality} ${selected?.shortLabel ?? l10n.playbackQualityMaximum}',
+          child: SizedBox(
+            height: 18,
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: context.theme.typography.body.md.copyWith(
+                  fontSize: active ? 13 : 14,
+                  height: 1.0,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: active ? -0.3 : -0.2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     ),
     );
   }
